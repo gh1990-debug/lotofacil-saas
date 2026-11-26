@@ -9,6 +9,10 @@ export async function POST(request: Request) {
     const mode: GenerationMode = body.mode || 'v4_1_elastic_full';
     const customOptions: CustomLabOptions | undefined = body.customOptions;
     const saveToLedger: boolean = Boolean(body.saveToLedger);
+    const cycleTargetContests: number = Math.max(
+      1,
+      Number(body.cycleTargetContests) || 24
+    );
 
     const supabase = createAdminClient();
 
@@ -23,7 +27,9 @@ export async function POST(request: Request) {
     }
 
     if (!draws || draws.length === 0) {
-      throw new Error('Nenhum concurso encontrado no banco. Cadastre os sorteios recentes primeiro.');
+      throw new Error(
+        'Nenhum concurso encontrado no banco. Cadastre os sorteios recentes primeiro.'
+      );
     }
 
     const result = generateTicketsEngine(draws, mode, customOptions);
@@ -46,66 +52,77 @@ export async function POST(request: Request) {
         .limit(1)
         .maybeSingle();
 
-      if (firstProfile) {
-        let { data: activeCycle } = await supabase
+      const userId = firstProfile?.id ?? null;
+
+      let { data: activeCycle } = await supabase
+        .from('user_cycles')
+        .select('id, contests_played, total_invested, target_contests')
+        .eq('status', 'active')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (!activeCycle) {
+        const { data: lastCycle } = await supabase
           .from('user_cycles')
-          .select('id, contests_played, total_invested')
-          .eq('user_id', firstProfile.id)
-          .eq('status', 'active')
-          .order('created_at', { ascending: false })
+          .select('cycle_number')
+          .order('cycle_number', { ascending: false })
           .limit(1)
           .maybeSingle();
 
-        if (!activeCycle) {
-          const { data: newCycle, error: cycleErr } = await supabase
-            .from('user_cycles')
-            .insert({
-              user_id: firstProfile.id,
-              cycle_number: 1,
-              start_contest: result.analysis.targetContestNumber,
-              contests_played: 0,
-              total_invested: 0,
-              total_won: 0,
-              status: 'active',
-            })
-            .select('id, contests_played, total_invested')
-            .single();
+        const nextCycleNum = (lastCycle?.cycle_number ?? 0) + 1;
 
-          if (cycleErr) throw new Error(cycleErr.message);
-          activeCycle = newCycle;
-        }
+        const { data: newCycle, error: cycleErr } = await supabase
+          .from('user_cycles')
+          .insert({
+            user_id: userId,
+            cycle_number: nextCycleNum,
+            start_contest: result.analysis.targetContestNumber,
+            target_contests: cycleTargetContests,
+            contests_played: 0,
+            total_invested: 0,
+            total_won: 0,
+            status: 'active',
+          })
+          .select('id, contests_played, total_invested, target_contests')
+          .single();
 
-        if (activeCycle) {
-          savedCycleId = activeCycle.id;
+        if (cycleErr) throw new Error(cycleErr.message);
+        activeCycle = newCycle;
+      }
 
-          const ticketRows = result.tickets.map((nums) => ({
-            user_id: firstProfile.id,
-            cycle_id: activeCycle!.id,
-            target_contest: result.analysis.targetContestNumber,
-            mode,
-            engine_state: result.analysis.state,
-            numbers: nums,
-            fixed_numbers: result.analysis.fixedNumbers,
-            cost: ticketCost,
-            is_checked: false,
-          }));
+      if (activeCycle) {
+        savedCycleId = activeCycle.id;
 
-          const { error: insertErr } = await supabase
-            .from('generated_tickets')
-            .insert(ticketRows);
+        const ticketRows = result.tickets.map((nums) => ({
+          user_id: userId,
+          cycle_id: activeCycle!.id,
+          target_contest: result.analysis.targetContestNumber,
+          mode,
+          engine_state: result.analysis.state,
+          numbers: nums,
+          fixed_numbers: result.analysis.fixedNumbers,
+          cost: ticketCost,
+          is_checked: false,
+        }));
 
-          if (insertErr) throw new Error(insertErr.message);
+        const { error: insertErr } = await supabase
+          .from('generated_tickets')
+          .insert(ticketRows);
 
-          const nextPlayed = activeCycle.contests_played + 1;
-          await supabase
-            .from('user_cycles')
-            .update({
-              contests_played: nextPlayed,
-              total_invested: Number(activeCycle.total_invested) + batchCost,
-              status: nextPlayed >= 24 ? 'completed' : 'active',
-            })
-            .eq('id', activeCycle.id);
-        }
+        if (insertErr) throw new Error(insertErr.message);
+
+        const nextPlayed = activeCycle.contests_played + 1;
+        const goal = activeCycle.target_contests || cycleTargetContests;
+
+        await supabase
+          .from('user_cycles')
+          .update({
+            contests_played: nextPlayed,
+            total_invested: Number(activeCycle.total_invested) + batchCost,
+            status: nextPlayed >= goal ? 'completed' : 'active',
+          })
+          .eq('id', activeCycle.id);
       }
     }
 

@@ -61,8 +61,16 @@ export function PlanModal({
           paymentMethod,
         }),
       });
-      const data = await res.json();
-      if (!data.success) throw new Error(data.error);
+
+      const rawText = await res.text();
+      let data: { success?: boolean; error?: string; checkoutUrl?: string; message?: string };
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        throw new Error(`Rota retornou status ${res.status}. Verifique se src/app/api/billing/checkout/route.ts existe no GitHub.`);
+      }
+
+      if (!data.success) throw new Error(data.error || 'Falha ao processar plano.');
 
       if (data.checkoutUrl) {
         window.location.href = data.checkoutUrl;

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-const FRAME_SET = new Set([1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25]);
+const FRAME_SET = new Set();
 
 interface IncomingDraw {
   contest_number: number;
@@ -21,15 +21,14 @@ function calcCombinations(n: number, k: number): number {
   return Math.round(res);
 }
 
-// Calcula prêmio exato inclusive para volantes múltiplos (15 a 20 dezenas)
 function calculateMultipleTicketPrize(
   ticketNumbers: number[],
   drawnSet: Set<number>,
   prizes: { p11: number; p12: number; p13: number; p14: number; p15: number }
 ): { mainHits: number; totalPrize: number } {
   const totalMarked = ticketNumbers.length;
-  const k = ticketNumbers.filter((n) => drawnSet.has(n)).length; // acertos entre as marcadas
-  const m = totalMarked - k; // erros entre as marcadas
+  const k = ticketNumbers.filter((n) => drawnSet.has(n)).length;
+  const m = totalMarked - k;
 
   if (totalMarked === 15) {
     let totalPrize = 0;
@@ -56,23 +55,27 @@ function calculateMultipleTicketPrize(
   return { mainHits: k, totalPrize };
 }
 
+function parseBrDate(raw: string): string {
+  const parts = String(raw || '').split('/');
+  if (parts.length === 3) return `${parts}-${parts}-${parts}`;
+  return new Date().toISOString().slice(0, 10);
+}
+
 async function fetchLatestFromCaixa(): Promise<IncomingDraw> {
-  // Fonte 1: Espelho JSON público rápido
+  // Fonte 1: API Guidi Loterias
   try {
-    const res1 = await fetch('https://herokuapp.com', {
+    const res1 = await fetch('https://guidi.dev.br', {
       cache: 'no-store',
     });
     if (res1.ok) {
       const d = await res1.json();
-      const nums = (d.dezenas || []).map((n: string) => parseInt(n, 10)).sort((a: number, b: number) => a - b);
-      if (d.concurso && nums.length === 15) {
-        const p15 = d.premiacoes?.find((p: { faixa: number; valorPremio: number }) => p.faixa === 1)?.valorPremio || 0;
-        const p14 = d.premiacoes?.find((p: { faixa: number; valorPremio: number }) => p.faixa === 2)?.valorPremio || 0;
-        const rawDate = String(d.data || '').split('/');
-        const isoDate = rawDate.length === 3 ? `${rawDate}-${rawDate}-${rawDate}` : new Date().toISOString().slice(0, 10);
+      const nums = (d.listaDezenas || []).map((n: string) => parseInt(n, 10)).sort((a: number, b: number) => a - b);
+      if (d.numero && nums.length === 15) {
+        const p15 = d.listaRateioPremio?.find((p: { faixa: number; valorPremio: number }) => p.faixa === 1)?.valorPremio || 0;
+        const p14 = d.listaRateioPremio?.find((p: { faixa: number; valorPremio: number }) => p.faixa === 2)?.valorPremio || 0;
         return {
-          contest_number: Number(d.concurso),
-          draw_date: isoDate,
+          contest_number: Number(d.numero),
+          draw_date: parseBrDate(d.dataApuracao),
           numbers: nums,
           prize_14_value: Number(p14),
           prize_15_value: Number(p15),
@@ -80,33 +83,52 @@ async function fetchLatestFromCaixa(): Promise<IncomingDraw> {
       }
     }
   } catch {
-    // Tenta fonte 2
+    // Segue para Fonte 2
   }
 
-  // Fonte 2: API Oficial da Caixa
-  const res2 = await fetch('https://caixa.gov.br', {
+  // Fonte 2: Loterias Caixa API (Vercel Mirror)
+  try {
+    const res2 = await fetch('https://vercel.app', {
+      cache: 'no-store',
+    });
+    if (res2.ok) {
+      const d = await res2.json();
+      const nums = (d.dezenas || []).map((n: string) => parseInt(n, 10)).sort((a: number, b: number) => a - b);
+      if (d.concurso && nums.length === 15) {
+        const p15 = d.premiacoes?.find((p: { faixa: number; valorPremio: number }) => p.faixa === 1)?.valorPremio || 0;
+        const p14 = d.premiacoes?.find((p: { faixa: number; valorPremio: number }) => p.faixa === 2)?.valorPremio || 0;
+        return {
+          contest_number: Number(d.concurso),
+          draw_date: parseBrDate(d.data),
+          numbers: nums,
+          prize_14_value: Number(p14),
+          prize_15_value: Number(p15),
+        };
+      }
+    }
+  } catch {
+    // Segue para Fonte 3
+  }
+
+  // Fonte 3: Servicebus Oficial Caixa
+  const res3 = await fetch('https://caixa.gov.br', {
     headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0' },
     cache: 'no-store',
   });
-  if (!res2.ok) {
-    throw new Error('Não foi possível conectar à API da Caixa no momento. Tente novamente em instantes.');
+  if (!res3.ok) {
+    throw new Error('As 3 fontes da Caixa estão temporariamente indisponíveis. Use o cadastro manual abaixo se precisar.');
   }
-  const data2 = await res2.json();
-  const nums2 = (data2.listaDezenas || []).map((n: string) => parseInt(n, 10)).sort((a: number, b: number) => a - b);
-  if (!data2.numero || nums2.length !== 15) {
-    throw new Error('Resposta inválida da API da Caixa.');
-  }
-  const p15_2 = data2.listaRateioPremio?.find((p: { faixa: number; valorPremio: number }) => p.faixa === 1)?.valorPremio || 0;
-  const p14_2 = data2.listaRateioPremio?.find((p: { faixa: number; valorPremio: number }) => p.faixa === 2)?.valorPremio || 0;
-  const rawDate2 = String(data2.dataApuracao || '').split('/');
-  const isoDate2 = rawDate2.length === 3 ? `${rawDate2}-${rawDate2}-${rawDate2}` : new Date().toISOString().slice(0, 10);
+  const d3 = await res3.json();
+  const nums3 = (d3.listaDezenas || []).map((n: string) => parseInt(n, 10)).sort((a: number, b: number) => a - b);
+  const p15_3 = d3.listaRateioPremio?.find((p: { faixa: number; valorPremio: number }) => p.faixa === 1)?.valorPremio || 0;
+  const p14_3 = d3.listaRateioPremio?.find((p: { faixa: number; valorPremio: number }) => p.faixa === 2)?.valorPremio || 0;
 
   return {
-    contest_number: Number(data2.numero),
-    draw_date: isoDate2,
-    numbers: nums2,
-    prize_14_value: Number(p14_2),
-    prize_15_value: Number(p15_2),
+    contest_number: Number(d3.numero),
+    draw_date: parseBrDate(d3.dataApuracao),
+    numbers: nums3,
+    prize_14_value: Number(p14_3),
+    prize_15_value: Number(p15_3),
   };
 }
 
@@ -171,7 +193,6 @@ async function processDrawsAndSettleTickets(incomingList: IncomingDraw[]) {
     if (upsertErr) throw new Error(upsertErr.message);
     syncedContests.push(item.contest_number);
 
-    // Apuração automática de todos os bilhetes pendentes deste concurso
     const { data: pendingTickets } = await supabase
       .from('generated_tickets')
       .select('id, cycle_id, numbers')
@@ -230,7 +251,6 @@ async function processDrawsAndSettleTickets(incomingList: IncomingDraw[]) {
   return { syncedContests, totalSettledTickets };
 }
 
-// GET: Chamado automaticamente pelo Cron Job da Vercel ou pelo botão de sincronização
 export async function GET() {
   try {
     const latestDraw = await fetchLatestFromCaixa();
@@ -246,7 +266,6 @@ export async function GET() {
   }
 }
 
-// POST: Chamado pelo cadastro manual em lote na aba Sorteios (ADM PRO)
 export async function POST(request: Request) {
   try {
     const body = await request.json();

@@ -1,6 +1,55 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+
+type GenerationMode = 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab';
+type ActiveTab = 'gerador' | 'caixa' | 'sorteios';
+
+interface DrawItem {
+  contest_number: number;
+  draw_date: string;
+  numbers: number[];
+  even_count: number;
+  odd_count: number;
+  frame_count: number;
+  sum_total: number;
+  repeated_from_prev: number | null;
+}
+
+interface TicketItem {
+  id: string;
+  target_contest: number;
+  mode: string;
+  engine_state: string;
+  numbers: number[];
+  fixed_numbers: number[];
+  is_checked: boolean;
+  hits: number | null;
+  prize_won: number;
+}
+
+interface CycleItem {
+  id: string;
+  cycle_number: number;
+  start_contest: number;
+  target_contests: number;
+  contests_played: number;
+  total_invested: number;
+  total_won: number;
+  status: string;
+}
+
+interface GenerationAnalysis {
+  state: 'CACA' | 'CRUZEIRO' | 'CUSTOM';
+  lastContestNumber: number;
+  targetContestNumber: number;
+  lastRepeatedCount: number;
+  lastReturningAbsentCount: number;
+  matrix19: number[];
+  excluded6: number[];
+  fixedNumbers: number[];
+  variableNumbers: number[];
+}
 
 interface DrawRow {
   id: number;
@@ -8,17 +57,18 @@ interface DrawRow {
   numbersText: string;
 }
 
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
 function parseSmartNumbers(raw: string): number[] {
   const cleaned = raw.trim();
   if (!cleaned) return [];
 
   let tokens: string[] = [];
-
-  // Se houver separadores (espaço, vírgula, traço, ponto, quebra de linha)
   if (/[\s,;.\-/|]+/.test(cleaned)) {
     tokens = cleaned.split(/[\s,;.\-/|]+/).filter(Boolean);
   } else {
-    // Se vier tudo colado sem espaços (ex: 010204050709101214151820212325)
     const digitsOnly = cleaned.replace(/\D/g, '');
     tokens = digitsOnly.match(/.{1,2}/g) || [];
   }
@@ -30,12 +80,141 @@ function parseSmartNumbers(raw: string): number[] {
   return Array.from(new Set(valid));
 }
 
-export default function Home() {
-  const [status, setStatus] = useState<string>('Pronto para gravar no Supabase.');
-  const [loading, setLoading] = useState(false);
+export default function LotofacilApp() {
+  const [tab, setTab] = useState<ActiveTab>('gerador');
+
+  const [draws, setDraws] = useState<DrawItem[]>([]);
+  const [activeCycle, setActiveCycle] = useState<CycleItem | null>(null);
+  const [recentTickets, setRecentTickets] = useState<TicketItem[]>([]);
+  const [loadingDashboard, setLoadingDashboard] = useState(true);
+
+  const [mode, setMode] = useState<GenerationMode>('v4_1_elastic_full');
+  const [saveToLedger, setSaveToLedger] = useState<boolean>(true);
+  const [cycleGoalInput, setCycleGoalInput] = useState<number>(24);
+  const [updatingCycle, setUpdatingCycle] = useState<boolean>(false);
+
+  const [generating, setGenerating] = useState<boolean>(false);
+  const [genError, setGenError] = useState<string>('');
+  const [analysis, setAnalysis] = useState<GenerationAnalysis | null>(null);
+  const [generatedTickets, setGeneratedTickets] = useState<number[][]>([]);
+  const [copiedMsg, setCopiedMsg] = useState<string>('');
+
+  const [labMatrixSize, setLabMatrixSize] = useState<number>(19);
+  const [labFixedCount, setLabFixedCount] = useState<number>(5);
+  const [labTicketCount, setLabTicketCount] = useState<number>(6);
+  const [labParity, setLabParity] = useState<boolean>(true);
+  const [labFrame, setLabFrame] = useState<boolean>(true);
+  const [labSum, setLabSum] = useState<boolean>(true);
+  const [labConsecutives, setLabConsecutives] = useState<boolean>(true);
+  const [labRepeated, setLabRepeated] = useState<boolean>(true);
+  const [labDelta, setLabDelta] = useState<number>(3);
+
+  const [importStatus, setImportStatus] = useState<string>('Pronto para gravar no Supabase.');
+  const [importing, setImporting] = useState<boolean>(false);
   const [rows, setRows] = useState<DrawRow[]>([
     { id: 1, contest: '', numbersText: '' },
   ]);
+
+  async function loadDashboard() {
+    setLoadingDashboard(true);
+    try {
+      const res = await fetch('/api/dashboard', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success) {
+        setDraws(data.draws || []);
+        setActiveCycle(data.activeCycle || null);
+        if (data.activeCycle?.target_contests) {
+          setCycleGoalInput(Number(data.activeCycle.target_contests));
+        }
+        setRecentTickets(data.recentTickets || []);
+      }
+    } catch {
+      // Silencioso
+    } finally {
+      setLoadingDashboard(false);
+    }
+  }
+
+  useEffect(() => {
+    loadDashboard();
+  }, []);
+
+  async function handleGenerate() {
+    setGenerating(true);
+    setGenError('');
+    setCopiedMsg('');
+
+    try {
+      const payload: Record<string, unknown> = {
+        mode,
+        saveToLedger,
+        cycleTargetContests: cycleGoalInput,
+      };
+
+      if (mode === 'custom_lab') {
+        payload.customOptions = {
+          matrixSize: labMatrixSize,
+          fixedCount: labFixedCount,
+          ticketCount: labTicketCount,
+          filters: {
+            parity: labParity,
+            frame: labFrame,
+            sum: labSum,
+            consecutives: labConsecutives,
+            repeatedFromPrev: labRepeated,
+            minDistanceDelta: labDelta,
+          },
+        };
+      }
+
+      const res = await fetch('/api/engine/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+
+      setAnalysis(data.analysis);
+      setGeneratedTickets(data.tickets || []);
+      await loadDashboard();
+    } catch (err) {
+      setGenError(err instanceof Error ? err.message : 'Erro ao gerar bilhetes.');
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function handleCycleAction(action: 'close_cycle' | 'update_target') {
+    if (!activeCycle) return;
+    setUpdatingCycle(true);
+    try {
+      await fetch('/api/dashboard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          cycleId: activeCycle.id,
+          targetContests: cycleGoalInput,
+        }),
+      });
+      await loadDashboard();
+    } finally {
+      setUpdatingCycle(false);
+    }
+  }
+
+  function copyAllTickets() {
+    if (!generatedTickets.length || !analysis) return;
+    const header = `🎯 LOTOFÁCIL CONCURSO #${analysis.targetContestNumber} (${analysis.state})\n`;
+    const body = generatedTickets
+      .map((t, i) => `Jogo ${pad2(i + 1)}: ${t.map(pad2).join(' ')}`)
+      .join('\n');
+    navigator.clipboard.writeText(header + body);
+    setCopiedMsg('✅ Jogos copiados para a área de transferência!');
+    setTimeout(() => setCopiedMsg(''), 3500);
+  }
 
   function addRow() {
     const lastRow = rows.at(-1);
@@ -57,18 +236,13 @@ export default function Home() {
 
   function updateRow(id: number, field: 'contest' | 'numbersText', value: string) {
     let finalValue = value;
-
-    // Se o usuário colou 30 dígitos grudados (ex: 010203...), já formata na tela com espaços!
     if (field === 'numbersText') {
       const onlyDigits = value.replace(/\D/g, '');
       if (!/[\s,;.\-/|]/.test(value.trim()) && onlyDigits.length === 30) {
         const pairs = onlyDigits.match(/.{1,2}/g);
-        if (pairs) {
-          finalValue = pairs.join(' ');
-        }
+        if (pairs) finalValue = pairs.join(' ');
       }
     }
-
     setRows((prev) =>
       prev.map((r) => (r.id === id ? { ...r, [field]: finalValue } : r))
     );
@@ -76,12 +250,11 @@ export default function Home() {
 
   async function saveAllDraws(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
-    setStatus('Validando e enviando concursos para o Supabase...');
+    setImporting(true);
+    setImportStatus('Validando e enviando concursos para o Supabase...');
 
     try {
       const drawsPayload = [];
-
       for (let i = 0; i < rows.length; i++) {
         const row = rows.at(i)!;
         const contestNum = Number(row.contest);
@@ -90,7 +263,6 @@ export default function Home() {
         if (!contestNum || contestNum <= 0) {
           throw new Error(`Bloco #${i + 1}: Informe o número do concurso.`);
         }
-
         if (uniqueNums.length !== 15) {
           throw new Error(
             `Concurso #${contestNum}: Você informou ${uniqueNums.length} dezenas válidas (precisa de exatamente 15).`
@@ -115,173 +287,45 @@ export default function Home() {
       const data = await res.json();
       if (!data.success) throw new Error(data.error);
 
-      setStatus(
-        `✅ Sucesso! ${data.synced_contests.length} concurso(s) gravado(s) no Supabase (até o #${data.latest_contest})!`
+      setImportStatus(
+        `✅ Sucesso! ${data.synced_contests.length} concurso(s) gravado(s) (até o #${data.latest_contest})!`
       );
-
       setRows([{ id: Date.now(), contest: '', numbersText: '' }]);
+      await loadDashboard();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro ao salvar';
-      setStatus(`❌ ${msg}`);
+      setImportStatus(`❌ ${err instanceof Error ? err.message : 'Erro ao salvar'}`);
     } finally {
-      setLoading(false);
+      setImporting(false);
     }
   }
 
+  const latestDraw = draws.at(0);
+  const netProfit = activeCycle
+    ? Number(activeCycle.total_won) - Number(activeCycle.total_invested)
+    : 0;
+  const activeGoal = activeCycle?.target_contests || cycleGoalInput;
+
   return (
-    <main style={{ padding: '1.25rem', fontFamily: 'sans-serif', maxWidth: '500px', margin: '0 auto' }}>
-      <h1 style={{ fontSize: '1.4rem', marginBottom: '0.25rem' }}>Lotofácil Engine V4.1</h1>
-      <p style={{ color: '#a1a1aa', marginBottom: '1.25rem', fontSize: '0.9rem' }}>
-        Importação em Lote para o Banco de Dados
-      </p>
-
-      <form onSubmit={saveAllDraws} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {rows.map((row, index) => {
-          const detectedCount = parseSmartNumbers(row.numbersText).length;
-
-          return (
-            <div
-              key={row.id}
-              style={{
-                padding: '1rem',
-                borderRadius: '0.75rem',
-                backgroundColor: '#18181b',
-                border: '1px solid #27272a',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.75rem',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#4ade80' }}>
-                  Sorteio #{index + 1}
-                </span>
-                {rows.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => removeRow(row.id)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#f87171',
-                      fontSize: '0.8rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    ✕ Remover
-                  </button>
-                )}
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.8rem', marginBottom: '0.25rem', color: '#a1a1aa' }}>
-                  Número do Concurso
-                </label>
-                <input
-                  type="number"
-                  placeholder="Digite o número do concurso..."
-                  value={row.contest}
-                  onChange={(e) => updateRow(row.id, 'contest', e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '0.65rem',
-                    borderRadius: '0.5rem',
-                    border: '1px solid #3f3f46',
-                    backgroundColor: '#09090b',
-                    color: '#ffffff',
-                    fontSize: '1rem',
-                    boxSizing: 'border-box',
-                  }}
-                />
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
-                  <label style={{ fontSize: '0.8rem', color: '#a1a1aa' }}>
-                    As 15 Dezenas (coladas ou separadas)
-                  </label>
-                  <span
-                    style={{
-                      fontSize: '0.75rem',
-                      fontWeight: 'bold',
-                      color: detectedCount === 15 ? '#4ade80' : '#fbbf24',
-                    }}
-                  >
-                    {detectedCount}/15 dezenas
-                  </span>
-                </div>
-                <textarea
-                  rows={2}
-                  placeholder="Cole os números (ex: 01020405... ou 01 02 04 05...)"
-                  value={row.numbersText}
-                  onChange={(e) => updateRow(row.id, 'numbersText', e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '0.65rem',
-                    borderRadius: '0.5rem',
-                    border: '1px solid #3f3f46',
-                    backgroundColor: '#09090b',
-                    color: '#ffffff',
-                    fontSize: '0.95rem',
-                    boxSizing: 'border-box',
-                  }}
-                />
-              </div>
-            </div>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={addRow}
-          style={{
-            width: '100%',
-            padding: '0.85rem',
-            backgroundColor: '#27272a',
-            color: '#e4e4e7',
-            border: '1px dashed #52525b',
-            borderRadius: '0.75rem',
-            fontSize: '0.95rem',
-            fontWeight: 'bold',
-            cursor: 'pointer',
-          }}
-        >
-          ➕ Adicionar outro concurso abaixo
-        </button>
-
-        <button
-          type="submit"
-          disabled={loading}
-          style={{
-            width: '100%',
-            padding: '1rem',
-            backgroundColor: loading ? '#27272a' : '#16a34a',
-            color: '#ffffff',
-            border: 'none',
-            borderRadius: '0.75rem',
-            fontSize: '1rem',
-            fontWeight: 'bold',
-            cursor: 'pointer',
-          }}
-        >
-          {loading
-            ? 'Gravando no Supabase...'
-            : `💾 Salvar ${rows.length} Concurso(s) no Banco`}
-        </button>
-      </form>
-
-      <div
+    <div
+      style={{
+        minHeight: '100vh',
+        backgroundColor: '#09090b',
+        color: '#fafafa',
+        fontFamily: 'system-ui, -apple-system, sans-serif',
+        paddingBottom: '5.5rem',
+      }}
+    >
+      <header
         style={{
-          marginTop: '1.25rem',
-          padding: '1rem',
-          backgroundColor: '#18181b',
-          borderRadius: '0.75rem',
-          border: '1px solid #27272a',
-          fontSize: '0.9rem',
+          padding: '1rem 1.25rem',
+          borderBottom: '1px solid #27272a',
+          backgroundColor: '#121215',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          position: 'sticky',
+          top: 0,
+          zIndex: 10,
         }}
       >
-        {status}
-      </div>
-    </main>
-  );
-}
+        <div>

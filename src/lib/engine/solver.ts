@@ -25,55 +25,51 @@ function checkTopology(
   lastDrawNumbers: number[],
   analysis: EngineAnalysisResult,
   mode: GenerationMode,
+  ticketSize: number,
   customOptions?: CustomLabOptions
 ): boolean {
   const opts = customOptions?.filters;
+  const scale = ticketSize / 15;
 
   if (mode !== 'custom_lab' || opts?.parity) {
     const even = ticket.filter((n) => n % 2 === 0).length;
-    if (even < 6 || even > 8) return false;
+    const minEven = Math.floor(6 * scale);
+    const maxEven = Math.ceil(8.5 * scale);
+    if (even < minEven || even > maxEven) return false;
   }
 
   if (mode !== 'custom_lab' || opts?.frame) {
     const frame = ticket.filter((n) => FRAME_SET.has(n)).length;
-    if (frame < 9 || frame > 11) return false;
+    const minFrame = Math.floor(9 * scale);
+    const maxFrame = Math.ceil(11.5 * scale);
+    if (frame < minFrame || frame > maxFrame) return false;
   }
 
   if (mode !== 'custom_lab' || opts?.sum) {
     const sum = ticket.reduce((acc, n) => acc + n, 0);
-    if (sum < 166 || sum > 228) return false;
+    const minSum = Math.floor(166 * scale);
+    const maxSum = Math.ceil(228 * scale);
+    if (sum < minSum || sum > maxSum) return false;
   }
 
   if (mode !== 'custom_lab' || opts?.consecutives) {
     let run = 1;
+    const maxRunAllowed = ticketSize >= 18 ? 6 : ticketSize >= 16 ? 5 : 4;
     for (let i = 1; i < ticket.length; i++) {
       if (ticket.at(i)! === ticket.at(i - 1)! + 1) {
         run++;
-        if (run > 4) return false;
+        if (run > maxRunAllowed) return false;
       } else {
         run = 1;
-      }
-    }
-
-    if (mode !== 'custom_lab') {
-      for (let idx = 0; idx < 5; idx++) {
-        const rowCount = ticket.filter((n) => Math.floor((n - 1) / 5) === idx).length;
-        const colCount = ticket.filter((n) => (n - 1) % 5 === idx).length;
-        if (rowCount < 2 || rowCount > 4) return false;
-        if (colCount < 2 || colCount > 4) return false;
       }
     }
   }
 
   if (mode !== 'custom_lab' || opts?.repeatedFromPrev) {
     const rep = countOverlap(ticket, lastDrawNumbers);
-    if (analysis.state === 'CACA') {
-      if (rep < 7 || rep > 8) return false;
-    } else if (analysis.state === 'CRUZEIRO') {
-      if (rep < 8 || rep > 9) return false;
-    } else {
-      if (rep < 7 || rep > 10) return false;
-    }
+    const minRep = Math.floor(7 * scale);
+    const maxRep = Math.ceil(9.5 * scale);
+    if (rep < minRep || rep > maxRep) return false;
   }
 
   return true;
@@ -95,61 +91,62 @@ export function generateTicketsEngine(
   mode: GenerationMode,
   customOptions?: CustomLabOptions
 ): GenerationOutput {
+  const ticketSize = Math.min(Math.max(15, customOptions?.ticketSize ?? 15), 20);
   const analysis = analyzeDrawsAndBuildMatrix(drawsDesc, mode, customOptions);
-  const lastDraw = [...drawsDesc].sort(
-    (a, b) => b.contest_number - a.contest_number
-  ).at(0)!;
+
+  // Expande a matriz base proporcionalmente se o cliente escolheu 16 a 20 dezenas por cartão
+  const minMatrixNeeded = Math.min(25, Math.max(analysis.matrix19.length, ticketSize + 2));
+  let poolMatrix = [...analysis.matrix19];
+
+  if (poolMatrix.length < minMatrixNeeded) {
+    const existingSet = new Set(poolMatrix);
+    const rankedExtra = [...analysis.scores]
+      .filter((s) => !existingSet.has(s.number))
+      .sort((a, b) => b.psiScore - a.psiScore)
+      .slice(0, minMatrixNeeded - poolMatrix.length)
+      .map((s) => s.number);
+    poolMatrix = [...poolMatrix, ...rankedExtra].sort((a, b) => a - b);
+  }
+
+  const fixedSet = new Set(analysis.fixedNumbers);
+  const variablePool = poolMatrix.filter((n) => !fixedSet.has(n));
+
+  const lastDraw = [...drawsDesc]
+    .sort((a, b) => b.contest_number - a.contest_number)
+    .at(0)!;
 
   const requestedCount = customOptions?.ticketCount ?? 5;
   const targetCount = Math.min(Math.max(1, requestedCount), 100);
+  const minDelta = ticketSize >= 18 ? 2 : 3;
+  const maxOverlapAllowed = ticketSize - minDelta;
+  const neededFromVariables = ticketSize - analysis.fixedNumbers.length;
 
-
-  const minDelta =
-    mode === 'custom_lab' && customOptions
-      ? customOptions.filters.minDistanceDelta
-      : 3;
-
-  const maxOverlapAllowed = 15 - minDelta;
-  const neededFromVariables = 15 - analysis.fixedNumbers.length;
-
-  if (neededFromVariables < 0 || analysis.variableNumbers.length < neededFromVariables) {
-    throw new Error('Configuração de matriz e fixas insuficiente para formar 15 dezenas.');
+  if (neededFromVariables < 0 || variablePool.length < neededFromVariables) {
+    throw new Error('Ajuste o tamanho da matriz para comportar as dezenas escolhidas.');
   }
 
   const tickets: number[][] = [];
   const maxAttempts = 25000;
 
   for (let attempt = 0; attempt < maxAttempts && tickets.length < targetCount; attempt++) {
-    const pickedVars = shuffleArray(analysis.variableNumbers).slice(0, neededFromVariables);
+    const pickedVars = shuffleArray(variablePool).slice(0, neededFromVariables);
     const candidate = [...analysis.fixedNumbers, ...pickedVars].sort((a, b) => a - b);
 
-    if (!checkTopology(candidate, lastDraw.numbers, analysis, mode, customOptions)) {
+    if (!checkTopology(candidate, lastDraw.numbers, analysis, mode, ticketSize, customOptions)) {
       continue;
     }
 
-    if (minDelta > 0) {
-      const collides = tickets.some((existing) => countOverlap(existing, candidate) > maxOverlapAllowed);
-      if (collides) continue;
-    }
-
-    if (tickets.length === targetCount - 1 && targetCount >= 3) {
-      const testPool = [...tickets, candidate];
-      const fixedSet = new Set(analysis.fixedNumbers);
-      const hasExtraFixed = analysis.variableNumbers.some((v) =>
-        testPool.every((t) => t.includes(v) && !fixedSet.has(v))
-      );
-      if (hasExtraFixed) continue;
-    }
+    const collides = tickets.some((existing) => countOverlap(existing, candidate) > maxOverlapAllowed);
+    if (collides) continue;
 
     tickets.push(candidate);
   }
 
   if (tickets.length < targetCount) {
     for (let attempt = 0; attempt < 10000 && tickets.length < targetCount; attempt++) {
-      const pickedVars = shuffleArray(analysis.variableNumbers).slice(0, neededFromVariables);
+      const pickedVars = shuffleArray(variablePool).slice(0, neededFromVariables);
       const candidate = [...analysis.fixedNumbers, ...pickedVars].sort((a, b) => a - b);
-
-      const isDuplicate = tickets.some((existing) => countOverlap(existing, candidate) === 15);
+      const isDuplicate = tickets.some((existing) => countOverlap(existing, candidate) === ticketSize);
       if (!isDuplicate) {
         tickets.push(candidate);
       }
@@ -157,7 +154,11 @@ export function generateTicketsEngine(
   }
 
   return {
-    analysis,
+    analysis: {
+      ...analysis,
+      matrix19: poolMatrix,
+      variableNumbers: variablePool,
+    },
     tickets,
   };
 }

@@ -34,39 +34,34 @@ interface ParsedDraw {
   prize_15_value: number;
 }
 
-async function fetchFromHerokuApi(backfillCount: number): Promise<ParsedDraw[]> {
-  // Busca em lote único (se backfill > 0 busca todos de uma vez; senão busca só o latest)
-  const url =
-    backfillCount > 0
-      ? 'https://herokuapp.com'
-      : 'https://herokuapp.com/latest';
+async function fetchDrawsList(backfillCount: number): Promise<ParsedDraw[]> {
+  // Fonte 1: CDN Global do GitHub (guilhermeasn/loteria.json) - 100% online e sem bloqueio
+  const resGh = await fetch(
+    'https://githubusercontent.com',
+    { cache: 'no-store' }
+  );
 
-  const res = await fetch(url, { cache: 'no-store' });
-  if (!res.ok) {
-    throw new Error(`API Loterias indisponível (Status: ${res.status})`);
+  if (resGh.ok) {
+    const allData = (await resGh.json()) as Record<string, Array<number | string>>;
+    const contestNumbers = Object.keys(allData)
+      .map((k) => Number(k))
+      .filter((n) => !Number.isNaN(n))
+      .sort((a, b) => a - b);
+
+    const latest = contestNumbers[contestNumbers.length - 1];
+    const start = Math.max(1, latest - backfillCount);
+    const selected = contestNumbers.filter((c) => c >= start);
+
+    return selected.map((c) => ({
+      contest_number: c,
+      draw_date: new Date().toISOString().split('T'),
+      numbers: allData[String(c)].map((n) => Number(n)),
+      prize_14_value: 0,
+      prize_15_value: 0,
+    }));
   }
 
-  const rawData = await res.json();
-  const list = Array.isArray(rawData) ? rawData : [rawData];
-
-  // Ordena crescente pelo número do concurso e pega apenas os últimos solicitados
-  const sortedList = list
-    .sort((a, b) => Number(a.concurso) - Number(b.concurso))
-    .slice(-(backfillCount + 1));
-
-  return sortedList.map((item) => {
-    const [day, month, year] = (item.data as string).split('/');
-    const rateio15 = item.premiacoes?.find((r: { faixa: number }) => r.faixa === 1);
-    const rateio14 = item.premiacoes?.find((r: { faixa: number }) => r.faixa === 2);
-
-    return {
-      contest_number: Number(item.concurso),
-      draw_date: `${year}-${month}-${day}`,
-      numbers: (item.dezenas as string[]).map((n) => parseInt(n, 10)),
-      prize_15_value: rateio15 ? Number(rateio15.valorPremio) : 0,
-      prize_14_value: rateio14 ? Number(rateio14.valorPremio) : 0,
-    };
-  });
+  throw new Error(`Falha ao ler base do GitHub (Status: ${resGh.status})`);
 }
 
 export async function GET(request: Request) {
@@ -87,7 +82,6 @@ export async function GET(request: Request) {
 
     let drawsToSync: ParsedDraw[] = [];
 
-    // Modo de Emergência/Manual ADM: ?manual=3500&dezenas=1,2,3...
     if (manualContest && manualNumbers) {
       const parsedNums = manualNumbers
         .split(',')
@@ -111,7 +105,7 @@ export async function GET(request: Request) {
         },
       ];
     } else {
-      drawsToSync = await fetchFromHerokuApi(backfillCount);
+      drawsToSync = await fetchDrawsList(backfillCount);
     }
 
     const importedContests: number[] = [];
@@ -136,7 +130,6 @@ export async function GET(request: Request) {
       if (upsertError) throw upsertError;
       importedContests.push(drawData.contest_number);
 
-      // Conferência Automática de Bilhetes Pendentes
       const { data: uncheckedTickets } = await supabase
         .from('generated_tickets')
         .select('id, numbers, cycle_id')

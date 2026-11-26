@@ -87,8 +87,36 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
           },
         });
         if (error) throw error;
-        if (data.user && onPendingCheckout) {
-          onPendingCheckout(data.user.id, email.trim(), selectedPlan);
+
+        if (data.user) {
+          if (onPendingCheckout) {
+            onPendingCheckout(data.user.id, email.trim(), selectedPlan);
+          }
+          const res = await fetch('/api/billing/checkout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              userId: data.user.id,
+              userEmail: email.trim(),
+              targetPlanId: selectedPlan,
+              paymentMethod: 'card_recurring',
+            }),
+          });
+          const rawText = await res.text();
+          try {
+            const checkoutData = JSON.parse(rawText);
+            if (checkoutData.checkoutUrl) {
+              window.location.href = checkoutData.checkoutUrl;
+              return;
+            }
+            if (!checkoutData.success && checkoutData.error) {
+              throw new Error(checkoutData.error);
+            }
+          } catch (parseOrApiErr) {
+            if (parseOrApiErr instanceof Error && parseOrApiErr.message.includes('Mercado Pago')) {
+              throw parseOrApiErr;
+            }
+          }
         }
       } else {
         const { error } = await supabaseBrowser.auth.signInWithPassword({

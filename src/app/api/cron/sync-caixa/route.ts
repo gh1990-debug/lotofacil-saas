@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-const FRAME_NUMBERS = new Set([1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25]);
+const FRAME_NUMBERS = new Set();
 
 function calculateDrawMetrics(numbers: number[], prevNumbers?: number[]) {
   const sorted = [...numbers].sort((a, b) => a - b);
@@ -27,24 +27,23 @@ function calculateDrawMetrics(numbers: number[], prevNumbers?: number[]) {
 }
 
 async function fetchLatestLotofacil(contestNumber?: number) {
-  const suffix = contestNumber ? `/${contestNumber}` : '/latest';
-
-  // Tentativa 1: API Espelho Brasileira sem bloqueio internacional
+  // Tentativa 1: API Guidi (Aceita IPs do Brasil - São Paulo gru1)
   try {
-    const resMirror = await fetch(
-      `https://herokuapp.com{suffix}`,
+    const guidiSuffix = contestNumber ? `/${contestNumber}` : '/ultimo';
+    const resGuidi = await fetch(
+      `https://guidi.dev.br{guidiSuffix}`,
       { cache: 'no-store' }
     );
 
-    if (resMirror.ok) {
-      const data = await resMirror.json();
-      const numbers = (data.dezenas as string[]).map((n) => parseInt(n, 10));
-      const rateio15 = data.premiacoes?.find((r: { faixa: number }) => r.faixa === 1);
-      const rateio14 = data.premiacoes?.find((r: { faixa: number }) => r.faixa === 2);
+    if (resGuidi.ok) {
+      const data = await resGuidi.json();
+      const numbers = (data.listaDezenas as string[]).map((n) => parseInt(n, 10));
+      const rateio15 = data.listaRateioPremio?.find((r: { faixa: number }) => r.faixa === 1);
+      const rateio14 = data.listaRateioPremio?.find((r: { faixa: number }) => r.faixa === 2);
+      const [day, month, year] = (data.dataApuracao as string).split('/');
 
-      const [day, month, year] = (data.data as string).split('/');
       return {
-        contest_number: Number(data.concurso),
+        contest_number: Number(data.numero),
         draw_date: `${year}-${month}-${day}`,
         numbers,
         prize_15_value: rateio15 ? Number(rateio15.valorPremio) : 0,
@@ -55,18 +54,23 @@ async function fetchLatestLotofacil(contestNumber?: number) {
     // Segue para tentativa 2
   }
 
-  // Tentativa 2: API Direta da Caixa
+  // Tentativa 2: API Direta da Caixa (Com cabeçalhos de navegador)
   const caixaUrl = contestNumber
     ? `https://caixa.gov.br{contestNumber}`
     : `https://caixa.gov.br`;
 
   const resCaixa = await fetch(caixaUrl, {
-    headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      Accept: 'application/json, text/plain, */*',
+      Origin: 'https://caixa.gov.br',
+      Referer: 'https://caixa.gov.br/',
+    },
     cache: 'no-store',
   });
 
   if (!resCaixa.ok) {
-    throw new Error(`Falha nas duas fontes da Lotofácil (Status: ${resCaixa.status})`);
+    throw new Error(`Caixa bloqueou acesso (Status: ${resCaixa.status})`);
   }
 
   const data = await resCaixa.json();

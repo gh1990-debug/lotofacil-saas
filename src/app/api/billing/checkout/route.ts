@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { MercadoPagoConfig, Preference } from 'mercadopago';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById, PlanTier } from '@/lib/config/plans';
 import { applyPlanPurchase } from '@/lib/billing/subscription-manager';
@@ -9,7 +10,6 @@ export async function POST(request: Request) {
     const userId: string = body.userId;
     const userEmail: string = body.userEmail;
     const targetPlanId: PlanTier = body.targetPlanId || 'monthly';
-    const paymentMethod: 'card_recurring' | 'pix' = body.paymentMethod || 'card_recurring';
 
     if (!userId || !userEmail) {
       throw new Error('Usuário não identificado.');
@@ -39,71 +39,26 @@ export async function POST(request: Request) {
     const originUrl = new URL(request.url).origin;
     const externalRef = `${userId}|${plan.id}`;
 
-    // 1. Tenta Assinatura Recorrente se o cliente escolheu Cartão Recorrente
-    if (paymentMethod === 'card_recurring') {
-      const frequency =
-        plan.id === 'weekly'
-          ? 7
-          : plan.id === 'monthly'
-          ? 1
-          : plan.id === 'quarterly'
-          ? 3
-          : plan.id === 'semiannual'
-          ? 6
-          : 12;
-      const frequencyType = plan.id === 'weekly' ? 'days' : 'months';
+    const client = new MercadoPagoConfig({
+      accessToken: mpToken,
+      options: { timeout: 10000 },
+    });
 
-      const mpRes = await fetch('https://mercadopago.com', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${mpToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          reason: `LOTO ENGINE - ${plan.name}`,
-          external_reference: externalRef,
-          payer_email: userEmail,
-          auto_recurring: {
-            frequency,
-            frequency_type: frequencyType,
-            transaction_amount: Number(plan.price.toFixed(2)),
-            currency_id: 'BRL',
-          },
-          back_url: `${originUrl}/`,
-          status: 'pending',
-        }),
-      });
-
-      const mpText = await mpRes.text();
-      if (mpRes.ok) {
-        try {
-          const mpData = JSON.parse(mpText);
-          if (mpData.init_point) {
-            return NextResponse.json({ success: true, checkoutUrl: mpData.init_point });
-          }
-        } catch {
-          // Segue para Checkout Pro
-        }
-      }
-    }
-
-    // 2. Checkout Pro Oficial (Cartão de Crédito + Pix)
-    const prefRes = await fetch('https://mercadopago.com', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${mpToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
+    const preference = new Preference(client);
+    const result = await preference.create({
+      body: {
         items: [
           {
+            id: plan.id,
             title: `LOTO ENGINE - ${plan.name} (${plan.periodLabel})`,
             quantity: 1,
             currency_id: 'BRL',
             unit_price: Number(plan.price.toFixed(2)),
           },
         ],
-        payer: { email: userEmail },
+        payer: {
+          email: userEmail,
+        },
         external_reference: externalRef,
         notification_url: `${originUrl}/api/billing/webhook`,
         back_urls: {
@@ -111,31 +66,20 @@ export async function POST(request: Request) {
           failure: `${originUrl}/`,
           pending: `${originUrl}/`,
         },
-        auto_return: 'approved',
-      }),
+      },
     });
 
-    const prefText = await prefRes.text();
-    let prefData: { init_point?: string; message?: string; error?: string };
-    try {
-      prefData = JSON.parse(prefText);
-    } catch {
-      throw new Error(
-        `Resposta inesperada do Mercado Pago (HTTP ${prefRes.status}). Confirme se você colou o Access Token (longo) e não a Public Key (curta).`
-      );
-    }
-
-    if (!prefRes.ok || !prefData.init_point) {
-      throw new Error(prefData.message || prefData.error || `Erro Mercado Pago (HTTP ${prefRes.status}).`);
+    if (!result.init_point) {
+      throw new Error('Mercado Pago não retornou o link de pagamento.');
     }
 
     return NextResponse.json({
       success: true,
-      checkoutUrl: prefData.init_point,
+      checkoutUrl: result.init_point,
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Erro ao processar pagamento.';
+    const message =
+      error instanceof Error ? error.message : 'Erro ao iniciar pagamento no Mercado Pago.';
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }
-

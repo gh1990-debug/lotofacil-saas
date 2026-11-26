@@ -64,6 +64,7 @@ export default function LotoEngineApp() {
   const [labMatrixSize, setLabMatrixSize] = useState(19);
   const [labFixedCount, setLabFixedCount] = useState(5);
 
+
   useEffect(() => {
     supabaseBrowser.auth.getSession().then(({ data }) => {
       const u = data.session?.user;
@@ -158,6 +159,7 @@ export default function LotoEngineApp() {
     }
   }
 
+
   async function handleDashboardAction(extraPayload: Record<string, unknown>) {
     if (!userId) return;
     setUpdatingCycle(true);
@@ -194,7 +196,6 @@ export default function LotoEngineApp() {
 
   const isAdmin = Boolean(profile?.is_admin);
   const currentPlan = getPlanById(profile?.plan_tier || 'weekly');
-  const currentRank = isAdmin ? 99 : PLAN_RANK[currentPlan.id] || 1;
   const elasticUnlocked = isAdmin || currentPlan.allowElasticEngine;
   const maxPerClick = isAdmin ? 100 : currentPlan.maxTicketsPerClick;
   const maxTicketSize = isAdmin ? 20 : currentPlan.maxTicketSize;
@@ -203,6 +204,7 @@ export default function LotoEngineApp() {
   const latestDraw = draws.at(0);
   const nextContestNum = latestDraw ? latestDraw.contest_number + 1 : 1;
   const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || TICKET_SIZE_METRICS[15];
+  const sizeOptions = Array.of(15, 16, 17, 18, 19, 20);
 
   function copyAllTickets() {
     if (!currentResult || !currentResult.tickets.length) return;
@@ -251,6 +253,7 @@ export default function LotoEngineApp() {
         </div>
       </header>
 
+
             <main style={{ padding: '1rem', maxWidth: '520px', margin: '0 auto' }}>
         {showSupport && (
           <div style={{ marginBottom: '0.9rem', padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#1d1129', border: '1px solid #930089', fontSize: '0.8rem' }}>
@@ -290,7 +293,6 @@ export default function LotoEngineApp() {
               </button>
             </div>
 
-            {/* Card de Peculiaridade & Eficiência Combinatória (Segredo Protegido) */}
             <div style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
               {mode === 'v4_1_elastic_full' && (
                 <>
@@ -342,13 +344,12 @@ export default function LotoEngineApp() {
               )}
             </div>
 
-                        {/* Seletor de Dezenas por Cartão (15 a 20) com Cadeados & Ganho Percentual */}
-            <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+
+                        <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem' }}>
                 <span>Dezenas por cartão:</span>
                 <div style={{ display: 'flex', gap: '0.25rem' }}>
-                  {[15, 16, 17, 18, 19, 20].map((sz) => {
-                    const info = TICKET_SIZE_METRICS[sz];
+                  {sizeOptions.map((sz) => {
                     const unlocked = isAdmin || sz <= maxTicketSize;
                     return (
                       <button
@@ -403,7 +404,14 @@ export default function LotoEngineApp() {
               )}
             </div>
 
-            <ExternalTicketBox key={mode} mode={mode} defaultContest={nextContestNum} cycleGoalInput={cycleGoalInput} onSaved={() => loadDashboard(userId)} />
+            <ExternalTicketBox
+              key={mode}
+              mode={mode}
+              defaultContest={nextContestNum}
+              maxTicketSize={maxTicketSize}
+              cycleGoalInput={cycleGoalInput}
+              onSaved={() => loadDashboard(userId)}
+            />
 
             <button type="button" onClick={handleGenerate} disabled={generating || draws.length === 0} style={{ width: '100%', padding: '1rem', borderRadius: '0.75rem', border: 'none', background: generating || draws.length === 0 ? '#27272a' : 'linear-gradient(90deg, #930089, #7e22ce)', color: '#fff', fontSize: '1rem', fontWeight: 800 }}>
               {generating ? '⚙️ Calculando...' : draws.length === 0 ? '⚠️ Aguardando sorteios' : `🚀 Gerar ${ticketCount} Cartão(ões) de ${ticketSize} dez.`}

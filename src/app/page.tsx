@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { supabaseBrowser } from '@/lib/supabase/client';
+import { AuthScreen } from '@/components/AuthScreen';
 import { TicketCard } from '@/components/TicketCard';
 import { LedgerTab } from '@/components/LedgerTab';
 import { DrawsTab } from '@/components/DrawsTab';
 import { ExternalTicketBox } from '@/components/ExternalTicketBox';
+import { getPlanById, SUPPORT_CONTACTS } from '@/lib/config/plans';
 
 type GenerationMode = 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab';
 type ActiveTab = 'gerador' | 'caixa' | 'sorteios';
@@ -18,8 +21,15 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-export default function LotofacilApp() {
+export default function LotoEngineApp() {
+  const [authLoading, setAuthLoading] = useState(true);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string>('');
+
   const [tab, setTab] = useState<ActiveTab>('gerador');
+  const [profile, setProfile] = useState<{ is_admin: boolean; plan_tier: string; subscription_status: string } | null>(null);
+  const [paywallEnabled, setPaywallEnabled] = useState(false);
+
   const [draws, setDraws] = useState<Array<{ contest_number: number; numbers: number[]; even_count: number; odd_count: number; frame_count: number; sum_total: number }>>([]);
   const [drawnNumbersMap, setDrawnNumbersMap] = useState<Record<number, number[]>>({});
   const [activeCycle, setActiveCycle] = useState<{ id: string; cycle_number: number; target_contests: number; contests_played: number; total_invested: number; total_won: number } | null>(null);
@@ -35,15 +45,39 @@ export default function LotofacilApp() {
   const [genError, setGenError] = useState('');
   const [resultsByMode, setResultsByMode] = useState<Partial<Record<GenerationMode, ModeResult>>>({});
   const [copiedMsg, setCopiedMsg] = useState('');
+  const [showSupport, setShowSupport] = useState(false);
 
   const [labMatrixSize, setLabMatrixSize] = useState(19);
   const [labFixedCount, setLabFixedCount] = useState(5);
+  useEffect(() => {
+    supabaseBrowser.auth.getSession().then(({ data }) => {
+      const u = data.session?.user;
+      setUserId(u?.id ?? null);
+      setUserEmail(u?.email ?? '');
+      setAuthLoading(false);
+    });
 
-  async function loadDashboard() {
+    const { data: listener } = supabaseBrowser.auth.onAuthStateChange((_event, session) => {
+      const u = session?.user;
+      setUserId(u?.id ?? null);
+      setUserEmail(u?.email ?? '');
+      setAuthLoading(false);
+    });
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  async function loadDashboard(uid?: string) {
+    const targetUid = uid || userId;
+    if (!targetUid) return;
     try {
-      const res = await fetch('/api/dashboard', { cache: 'no-store' });
+      const res = await fetch(`/api/dashboard?userId=${encodeURIComponent(targetUid)}`, { cache: 'no-store' });
       const data = await res.json();
       if (data.success) {
+        setProfile(data.profile || null);
+        setPaywallEnabled(Boolean(data.settings?.paywall_enabled));
         setDraws(data.draws || []);
         setDrawnNumbersMap(data.drawnNumbersMap || {});
         setActiveCycle(data.activeCycle || null);
@@ -58,15 +92,19 @@ export default function LotofacilApp() {
   }
 
   useEffect(() => {
-    loadDashboard();
-  }, []);
+    if (userId) {
+      loadDashboard(userId);
+    }
+  }, [userId]);
 
   async function handleGenerate() {
+    if (!userId) return;
     setGenerating(true);
     setGenError('');
     setCopiedMsg('');
     try {
       const payload: Record<string, unknown> = {
+        userId,
         mode,
         ticketCount,
         saveToLedger,
@@ -77,14 +115,7 @@ export default function LotofacilApp() {
           matrixSize: labMatrixSize,
           fixedCount: labFixedCount,
           ticketCount,
-          filters: {
-            parity: true,
-            frame: true,
-            sum: true,
-            consecutives: true,
-            repeatedFromPrev: true,
-            minDistanceDelta: 3,
-          },
+          filters: { parity: true, frame: true, sum: true, consecutives: true, repeatedFromPrev: true, minDistanceDelta: 3 },
         };
       }
       const res = await fetch('/api/engine/generate', {
@@ -98,150 +129,172 @@ export default function LotofacilApp() {
         ...prev,
         [mode]: { analysis: data.analysis, tickets: data.tickets || [] },
       }));
-      await loadDashboard();
+      await loadDashboard(userId);
     } catch (err) {
       setGenError(err instanceof Error ? err.message : 'Erro ao gerar.');
     } finally {
       setGenerating(false);
     }
   }
-
-  async function handleCycleAction(action: 'close_cycle' | 'update_target') {
-    if (!activeCycle) return;
+  async function handleDashboardAction(extraPayload: Record<string, unknown>) {
+    if (!userId) return;
     setUpdatingCycle(true);
     try {
       await fetch('/api/dashboard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action,
-          cycleId: activeCycle.id,
-          targetContests: cycleGoalInput,
-        }),
+        body: JSON.stringify({ userId, ...extraPayload }),
       });
-      await loadDashboard();
+      await loadDashboard(userId);
     } finally {
       setUpdatingCycle(false);
     }
   }
 
-  async function handleDeleteTicket(ticketId: string) {
-    setUpdatingCycle(true);
-    try {
-      await fetch('/api/dashboard', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'delete_ticket', ticketId }),
-      });
-      await loadDashboard();
-    } finally {
-      setUpdatingCycle(false);
-    }
+  async function handleLogout() {
+    await supabaseBrowser.auth.signOut();
+    setUserId(null);
+    setProfile(null);
+    setResultsByMode({});
   }
 
+  if (authLoading) {
+    return (
+      <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#e879f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
+        Carregando LOTO ENGINE...
+      </div>
+    );
+  }
+
+  if (!userId) {
+    return <AuthScreen />;
+  }
+
+  const isAdmin = Boolean(profile?.is_admin);
+  const currentPlan = getPlanById(profile?.plan_tier || 'weekly');
+  const maxPerClick = isAdmin ? 100 : currentPlan.maxTicketsPerClick;
   const currentResult = resultsByMode[mode];
+  const latestDraw = draws.at(0);
+  const nextContestNum = latestDraw ? latestDraw.contest_number + 1 : 1;
 
   function copyAllTickets() {
     if (!currentResult || !currentResult.tickets.length) return;
-    const header = `🎯 LOTOFÁCIL #${currentResult.analysis.targetContestNumber} (${currentResult.analysis.state})\n`;
-    const body = currentResult.tickets
-      .map((t, i) => `Jogo ${pad2(i + 1)}: ${t.map(pad2).join(' ')}`)
-      .join('\n');
+    const header = `🎯 LOTO ENGINE #${currentResult.analysis.targetContestNumber} (${currentResult.analysis.state})\n`;
+    const body = currentResult.tickets.map((t, i) => `Jogo ${pad2(i + 1)}: ${t.map(pad2).join(' ')}`).join('\n');
     navigator.clipboard.writeText(header + body);
     setCopiedMsg('✅ Jogos copiados!');
     setTimeout(() => setCopiedMsg(''), 3000);
   }
 
-  const latestDraw = draws.at(0);
-  const nextContestNum = latestDraw ? latestDraw.contest_number + 1 : 1;
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#09090b', color: '#fafafa', fontFamily: 'sans-serif', paddingBottom: '5.5rem' }}>
-      <header style={{ padding: '1rem 1.25rem', borderBottom: '1px solid #27272a', backgroundColor: '#121215', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, zIndex: 10 }}>
+    <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', paddingBottom: '5.5rem' }}>
+      <header style={{ padding: '0.9rem 1.15rem', borderBottom: '1px solid #3b1747', backgroundColor: '#120d18', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, zIndex: 10 }}>
         <div>
-          <h1 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0, color: '#4ade80' }}>LOTOFÁCIL ENGINE V4.1</h1>
-          <span style={{ fontSize: '0.75rem', color: '#a1a1aa' }}>
-            {latestDraw ? `Base: #${latestDraw.contest_number} • Alvo: #${nextContestNum}` : 'Base vazia'}
+          <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.35rem' }}>
+            <h1 style={{ fontSize: '1.1rem', fontWeight: 900, margin: 0, color: '#e879f9' }}>LOTO ENGINE</h1>
+            <span style={{ fontSize: '0.6rem', color: '#c084fc', fontWeight: 700 }}>v4.1</span>
+          </div>
+          <span style={{ display: 'block', fontSize: '0.72rem', color: '#a1a1aa' }}>
+            {latestDraw ? `Base: #${latestDraw.contest_number} • Alvo: #${nextContestNum}` : 'Aguardando sorteios'}
           </span>
         </div>
-        <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '0.25rem 0.6rem', borderRadius: '999px', backgroundColor: '#14532d', color: '#86efac' }}>ADM PRO</span>
-      </header>
 
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <button type="button" onClick={() => setShowSupport(!showSupport)} style={{ background: 'none', border: '1px solid #3b1747', borderRadius: '0.4rem', padding: '0.25rem 0.5rem', color: '#d8b4fe', fontSize: '0.7rem', cursor: 'pointer' }}>
+            💬 Suporte
+          </button>
+          <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '0.25rem 0.55rem', borderRadius: '999px', backgroundColor: isAdmin ? '#930089' : '#1e1b4b', color: '#fff' }}>
+            {isAdmin ? 'ADM PRO' : currentPlan.name.replace('Plano ', '').toUpperCase()}
+          </span>
+          <button type="button" onClick={handleLogout} style={{ background: 'none', border: '1px solid #3f3f46', borderRadius: '0.4rem', padding: '0.25rem 0.45rem', color: '#fca5a5', fontSize: '0.68rem', cursor: 'pointer' }}>
+            Sair
+          </button>
+        </div>
+      </header>
       <main style={{ padding: '1rem', maxWidth: '520px', margin: '0 auto' }}>
+        {showSupport && (
+          <div style={{ marginBottom: '0.9rem', padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#1d1129', border: '1px solid #930089', fontSize: '0.8rem' }}>
+            <strong style={{ color: '#f0abfc', display: 'block', marginBottom: '0.25rem' }}>💬 Suporte Oficial LOTO ENGINE</strong>
+            <span style={{ color: '#e4e4e7', display: 'block', marginBottom: '0.5rem' }}>
+              Precisa de ajuda com sua conta ou bilhetes? Envie um e-mail para:
+            </span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#09060d', padding: '0.5rem 0.65rem', borderRadius: '0.45rem' }}>
+              <span style={{ color: '#e879f9', fontWeight: 700, fontSize: '0.78rem' }}>{SUPPORT_CONTACTS.supportEmail}</span>
+              <button type="button" onClick={() => { navigator.clipboard.writeText(SUPPORT_CONTACTS.supportEmail); setCopiedMsg('✅ E-mail de suporte copiado!'); setTimeout(() => setCopiedMsg(''), 3000); }} style={{ padding: '0.25rem 0.5rem', borderRadius: '0.35rem', border: 'none', backgroundColor: '#930089', color: '#fff', fontSize: '0.7rem', cursor: 'pointer' }}>
+                Copiar
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isAdmin && (
+          <div style={{ marginBottom: '0.9rem', padding: '0.75rem 0.9rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem' }}>
+            <span>🔒 Cobrança de Assinatura (Paywall):</span>
+            <button type="button" disabled={updatingCycle} onClick={() => handleDashboardAction({ action: 'toggle_paywall', paywallEnabled: !paywallEnabled })} style={{ padding: '0.3rem 0.65rem', borderRadius: '999px', border: 'none', fontWeight: 800, backgroundColor: paywallEnabled ? '#16a34a' : '#3f3f46', color: '#fff', cursor: 'pointer' }}>
+              {paywallEnabled ? 'ATIVADO' : 'DESLIGADO (Livre)'}
+            </button>
+          </div>
+        )}
+
         {tab === 'gerador' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem', backgroundColor: '#18181b', padding: '0.35rem', borderRadius: '0.75rem', border: '1px solid #27272a' }}>
-              <button type="button" onClick={() => { setMode('v4_1_elastic_full'); setGenError(''); }} style={{ padding: '0.6rem 0.3rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.75rem', fontWeight: 700, backgroundColor: mode === 'v4_1_elastic_full' ? '#16a34a' : 'transparent', color: mode === 'v4_1_elastic_full' ? '#fff' : '#a1a1aa' }}>V4.1 Elástico</button>
-              <button type="button" onClick={() => { setMode('v4_1_pure'); setGenError(''); }} style={{ padding: '0.6rem 0.3rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.75rem', fontWeight: 700, backgroundColor: mode === 'v4_1_pure' ? '#2563eb' : 'transparent', color: mode === 'v4_1_pure' ? '#fff' : '#a1a1aa' }}>V4.1 Puro</button>
-              <button type="button" onClick={() => { setMode('custom_lab'); setGenError(''); }} style={{ padding: '0.6rem 0.3rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.75rem', fontWeight: 700, backgroundColor: mode === 'custom_lab' ? '#9333ea' : 'transparent', color: mode === 'custom_lab' ? '#fff' : '#a1a1aa' }}>Laboratório</button>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem', backgroundColor: '#120d18', padding: '0.35rem', borderRadius: '0.75rem', border: '1px solid #3b1747' }}>
+              <button type="button" onClick={() => { setMode('v4_1_elastic_full'); setGenError(''); }} style={{ padding: '0.6rem 0.3rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.75rem', fontWeight: 700, backgroundColor: mode === 'v4_1_elastic_full' ? '#930089' : 'transparent', color: mode === 'v4_1_elastic_full' ? '#fff' : '#a1a1aa' }}>V4.1 Elástico</button>
+              <button type="button" onClick={() => { setMode('v4_1_pure'); setGenError(''); }} style={{ padding: '0.6rem 0.3rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.75rem', fontWeight: 700, backgroundColor: mode === 'v4_1_pure' ? '#7e22ce' : 'transparent', color: mode === 'v4_1_pure' ? '#fff' : '#a1a1aa' }}>V4.1 Puro</button>
+              <button type="button" onClick={() => { setMode('custom_lab'); setGenError(''); }} style={{ padding: '0.6rem 0.3rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.75rem', fontWeight: 700, backgroundColor: mode === 'custom_lab' ? '#6b21a8' : 'transparent', color: mode === 'custom_lab' ? '#fff' : '#a1a1aa' }}>Laboratório</button>
             </div>
 
             {mode === 'custom_lab' && (
-              <div style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#18181b', border: '1px solid #27272a', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              <div style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                 <strong>🧪 Estratégia Personalizada (Blindagem Interna Ativa):</strong>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#a1a1aa' }}>Tamanho da Matriz (17 a 25)</label>
-                    <input type="number" min={17} max={25} value={labMatrixSize} onChange={(e) => setLabMatrixSize(Number(e.target.value))} style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', backgroundColor: '#09090b', border: '1px solid #3f3f46', color: '#fff', boxSizing: 'border-box' }} />
+                    <label style={{ fontSize: '0.72rem', color: '#a1a1aa' }}>Matriz (17 a 25)</label>
+                    <input type="number" min={17} max={25} value={labMatrixSize} onChange={(e) => setLabMatrixSize(Number(e.target.value))} style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', backgroundColor: '#09060d', border: '1px solid #3b1747', color: '#fff', boxSizing: 'border-box' }} />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#a1a1aa' }}>Dezenas Fixas (0 a 10)</label>
-                    <input type="number" min={0} max={10} value={labFixedCount} onChange={(e) => setLabFixedCount(Number(e.target.value))} style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', backgroundColor: '#09090b', border: '1px solid #3f3f46', color: '#fff', boxSizing: 'border-box' }} />
+                    <label style={{ fontSize: '0.72rem', color: '#a1a1aa' }}>Fixas (0 a 10)</label>
+                    <input type="number" min={0} max={10} value={labFixedCount} onChange={(e) => setLabFixedCount(Number(e.target.value))} style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', backgroundColor: '#09060d', border: '1px solid #3b1747', color: '#fff', boxSizing: 'border-box' }} />
                   </div>
                 </div>
               </div>
             )}
 
-            <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#18181b', border: '1px solid #27272a', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem' }}>
-                <span>Quantidade de bilhetes:</span>
-                <div style={{ display: 'flex', gap: '0.25rem', alignItems: 'center' }}>
-                  <button type="button" onClick={() => setTicketCount(3)} style={{ padding: '0.25rem 0.45rem', borderRadius: '0.35rem', border: '1px solid #3f3f46', backgroundColor: ticketCount === 3 ? '#16a34a' : '#09090b', color: '#fff', fontSize: '0.72rem' }}>3</button>
-                  <button type="button" onClick={() => setTicketCount(5)} style={{ padding: '0.25rem 0.45rem', borderRadius: '0.35rem', border: '1px solid #3f3f46', backgroundColor: ticketCount === 5 ? '#16a34a' : '#09090b', color: '#fff', fontSize: '0.72rem' }}>5</button>
-                  <button type="button" onClick={() => setTicketCount(6)} style={{ padding: '0.25rem 0.45rem', borderRadius: '0.35rem', border: '1px solid #3f3f46', backgroundColor: ticketCount === 6 ? '#16a34a' : '#09090b', color: '#fff', fontSize: '0.72rem' }}>6</button>
-                  <button type="button" onClick={() => setTicketCount(10)} style={{ padding: '0.25rem 0.45rem', borderRadius: '0.35rem', border: '1px solid #3f3f46', backgroundColor: ticketCount === 10 ? '#16a34a' : '#09090b', color: '#fff', fontSize: '0.72rem' }}>10</button>
-                  <input type="number" min={1} max={100} value={ticketCount} onChange={(e) => setTicketCount(Math.max(1, Number(e.target.value)))} style={{ width: '3rem', padding: '0.25rem', borderRadius: '0.35rem', border: '1px solid #3f3f46', backgroundColor: '#09090b', color: '#fff', textAlign: 'center', fontSize: '0.8rem' }} />
-                </div>
+                <span>Cartões neste clique (Máx: {maxPerClick}):</span>
+                <input type="number" min={1} max={maxPerClick} value={ticketCount} onChange={(e) => setTicketCount(Math.max(1, Number(e.target.value)))} style={{ width: '3.5rem', padding: '0.3rem', borderRadius: '0.35rem', border: '1px solid #930089', backgroundColor: '#09060d', color: '#fff', textAlign: 'center', fontSize: '0.85rem', fontWeight: 700 }} />
               </div>
-              <span style={{ fontSize: '0.68rem', color: '#71717a' }}>Tetos por plano: Semanal até 6 • Mensal até 15 • Anual até 30</span>
+              <span style={{ fontSize: '0.7rem', color: '#a1a1aa' }}>✅ Gerações ilimitadas! Quer mais jogos? Basta clicar novamente.</span>
             </div>
-            <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#18181b', border: '1px solid #27272a', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+
+            <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
               <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem' }}>
-                <span>Registrar no Livro-Caixa (Amostragem)</span>
-                <input type="checkbox" checked={saveToLedger} onChange={(e) => setSaveToLedger(e.target.checked)} style={{ width: '1.1rem', height: '1.1rem', accentColor: '#16a34a' }} />
+                <span>Salvar no meu Livro-Caixa</span>
+                <input type="checkbox" checked={saveToLedger} onChange={(e) => setSaveToLedger(e.target.checked)} style={{ width: '1.1rem', height: '1.1rem', accentColor: '#930089' }} />
               </label>
               {saveToLedger && !activeCycle && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '0.5rem', borderTop: '1px solid #27272a', fontSize: '0.78rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '0.5rem', borderTop: '1px solid #2e1538', fontSize: '0.78rem' }}>
                   <span style={{ color: '#a1a1aa' }}>Meta de concursos:</span>
-                  <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
-                    <button type="button" onClick={() => setCycleGoalInput(6)} style={{ padding: '0.25rem 0.45rem', borderRadius: '0.35rem', border: '1px solid #3f3f46', backgroundColor: cycleGoalInput === 6 ? '#16a34a' : '#09090b', color: '#fff', fontSize: '0.72rem' }}>6</button>
-                    <button type="button" onClick={() => setCycleGoalInput(12)} style={{ padding: '0.25rem 0.45rem', borderRadius: '0.35rem', border: '1px solid #3f3f46', backgroundColor: cycleGoalInput === 12 ? '#16a34a' : '#09090b', color: '#fff', fontSize: '0.72rem' }}>12</button>
-                    <button type="button" onClick={() => setCycleGoalInput(24)} style={{ padding: '0.25rem 0.45rem', borderRadius: '0.35rem', border: '1px solid #3f3f46', backgroundColor: cycleGoalInput === 24 ? '#16a34a' : '#09090b', color: '#fff', fontSize: '0.72rem' }}>24</button>
-                    <input type="number" min={1} max={200} value={cycleGoalInput} onChange={(e) => setCycleGoalInput(Math.max(1, Number(e.target.value)))} style={{ width: '3rem', padding: '0.25rem', borderRadius: '0.35rem', border: '1px solid #3f3f46', backgroundColor: '#09090b', color: '#fff', textAlign: 'center', fontSize: '0.8rem' }} />
-                  </div>
+                  <input type="number" min={1} max={200} value={cycleGoalInput} onChange={(e) => setCycleGoalInput(Math.max(1, Number(e.target.value)))} style={{ width: '3.5rem', padding: '0.25rem', borderRadius: '0.35rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', textAlign: 'center', fontSize: '0.8rem' }} />
                 </div>
               )}
             </div>
 
-            <ExternalTicketBox
-              key={mode}
-              mode={mode}
-              defaultContest={nextContestNum}
-              cycleGoalInput={cycleGoalInput}
-              onSaved={loadDashboard}
-            />
+            <ExternalTicketBox key={mode} mode={mode} defaultContest={nextContestNum} cycleGoalInput={cycleGoalInput} onSaved={() => loadDashboard(userId)} />
 
-            <button type="button" onClick={handleGenerate} disabled={generating || draws.length === 0} style={{ width: '100%', padding: '1rem', borderRadius: '0.75rem', border: 'none', backgroundColor: generating || draws.length === 0 ? '#27272a' : '#16a34a', color: '#fff', fontSize: '1rem', fontWeight: 800 }}>
-              {generating ? '⚙️ Calculando Entropia...' : draws.length === 0 ? '⚠️ Cadastre concursos primeiro' : `🚀 Gerar ${ticketCount} Jogo(s) #${nextContestNum}`}
+            <button type="button" onClick={handleGenerate} disabled={generating || draws.length === 0} style={{ width: '100%', padding: '1rem', borderRadius: '0.75rem', border: 'none', background: generating || draws.length === 0 ? '#27272a' : 'linear-gradient(90deg, #930089, #7e22ce)', color: '#fff', fontSize: '1rem', fontWeight: 800 }}>
+              {generating ? '⚙️ Calculando Entropia...' : draws.length === 0 ? '⚠️ Aguardando sorteios' : `🚀 Gerar ${ticketCount} Cartão(ões) #${nextContestNum}`}
             </button>
 
             {genError && <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#450a0a', color: '#fca5a5', fontSize: '0.85rem' }}>❌ {genError}</div>}
 
             {currentResult && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
-                <div style={{ padding: '0.9rem', borderRadius: '0.75rem', backgroundColor: '#18181b', border: '1px solid #27272a', display: 'flex', flexDirection: 'column', gap: '0.6rem', fontSize: '0.8rem' }}>
+                <div style={{ padding: '0.9rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.6rem', fontSize: '0.8rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: '#a1a1aa' }}>Alvo #{currentResult.analysis.targetContestNumber}</span>
-                    <strong style={{ color: currentResult.analysis.state === 'CACA' ? '#fdba74' : '#6ee7b7' }}>
+                    <strong style={{ color: currentResult.analysis.state === 'CACA' ? '#fdba74' : '#e879f9' }}>
                       {currentResult.analysis.state === 'CACA' ? '🔥 MODO CAÇA' : currentResult.analysis.state === 'CRUZEIRO' ? '🧭 MODO CRUZEIRO' : '🧪 LABORATÓRIO'}
                     </strong>
                   </div>
@@ -251,7 +304,7 @@ export default function LotofacilApp() {
 
                 {currentResult.tickets.length > 0 && (
                   <>
-                    <button type="button" onClick={copyAllTickets} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.65rem', border: '1px solid #3f3f46', backgroundColor: '#27272a', color: '#fff', fontSize: '0.85rem', fontWeight: 700 }}>
+                    <button type="button" onClick={copyAllTickets} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.65rem', border: '1px solid #3b1747', backgroundColor: '#1d1129', color: '#fff', fontSize: '0.85rem', fontWeight: 700 }}>
                       📋 Copiar Todos os {currentResult.tickets.length} Jogos
                     </button>
                     {copiedMsg && <div style={{ textAlign: 'center', fontSize: '0.8rem', color: '#4ade80' }}>{copiedMsg}</div>}
@@ -273,18 +326,35 @@ export default function LotofacilApp() {
             cycleGoalInput={cycleGoalInput}
             setCycleGoalInput={setCycleGoalInput}
             updatingCycle={updatingCycle}
-            onCycleAction={handleCycleAction}
-            onDeleteTicket={handleDeleteTicket}
+            onCycleAction={(act) => handleDashboardAction({ action: act, cycleId: activeCycle?.id, targetContests: cycleGoalInput })}
+            onDeleteTicket={(tid) => handleDashboardAction({ action: 'delete_ticket', ticketId: tid })}
           />
         )}
 
-        {tab === 'sorteios' && <DrawsTab draws={draws} onRefresh={loadDashboard} />}
+        {tab === 'sorteios' && (
+          isAdmin ? (
+            <DrawsTab draws={draws} onRefresh={() => loadDashboard(userId)} />
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+              <h2 style={{ fontSize: '1rem', margin: 0, color: '#e879f9' }}>📊 Últimos Resultados Oficiais</h2>
+              {draws.map((d) => (
+                <div key={d.contest_number} style={{ padding: '0.8rem', borderRadius: '0.65rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.3rem' }}>
+                    <strong style={{ color: '#e879f9' }}>Concurso #{d.contest_number}</strong>
+                    <span style={{ color: '#a1a1aa' }}>{d.odd_count}I/{d.even_count}P • Soma {d.sum_total}</span>
+                  </div>
+                  <div style={{ color: '#e4e4e7' }}>{d.numbers.map(pad2).join(' ')}</div>
+                </div>
+              ))}
+            </div>
+          )
+        )}
       </main>
 
-      <nav style={{ position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: '#121215', borderTop: '1px solid #27272a', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', padding: '0.55rem 0', zIndex: 20 }}>
-        <button type="button" onClick={() => setTab('gerador')} style={{ background: 'none', border: 'none', color: tab === 'gerador' ? '#4ade80' : '#a1a1aa', fontSize: '0.8rem', fontWeight: 700 }}>🎯 Gerador</button>
-        <button type="button" onClick={() => setTab('caixa')} style={{ background: 'none', border: 'none', color: tab === 'caixa' ? '#4ade80' : '#a1a1aa', fontSize: '0.8rem', fontWeight: 700 }}>💰 Livro-Caixa</button>
-        <button type="button" onClick={() => setTab('sorteios')} style={{ background: 'none', border: 'none', color: tab === 'sorteios' ? '#4ade80' : '#a1a1aa', fontSize: '0.8rem', fontWeight: 700 }}>📊 Sorteios</button>
+      <nav style={{ position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: '#120d18', borderTop: '1px solid #3b1747', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', padding: '0.55rem 0', zIndex: 20 }}>
+        <button type="button" onClick={() => setTab('gerador')} style={{ background: 'none', border: 'none', color: tab === 'gerador' ? '#e879f9' : '#a1a1aa', fontSize: '0.8rem', fontWeight: 700 }}>🎯 Gerador</button>
+        <button type="button" onClick={() => setTab('caixa')} style={{ background: 'none', border: 'none', color: tab === 'caixa' ? '#e879f9' : '#a1a1aa', fontSize: '0.8rem', fontWeight: 700 }}>💰 Livro-Caixa</button>
+        <button type="button" onClick={() => setTab('sorteios')} style={{ background: 'none', border: 'none', color: tab === 'sorteios' ? '#e879f9' : '#a1a1aa', fontSize: '0.8rem', fontWeight: 700 }}>📊 Sorteios</button>
       </nav>
     </div>
   );

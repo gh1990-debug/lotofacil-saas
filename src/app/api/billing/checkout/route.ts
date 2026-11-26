@@ -3,6 +3,15 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById, PlanTier } from '@/lib/config/plans';
 import { applyPlanPurchase } from '@/lib/billing/subscription-manager';
 
+async function safeParseJson(res: Response) {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Mercado Pago retornou resposta inválida (HTTP ${res.status}). Verifique seu MERCADOPAGO_ACCESS_TOKEN.`);
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -57,6 +66,7 @@ export async function POST(request: Request) {
         headers: {
           Authorization: `Bearer ${mpToken}`,
           'Content-Type': 'application/json',
+          Accept: 'application/json',
         },
         body: JSON.stringify({
           reason: `LOTO ENGINE - ${plan.name}`,
@@ -65,17 +75,17 @@ export async function POST(request: Request) {
           auto_recurring: {
             frequency,
             frequency_type: frequencyType,
-            transaction_amount: plan.price,
+            transaction_amount: Number(plan.price.toFixed(2)),
             currency_id: 'BRL',
           },
-          back_url: `${originUrl}/?payment=success`,
+          back_url: `${originUrl}/`,
           status: 'pending',
         }),
       });
 
-      const mpData = await mpRes.json();
+      const mpData = await safeParseJson(mpRes);
       if (!mpRes.ok || !mpData.init_point) {
-        throw new Error(mpData.message || 'Erro ao iniciar assinatura recorrente no Mercado Pago.');
+        throw new Error(mpData.message || mpData.error || 'Erro ao iniciar assinatura recorrente no Mercado Pago.');
       }
 
       return NextResponse.json({
@@ -89,6 +99,7 @@ export async function POST(request: Request) {
       headers: {
         Authorization: `Bearer ${mpToken}`,
         'Content-Type': 'application/json',
+        Accept: 'application/json',
       },
       body: JSON.stringify({
         items: [
@@ -96,24 +107,24 @@ export async function POST(request: Request) {
             title: `LOTO ENGINE - ${plan.name} (${plan.periodLabel})`,
             quantity: 1,
             currency_id: 'BRL',
-            unit_price: plan.price,
+            unit_price: Number(plan.price.toFixed(2)),
           },
         ],
         payer: { email: userEmail },
         external_reference: externalRef,
         notification_url: `${originUrl}/api/billing/webhook`,
         back_urls: {
-          success: `${originUrl}/?payment=success`,
-          failure: `${originUrl}/?payment=failure`,
-          pending: `${originUrl}/?payment=pending`,
+          success: `${originUrl}/`,
+          failure: `${originUrl}/`,
+          pending: `${originUrl}/`,
         },
         auto_return: 'approved',
       }),
     });
 
-    const prefData = await prefRes.json();
+    const prefData = await safeParseJson(prefRes);
     if (!prefRes.ok || !prefData.init_point) {
-      throw new Error(prefData.message || 'Erro ao gerar checkout Pix no Mercado Pago.');
+      throw new Error(prefData.message || prefData.error || 'Erro ao gerar checkout Pix no Mercado Pago.');
     }
 
     return NextResponse.json({

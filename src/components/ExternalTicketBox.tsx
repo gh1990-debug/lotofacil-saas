@@ -1,12 +1,18 @@
 'use client';
 
 import { useState } from 'react';
+import { supabaseBrowser } from '@/lib/supabase/client';
 
 interface ExternalTicketBoxProps {
   mode: string;
   defaultContest: number;
   cycleGoalInput: number;
   onSaved: () => Promise<void>;
+}
+
+interface TicketRow {
+  id: number;
+  numbersText: string;
 }
 
 function parseSmartNumbers(raw: string): number[] {
@@ -29,22 +35,28 @@ export function ExternalTicketBox({
 }: ExternalTicketBoxProps) {
   const [open, setOpen] = useState(false);
   const [contest, setContest] = useState(String(defaultContest || ''));
-  const [numbersText, setNumbersText] = useState('');
+  const [ticketRows, setTicketRows] = useState<TicketRow[]>([{ id: 1, numbersText: '' }]);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
 
-  const count = parseSmartNumbers(numbersText).length;
+  function addTicketRow() {
+    if (ticketRows.length >= 10) return;
+    setTicketRows((prev) => [...prev, { id: Date.now() + Math.random(), numbersText: '' }]);
+  }
 
-  function handleTextChange(val: string) {
+  function removeTicketRow(id: number) {
+    if (ticketRows.length === 1) return;
+    setTicketRows((prev) => prev.filter((r) => r.id !== id));
+  }
+
+  function handleTextChange(id: number, val: string) {
+    let formatted = val;
     const onlyDigits = val.replace(/\D/g, '');
-    if (!/[\s,;.\-/|]/.test(val.trim()) && onlyDigits.length === 30) {
+    if (!/[\s,;.\-/|]/.test(val.trim()) && onlyDigits.length >= 30 && onlyDigits.length % 2 === 0) {
       const pairs = onlyDigits.match(/.{1,2}/g);
-      if (pairs) {
-        setNumbersText(pairs.join(' '));
-        return;
-      }
+      if (pairs) formatted = pairs.join(' ');
     }
-    setNumbersText(val);
+    setTicketRows((prev) => prev.map((r) => (r.id === id ? { ...r, numbersText: formatted } : r)));
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -52,26 +64,42 @@ export function ExternalTicketBox({
     setSaving(true);
     setMsg('');
     try {
-      const nums = parseSmartNumbers(numbersText);
+      const { data: sessionData } = await supabaseBrowser.auth.getSession();
+      const userId = sessionData.session?.user?.id;
+      if (!userId) throw new Error('Sessão expirada. Faça login novamente.');
+
       const contestNum = Number(contest);
-      if (!contestNum || nums.length !== 15) {
-        throw new Error(`Informe o concurso e 15 dezenas (${nums.length}/15).`);
+      if (!contestNum || contestNum <= 0) {
+        throw new Error('Informe o número do concurso na caixa principal.');
       }
+
+      const ticketsList: number[][] = [];
+      for (let i = 0; i < ticketRows.length; i++) {
+        const row = ticketRows.at(i)!;
+        const nums = parseSmartNumbers(row.numbersText);
+        if (nums.length < 15 || nums.length > 20) {
+          throw new Error(`Bilhete #${i + 1}: precisa ter entre 15 e 20 dezenas (${nums.length} detectadas).`);
+        }
+        ticketsList.push(nums);
+      }
+
       const res = await fetch('/api/dashboard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'add_external_ticket',
+          userId,
           mode,
           targetContest: contestNum,
-          numbers: nums,
+          ticketsList,
           cycleTargetContests: cycleGoalInput,
         }),
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.error);
-      setMsg(`✅ Jogo salvo no Livro-Caixa (Concurso #${contestNum})!`);
-      setNumbersText('');
+
+      setMsg(`✅ ${ticketsList.length} bilhete(s) salvo(s) no Livro-Caixa (Concurso #${contestNum})!`);
+      setTicketRows([{ id: Date.now(), numbersText: '' }]);
       await onSaved();
     } catch (err) {
       setMsg(`❌ ${err instanceof Error ? err.message : 'Erro ao salvar'}`);
@@ -81,49 +109,81 @@ export function ExternalTicketBox({
   }
 
   return (
-    <div style={{ borderRadius: '0.75rem', backgroundColor: '#18181b', border: '1px solid #27272a', padding: '0.75rem' }}>
+    <div style={{ borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', padding: '0.8rem' }}>
       <button
         type="button"
         onClick={() => { setOpen(!open); setMsg(''); }}
-        style={{ width: '100%', background: 'none', border: 'none', color: '#93c5fd', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left', display: 'flex', justifyContent: 'space-between' }}
+        style={{ width: '100%', background: 'none', border: 'none', color: '#e879f9', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left', display: 'flex', justifyContent: 'space-between' }}
       >
-        <span>➕ Registrar jogo feito fora do sistema</span>
+        <span>➕ Registrar jogos feitos fora do sistema (até 10)</span>
         <span>{open ? '▲' : '▼'}</span>
       </button>
 
       {open && (
-        <form onSubmit={handleSave} style={{ marginTop: '0.7rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <label style={{ fontSize: '0.75rem', color: '#a1a1aa' }}>Concurso do bilhete (passado ou futuro):</label>
+        <form onSubmit={handleSave} style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#09060d', padding: '0.55rem 0.7rem', borderRadius: '0.5rem', border: '1px solid #3b1747' }}>
+            <label style={{ fontSize: '0.76rem', color: '#d8b4fe', fontWeight: 700 }}>
+              Concurso de todos os bilhetes abaixo:
+            </label>
             <input
               type="number"
               value={contest}
               onChange={(e) => setContest(e.target.value)}
               placeholder="Ex: 3838"
-              style={{ width: '5.5rem', padding: '0.4rem', borderRadius: '0.4rem', border: '1px solid #3f3f46', backgroundColor: '#09090b', color: '#fff', textAlign: 'center', fontSize: '0.85rem' }}
+              style={{ width: '5.5rem', padding: '0.35rem', borderRadius: '0.4rem', border: '1px solid #930089', backgroundColor: '#120d18', color: '#fff', textAlign: 'center', fontSize: '0.85rem', fontWeight: 700 }}
             />
           </div>
 
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', marginBottom: '0.2rem' }}>
-              <span style={{ color: '#a1a1aa' }}>As 15 dezenas (coladas ou separadas):</span>
-              <span style={{ color: count === 15 ? '#4ade80' : '#fbbf24', fontWeight: 700 }}>{count}/15</span>
-            </div>
-            <textarea
-              rows={2}
-              value={numbersText}
-              onChange={(e) => handleTextChange(e.target.value)}
-              placeholder="Cole ou digite os 15 números..."
-              style={{ width: '100%', padding: '0.5rem', borderRadius: '0.4rem', border: '1px solid #3f3f46', backgroundColor: '#09090b', color: '#fff', fontSize: '0.85rem', boxSizing: 'border-box' }}
-            />
-          </div>
+          {ticketRows.map((row, index) => {
+            const count = parseSmartNumbers(row.numbersText).length;
+            const validCount = count >= 15 && count <= 20;
+
+            return (
+              <div key={row.id} style={{ padding: '0.6rem', borderRadius: '0.5rem', backgroundColor: '#09060d', border: '1px solid #2e1538' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', marginBottom: '0.25rem' }}>
+                  <strong style={{ color: '#e879f9' }}>Bilhete #{index + 1}</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <span style={{ color: validCount ? '#4ade80' : '#fbbf24', fontWeight: 700 }}>
+                      {count}/15 dez.
+                    </span>
+                    {ticketRows.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeTicketRow(row.id)}
+                        style={{ background: 'none', border: 'none', color: '#f87171', fontSize: '0.75rem', cursor: 'pointer', padding: 0 }}
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <textarea
+                  rows={2}
+                  value={row.numbersText}
+                  onChange={(e) => handleTextChange(row.id, e.target.value)}
+                  placeholder="Cole ou digite as dezenas deste bilhete..."
+                  style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', border: '1px solid #3b1747', backgroundColor: '#120d18', color: '#fff', fontSize: '0.82rem', boxSizing: 'border-box' }}
+                />
+              </div>
+            );
+          })}
+
+          {ticketRows.length < 10 && (
+            <button
+              type="button"
+              onClick={addTicketRow}
+              style={{ width: '100%', padding: '0.55rem', borderRadius: '0.45rem', border: '1px dashed #930089', backgroundColor: '#1d1129', color: '#f0abfc', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+            >
+              ➕ Adicionar outro bilhete ({ticketRows.length}/10)
+            </button>
+          )}
 
           <button
             type="submit"
             disabled={saving}
-            style={{ width: '100%', padding: '0.65rem', borderRadius: '0.5rem', border: 'none', backgroundColor: '#2563eb', color: '#fff', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer' }}
+            style={{ width: '100%', padding: '0.7rem', borderRadius: '0.5rem', border: 'none', background: 'linear-gradient(90deg, #930089, #7e22ce)', color: '#fff', fontSize: '0.82rem', fontWeight: 800, cursor: 'pointer' }}
           >
-            {saving ? 'Salvando...' : '💾 Salvar no Livro-Caixa & Conferir'}
+            {saving ? 'Salvando...' : `💾 Salvar ${ticketRows.length} Bilhete(s) no Livro-Caixa`}
           </button>
 
           {msg && <div style={{ fontSize: '0.78rem', color: msg.startsWith('✅') ? '#4ade80' : '#fca5a5' }}>{msg}</div>}

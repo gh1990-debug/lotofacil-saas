@@ -38,13 +38,6 @@ export async function POST(request: Request) {
 
     const originUrl = new URL(request.url).origin;
     const externalRef = `${userId}|${plan.id}`;
-    const mpHeaders = {
-      Authorization: `Bearer ${mpToken}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      'User-Agent': 'LotoEngineSaaS/4.1',
-      'X-Idempotency-Key': `${userId}-${plan.id}-${Date.now()}`,
-    };
 
     // 1. Tenta Assinatura Recorrente se o cliente escolheu Cartão Recorrente
     if (paymentMethod === 'card_recurring') {
@@ -62,7 +55,10 @@ export async function POST(request: Request) {
 
       const mpRes = await fetch('https://mercadopago.com', {
         method: 'POST',
-        headers: mpHeaders,
+        headers: {
+          Authorization: `Bearer ${mpToken}`,
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
           reason: `LOTO ENGINE - ${plan.name}`,
           external_reference: externalRef,
@@ -94,7 +90,10 @@ export async function POST(request: Request) {
     // 2. Checkout Pro Oficial (Cartão de Crédito + Pix)
     const prefRes = await fetch('https://mercadopago.com', {
       method: 'POST',
-      headers: mpHeaders,
+      headers: {
+        Authorization: `Bearer ${mpToken}`,
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({
         items: [
           {
@@ -122,7 +121,7 @@ export async function POST(request: Request) {
       prefData = JSON.parse(prefText);
     } catch {
       throw new Error(
-        `Mercado Pago bloqueou a chamada (HTTP ${prefRes.status}). Confira se o MERCADOPAGO_ACCESS_TOKEN na Vercel começa com APP_USR- e não tem espaços.`
+        `Resposta inesperada do Mercado Pago (HTTP ${prefRes.status}). Confirme se você colou o Access Token (longo) e não a Public Key (curta).`
       );
     }
 
@@ -139,3 +138,4 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }
+

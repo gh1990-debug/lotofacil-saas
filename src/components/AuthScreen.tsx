@@ -1,29 +1,97 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
+import {
+  formatBRL,
+  PlanTier,
+  SUBSCRIPTION_PLANS,
+  SUPPORT_CONTACTS,
+} from '@/lib/config/plans';
 
-export function AuthScreen() {
-  const [isRegister, setIsRegister] = useState(false);
+interface AuthScreenProps {
+  onPendingCheckout?: (userId: string, email: string, planId: PlanTier) => void;
+}
+
+const SPOTS_STORAGE_KEY = 'loto_engine_spots_v1';
+const LAST_VISIT_KEY = 'loto_engine_last_visit_v1';
+
+export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
+  const [authTab, setAuthTab] = useState<'login' | 'register' | 'forgot'>('login');
+  const [selectedPlan, setSelectedPlan] = useState<PlanTier>('semiannual');
+  const [showAll5Plans, setShowAll5Plans] = useState(false);
+
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
+  const [feedback, setFeedback] = useState<{ type: 'err' | 'ok'; text: string } | null>(null);
+
+  const [spotsMap, setSpotsMap] = useState<Record<string, number>>({});
+
+  // Algoritmo de Escassez Dinâmica (30 a 70 vagas) que reduz quando o visitante retorna
+  useEffect(() => {
+    try {
+      const savedRaw = localStorage.getItem(SPOTS_STORAGE_KEY);
+      const lastVisit = Number(localStorage.getItem(LAST_VISIT_KEY) || '0');
+      const now = Date.now();
+
+      if (!savedRaw) {
+        const initial: Record<string, number> = {};
+        for (const p of SUBSCRIPTION_PLANS) {
+          const range = p.initialSpotsMax - p.initialSpotsMin + 1;
+          initial[p.id] = p.initialSpotsMin + Math.floor(Math.random() * range);
+        }
+        localStorage.setItem(SPOTS_STORAGE_KEY, JSON.stringify(initial));
+        localStorage.setItem(LAST_VISIT_KEY, String(now));
+        setSpotsMap(initial);
+      } else {
+        const parsed = JSON.parse(savedRaw) as Record<string, number>;
+        // Se o visitante saiu e voltou (após 15 segundos), reduz de 2 a 5 vagas por plano
+        if (now - lastVisit > 15000) {
+          const updated: Record<string, number> = {};
+          for (const p of SUBSCRIPTION_PLANS) {
+            const current = parsed[p.id] ?? p.initialSpotsMin;
+            const drop = 2 + Math.floor(Math.random() * 4);
+            updated[p.id] = Math.max(7, current - drop);
+          }
+          localStorage.setItem(SPOTS_STORAGE_KEY, JSON.stringify(updated));
+          localStorage.setItem(LAST_VISIT_KEY, String(now));
+          setSpotsMap(updated);
+        } else {
+          setSpotsMap(parsed);
+        }
+      }
+    } catch {
+      // Fallback silencioso
+    }
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    setErrorMsg('');
+    setFeedback(null);
 
     try {
-      if (isRegister) {
-        const { error } = await supabaseBrowser.auth.signUp({
+      if (authTab === 'forgot') {
+        const { error } = await supabaseBrowser.auth.resetPasswordForEmail(email.trim());
+        if (error) throw error;
+        setFeedback({
+          type: 'ok',
+          text: '✅ Enviamos um link de redefinição de senha para o seu e-mail!',
+        });
+      } else if (authTab === 'register') {
+        const { data, error } = await supabaseBrowser.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { full_name: fullName.trim() } },
+          options: {
+            data: { full_name: fullName.trim(), chosen_plan: selectedPlan },
+          },
         });
         if (error) throw error;
+        if (data.user && onPendingCheckout) {
+          onPendingCheckout(data.user.id, email.trim(), selectedPlan);
+        }
       } else {
         const { error } = await supabaseBrowser.auth.signInWithPassword({
           email: email.trim(),
@@ -32,77 +100,175 @@ export function AuthScreen() {
         if (error) throw error;
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Erro na autenticação.';
-      setErrorMsg(msg);
+      const msg = err instanceof Error ? err.message : 'Erro na operação.';
+      setFeedback({ type: 'err', text: `❌ ${msg}` });
     } finally {
       setLoading(false);
     }
   }
 
+  const visiblePlans = showAll5Plans
+    ? SUBSCRIPTION_PLANS
+    : SUBSCRIPTION_PLANS.filter((p) => p.featuredInTop3);
+
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#09090b', color: '#fafafa', fontFamily: 'sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.25rem' }}>
-      <div style={{ width: '100%', maxWidth: '400px', backgroundColor: '#18181b', border: '1px solid #27272a', borderRadius: '1rem', padding: '1.5rem' }}>
-        <h1 style={{ fontSize: '1.3rem', fontWeight: 800, color: '#4ade80', margin: '0 0 0.25rem 0', textAlign: 'center' }}>
-          LOTOFÁCIL ENGINE V4.1
-        </h1>
-        <p style={{ fontSize: '0.82rem', color: '#a1a1aa', textAlign: 'center', margin: '0 0 1.25rem 0' }}>
-          {isRegister ? 'Crie sua conta para acessar o sistema' : 'Entre com seu e-mail e senha'}
-        </p>
+    <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', padding: '1.5rem 1rem 3rem 1rem', backgroundImage: 'radial-gradient(circle at top, #360940 0%, #07050a 55%)' }}>
+      <div style={{ maxWidth: '480px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+        {/* Logo LOTO ENGINE com v4.1 pequeno aos pés */}
+        <div style={{ textAlign: 'center', paddingTop: '0.5rem' }}>
+          <div style={{ display: 'inline-block' }}>
+            <h1 style={{ fontSize: '1.75rem', fontWeight: 900, letterSpacing: '0.07em', margin: 0, background: 'linear-gradient(90deg, #f0abfc, #a855f7, #930089)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+              LOTO ENGINE
+            </h1>
+            <span style={{ display: 'block', textAlign: 'right', fontSize: '0.62rem', color: '#c084fc', fontWeight: 700, marginTop: '-3px' }}>
+              v4.1
+            </span>
+          </div>
+          <p style={{ fontSize: '0.8rem', color: '#a1a1aa', margin: '0.35rem 0 0 0' }}>
+            Inteligência Estatística & Combinatória para Lotofácil
+          </p>
+        </div>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-          {isRegister && (
-            <input
-              type="text"
-              required
-              placeholder="Seu nome completo"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              style={{ width: '100%', padding: '0.75rem', borderRadius: '0.5rem', border: '1px solid #3f3f46', backgroundColor: '#09090b', color: '#fff', boxSizing: 'border-box' }}
-            />
-          )}
+        {/* Caixa Central de Login / Cadastro / Recuperar Senha */}
+        <div style={{ backgroundColor: '#120d18', border: '1px solid #3b1747', borderRadius: '1rem', padding: '1.35rem', boxShadow: '0 15px 35px rgba(0,0,0,0.65)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', backgroundColor: '#09060d', padding: '0.3rem', borderRadius: '0.65rem', marginBottom: '1.1rem' }}>
+            <button type="button" onClick={() => { setAuthTab('login'); setFeedback(null); }} style={{ padding: '0.55rem', borderRadius: '0.45rem', border: 'none', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', backgroundColor: authTab === 'login' ? '#930089' : 'transparent', color: authTab === 'login' ? '#fff' : '#a1a1aa' }}>
+              Entrar
+            </button>
+            <button type="button" onClick={() => { setAuthTab('register'); setFeedback(null); }} style={{ padding: '0.55rem', borderRadius: '0.45rem', border: 'none', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', backgroundColor: authTab === 'register' ? '#930089' : 'transparent', color: authTab === 'register' ? '#fff' : '#a1a1aa' }}>
+              Assinar & Cadastrar
+            </button>
+          </div>
 
-          <input
-            type="email"
-            required
-            placeholder="Seu e-mail"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            style={{ width: '100%', padding: '0.75rem', borderRadius: '0.5rem', border: '1px solid #3f3f46', backgroundColor: '#09090b', color: '#fff', boxSizing: 'border-box' }}
-          />
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+            {authTab === 'register' && (
+              <>
+                <input type="text" required placeholder="Seu nome completo" value={fullName} onChange={(e) => setFullName(e.target.value)} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.55rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', boxSizing: 'border-box' }} />
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.74rem', color: '#d8b4fe', marginBottom: '0.3rem' }}>
+                    Plano escolhido para adesão:
+                  </label>
+                  <select value={selectedPlan} onChange={(e) => setSelectedPlan(e.target.value as PlanTier)} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.55rem', border: '1px solid #930089', backgroundColor: '#09060d', color: '#fff', fontSize: '0.85rem', fontWeight: 700 }}>
+                    {SUBSCRIPTION_PLANS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} — {formatBRL(p.price)} ({p.discountBadge})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
 
-          <input
-            type="password"
-            required
-            minLength={6}
-            placeholder="Sua senha (mínimo 6 caracteres)"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            style={{ width: '100%', padding: '0.75rem', borderRadius: '0.5rem', border: '1px solid #3f3f46', backgroundColor: '#09090b', color: '#fff', boxSizing: 'border-box' }}
-          />
+            <input type="email" required placeholder="Seu e-mail" value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.55rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', boxSizing: 'border-box' }} />
 
-          {errorMsg && (
-            <div style={{ padding: '0.65rem', borderRadius: '0.5rem', backgroundColor: '#450a0a', color: '#fca5a5', fontSize: '0.8rem' }}>
-              ❌ {errorMsg}
-            </div>
-          )}
+            {authTab !== 'forgot' && (
+              <input type="password" required minLength={6} placeholder="Sua senha (mín. 6 caracteres)" value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.55rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', boxSizing: 'border-box' }} />
+            )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            style={{ width: '100%', padding: '0.9rem', borderRadius: '0.6rem', border: 'none', backgroundColor: '#16a34a', color: '#fff', fontSize: '0.95rem', fontWeight: 800, cursor: 'pointer' }}
+            {feedback && (
+              <div style={{ padding: '0.65rem', borderRadius: '0.5rem', backgroundColor: feedback.type === 'err' ? '#450a0a' : '#14532d', color: feedback.type === 'err' ? '#fca5a5' : '#86efac', fontSize: '0.8rem' }}>
+                {feedback.text}
+              </div>
+            )}
+
+            <button type="submit" disabled={loading} style={{ width: '100%', padding: '0.9rem', borderRadius: '0.6rem', border: 'none', background: 'linear-gradient(90deg, #930089, #7e22ce)', color: '#fff', fontSize: '0.95rem', fontWeight: 800, cursor: 'pointer' }}>
+              {loading
+                ? 'Processando...'
+                : authTab === 'forgot'
+                ? 'Enviar Link de Recuperação'
+                : authTab === 'register'
+                ? 'Continuar para Adesão do Plano'
+                : 'Entrar no Sistema'}
+            </button>
+          </form>
+
+          <div style={{ marginTop: '0.85rem', display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem' }}>
+            <button type="button" onClick={() => { setAuthTab(authTab === 'forgot' ? 'login' : 'forgot'); setFeedback(null); }} style={{ background: 'none', border: 'none', color: '#a1a1aa', cursor: 'pointer', padding: 0 }}>
+              {authTab === 'forgot' ? '← Voltar ao login' : 'Esqueceu sua senha?'}
+            </button>
+            {authTab === 'login' && (
+              <button type="button" onClick={() => { setAuthTab('register'); setFeedback(null); }} style={{ background: 'none', border: 'none', color: '#e879f9', fontWeight: 700, cursor: 'pointer', padding: 0 }}>
+                Não tem conta? Assine aqui
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Vitrine de Planos com Escassez Dinâmica */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2 style={{ fontSize: '0.95rem', margin: 0, color: '#f0abfc' }}>💎 Planos de Acesso Oficial</h2>
+            <button type="button" onClick={() => setShowAll5Plans(!showAll5Plans)} style={{ background: 'none', border: '1px solid #3b1747', borderRadius: '999px', padding: '0.25rem 0.65rem', color: '#d8b4fe', fontSize: '0.72rem', cursor: 'pointer' }}>
+              {showAll5Plans ? 'Ver 3 principais' : 'Ver todos os 5 planos'}
+            </button>
+          </div>
+
+          {visiblePlans.map((plan) => {
+            const isSelected = selectedPlan === plan.id;
+            const spotsLeft = spotsMap[plan.id] ?? plan.initialSpotsMin;
+
+            return (
+              <div
+                key={plan.id}
+                onClick={() => { setSelectedPlan(plan.id); setAuthTab('register'); }}
+                style={{
+                  padding: '1rem',
+                  borderRadius: '0.9rem',
+                  backgroundColor: isSelected ? '#1d1129' : '#120d18',
+                  border: plan.highlightBadge || isSelected ? '1.5px solid #c084fc' : '1px solid #2e1538',
+                  cursor: 'pointer',
+                  position: 'relative',
+                }}
+              >
+                {plan.highlightBadge && (
+                  <span style={{ position: 'absolute', top: '-10px', right: '12px', backgroundColor: '#930089', color: '#fff', fontSize: '0.65rem', fontWeight: 800, padding: '0.2rem 0.6rem', borderRadius: '999px' }}>
+                    {plan.highlightBadge}
+                  </span>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <div>
+                    <strong style={{ fontSize: '0.98rem', color: '#fff' }}>{plan.name}</strong>
+                    <span style={{ display: 'block', fontSize: '0.72rem', color: '#a1a1aa' }}>{plan.periodLabel}</span>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <span style={{ fontSize: '0.72rem', color: '#71717a', textDecoration: 'line-through', marginRight: '0.4rem' }}>
+                      {formatBRL(plan.originalPrice)}
+                    </span>
+                    <span style={{ fontSize: '0.68rem', fontWeight: 800, backgroundColor: '#14532d', color: '#86efac', padding: '0.15rem 0.4rem', borderRadius: '0.3rem' }}>
+                      {plan.discountBadge}
+                    </span>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#f0abfc', marginTop: '0.1rem' }}>
+                      {formatBRL(plan.price)}
+                    </div>
+                    <span style={{ fontSize: '0.68rem', color: '#a1a1aa' }}>{plan.monthlyEquivalent}</span>
+                  </div>
+                </div>
+
+                <div style={{ marginTop: '0.65rem', paddingTop: '0.55rem', borderTop: '1px solid #271530', fontSize: '0.76rem', color: '#e4e4e7', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <span>✅ <strong>Gerações ILIMITADAS</strong> durante todo o plano</span>
+                  <span>🎯 Até <strong>{plan.maxTicketsPerClick} cartões simultâneos por clique</strong></span>
+                  <span style={{ color: '#fbbf24', fontSize: '0.72rem', marginTop: '0.15rem' }}>
+                    ⏳ Restam apenas <strong>{spotsLeft} vagas</strong> nesta condição promocional
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+                {/* Contato Comercial / Dúvidas antes de assinar */}
+        <div style={{ textAlign: 'center', fontSize: '0.75rem', color: '#a1a1aa', paddingTop: '0.5rem' }}>
+          Dúvidas antes de assinar? Fale com nosso time:{' '}
+          <a
+            href={`mailto:${SUPPORT_CONTACTS.salesEmail}?subject=Duvida%20LOTO%20ENGINE`}
+            style={{ color: '#e879f9', fontWeight: 700, textDecoration: 'none' }}
           >
-            {loading ? 'Aguarde...' : isRegister ? 'Criar Conta e Entrar' : 'Entrar no Sistema'}
-          </button>
-        </form>
-
-        <button
-          type="button"
-          onClick={() => { setIsRegister(!isRegister); setErrorMsg(''); }}
-          style={{ marginTop: '1rem', width: '100%', background: 'none', border: 'none', color: '#93c5fd', fontSize: '0.82rem', cursor: 'pointer' }}
-        >
-          {isRegister ? 'Já tem conta? Faça login' : 'Não tem conta? Cadastre-se grátis'}
-        </button>
+            {SUPPORT_CONTACTS.salesEmail}
+          </a>
+        </div>
       </div>
     </div>
   );
 }
+

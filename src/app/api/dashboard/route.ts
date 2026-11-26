@@ -1,9 +1,27 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const userId = searchParams.get('userId');
     const supabase = createAdminClient();
+
+    let profile = null;
+    if (userId) {
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .maybeSingle();
+      profile = prof;
+    }
+
+    const { data: settings } = await supabase
+      .from('system_settings')
+      .select('*')
+      .eq('id', 1)
+      .maybeSingle();
 
     const { data: draws, error: drawsError } = await supabase
       .from('draws')
@@ -15,19 +33,28 @@ export async function GET() {
 
     if (drawsError) throw new Error(drawsError.message);
 
-    const { data: activeCycle } = await supabase
-      .from('user_cycles')
-      .select('*')
-      .eq('status', 'active')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    let activeCycle = null;
+    let recentTickets: unknown[] = [];
 
-    const { data: recentTickets } = await supabase
-      .from('generated_tickets')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(40);
+    if (userId) {
+      const { data: cycle } = await supabase
+        .from('user_cycles')
+        .select('*')
+        .eq('user_id', userId)
+        .eq('status', 'active')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      activeCycle = cycle;
+
+      const { data: tickets } = await supabase
+        .from('generated_tickets')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(40);
+      recentTickets = tickets || [];
+    }
 
     const drawnNumbersMap: Record<number, number[]> = {};
     for (const d of draws || []) {
@@ -36,9 +63,11 @@ export async function GET() {
 
     return NextResponse.json({
       success: true,
+      profile,
+      settings: settings || { paywall_enabled: false },
       draws: draws || [],
       activeCycle: activeCycle || null,
-      recentTickets: recentTickets || [],
+      recentTickets,
       drawnNumbersMap,
     });
   } catch (error: unknown) {
@@ -51,7 +80,23 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+    const userId: string | null = body.userId || null;
     const supabase = createAdminClient();
+
+    if (body.action === 'toggle_paywall' && userId) {
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('is_admin')
+        .eq('id', userId)
+        .maybeSingle();
+      if (!prof?.is_admin) throw new Error('Apenas o ADM pode alterar o paywall.');
+
+      const { error } = await supabase
+        .from('system_settings')
+        .update({ paywall_enabled: Boolean(body.paywallEnabled) })
+        .eq('id', 1);
+      if (error) throw new Error(error.message);
+    }
 
     if (body.action === 'close_cycle' && body.cycleId) {
       const { error } = await supabase
@@ -99,6 +144,7 @@ export async function POST(request: Request) {
     }
 
     if (body.action === 'add_external_ticket') {
+      if (!userId) throw new Error('Usuário não identificado.');
       const targetContest = Number(body.targetContest);
       const rawNumbers: number[] = Array.isArray(body.numbers) ? body.numbers : [];
       const sorted = Array.from(new Set(rawNumbers.map(Number)))
@@ -118,16 +164,10 @@ export async function POST(request: Request) {
       const ticketCost = Number(settings?.ticket_cost ?? 3.5);
       const cycleGoal = Math.max(1, Number(body.cycleTargetContests) || 24);
 
-      const { data: firstProfile } = await supabase
-        .from('profiles')
-        .select('id')
-        .limit(1)
-        .maybeSingle();
-      const userId = firstProfile?.id ?? null;
-
       let { data: activeCycle } = await supabase
         .from('user_cycles')
         .select('id, total_invested, total_won')
+        .eq('user_id', userId)
         .eq('status', 'active')
         .order('created_at', { ascending: false })
         .limit(1)

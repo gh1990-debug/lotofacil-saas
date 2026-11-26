@@ -1,25 +1,8 @@
 import { NextResponse } from 'next/server';
-import { MercadoPagoConfig, Payment, Preference } from 'mercadopago';
+import { MercadoPagoConfig, Preference } from 'mercadopago';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById, PlanTier } from '@/lib/config/plans';
 import { applyPlanPurchase } from '@/lib/billing/subscription-manager';
-
-function extractMpError(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  if (err && typeof err === 'object') {
-    const obj = err as {
-      message?: string;
-      error?: string;
-      cause?: Array<{ description?: string; code?: string | number }>;
-    };
-    if (Array.isArray(obj.cause) && obj.cause.length > 0 && obj.cause.at(0)?.description) {
-      return `Mercado Pago: ${obj.cause.at(0)!.description}`;
-    }
-    if (obj.message) return `Mercado Pago: ${obj.message}`;
-    if (obj.error) return `Mercado Pago: ${obj.error}`;
-  }
-  return 'Erro desconhecido ao comunicar com o Mercado Pago.';
-}
 
 export async function POST(request: Request) {
   try {
@@ -62,43 +45,20 @@ export async function POST(request: Request) {
       options: { timeout: 10000 },
     });
 
-      // 1. Pagamento via PIX Direto (Gera QR Code e Copia e Cola na tela do seu site)
-    if (paymentMethod === 'pix') {
-      const payment = new Payment(client);
-      const pixRes = await payment.create({
-        body: {
-          transaction_amount: Number(plan.price.toFixed(2)),
-          description: `LOTO ENGINE - ${plan.name} (${plan.periodLabel})`,
-          payment_method_id: 'pix',
-          payer: {
-            email: userEmail,
-            first_name: 'Assinante',
-            last_name: 'LotoEngine',
-          },
-          external_reference: externalRef,
-          notification_url: `${originUrl}/api/billing/webhook`,
-        },
-        requestOptions: {
-          idempotencyKey: `pix-${userId}-${plan.id}-${Date.now()}`,
-        },
-      });
+    const paymentMethodsConfig =
+      paymentMethod === 'pix'
+        ? {
+            excluded_payment_types: [
+              { id: 'credit_card' },
+              { id: 'debit_card' },
+              { id: 'ticket' },
+            ],
+            default_payment_method_id: 'pix',
+          }
+        : {
+            excluded_payment_types: [{ id: 'ticket' }],
+          };
 
-      const txData = pixRes.point_of_interaction?.transaction_data;
-      if (!txData?.qr_code) {
-        throw new Error(
-          'Não foi possível gerar o Pix. Verifique se você já cadastrou uma Chave Pix ativa na sua conta Mercado Pago.'
-        );
-      }
-
-      return NextResponse.json({
-        success: true,
-        pixMode: true,
-        qrCode: txData.qr_code,
-        qrCodeBase64: txData.qr_code_base64 || null,
-      });
-    }
-
-    // 2. Pagamento via Cartão de Crédito (Checkout Pro Mercado Pago)
     const preference = new Preference(client);
     const result = await preference.create({
       body: {
@@ -114,9 +74,7 @@ export async function POST(request: Request) {
         payer: {
           email: userEmail,
         },
-        payment_methods: {
-          excluded_payment_types: [{ id: 'ticket' }],
-        },
+        payment_methods: paymentMethodsConfig,
         external_reference: externalRef,
         notification_url: `${originUrl}/api/billing/webhook`,
         back_urls: {
@@ -136,7 +94,8 @@ export async function POST(request: Request) {
       checkoutUrl: result.init_point,
     });
   } catch (error: unknown) {
-    const message = extractMpError(error);
+    const message =
+      error instanceof Error ? error.message : 'Erro ao iniciar pagamento no Mercado Pago.';
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }

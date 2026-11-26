@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-const FRAME_NUMBERS = new Set();
+const FRAME_NUMBERS = new Set<number>([
+  1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25,
+]);
 
 function calculateDrawMetrics(numbers: number[], prevNumbers?: number[]) {
   const sorted = [...numbers].sort((a, b) => a - b);
@@ -34,34 +36,81 @@ export interface DrawPayload {
   prize_15_value: number;
 }
 
-async function fetchFromGitHubCdn(backfillCount: number): Promise<DrawPayload[]> {
-  // CDN Global do GitHub (guilhermeasn/loteria.json) - Nunca bloqueia IPs da Vercel
-  const res = await fetch(
-    'https://githubusercontent.com',
-    { cache: 'no-store' }
-  );
+function normalizeDateBR(rawDate?: string): string {
+  if (!rawDate) return new Date().toISOString().slice(0, 10);
+  if (rawDate.includes('/')) {
+    const parts = rawDate.split('/');
+    if (parts.length === 3) {
+      return `${parts.at(2)}-${parts.at(1)}-${parts.at(0)}`;
+    }
+  }
+  return rawDate.slice(0, 10);
+}
 
-  if (!res.ok) {
-    throw new Error(`CDN GitHub retornou status ${res.status}`);
+async function fetchFromGitHubCdn(backfillCount: number): Promise<DrawPayload[]> {
+  const candidateUrls = [
+    'https://githubusercontent.com',
+    'https://githubusercontent.com',
+  ];
+
+  let rawJson: unknown = null;
+  let lastStatus = 0;
+
+  for (const url of candidateUrls) {
+    const res = await fetch(url, { cache: 'no-store' });
+    lastStatus = res.status;
+    if (res.ok) {
+      rawJson = await res.json();
+      break;
+    }
   }
 
-  const allDraws = (await res.json()) as Record<string, Array<number | string>>;
-  const allContests = Object.keys(allDraws)
-    .map((k) => parseInt(k, 10))
-    .filter((n) => !Number.isNaN(n))
-    .sort((a, b) => a - b);
+  if (!rawJson) {
+    throw new Error(`CDN GitHub indisponível (Status: ${lastStatus})`);
+  }
 
-  const latest = allContests[allContests.length - 1];
-  const start = Math.max(1, latest - backfillCount);
-  const selected = allContests.filter((c) => c >= start);
+  const parsedList: DrawPayload[] = [];
 
-  return selected.map((c) => ({
-    contest_number: c,
-    draw_date: new Date().toISOString().split('T'),
-    numbers: allDraws[String(c)].map((n) => Number(n)),
-    prize_14_value: 0,
-    prize_15_value: 0,
-  }));
+  if (Array.isArray(rawJson)) {
+    for (const item of rawJson) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const num = Number(obj.concurso ?? obj.numero ?? 0);
+      const rawDezenas = (obj.dezenas ?? obj.listaDezenas) as Array<string | number> | undefined;
+      if (num > 0 && Array.isArray(rawDezenas) && rawDezenas.length === 15) {
+        parsedList.push({
+          contest_number: num,
+          draw_date: normalizeDateBR(String(obj.data ?? obj.dataApuracao ?? '')),
+          numbers: rawDezenas.map((n) => Number(n)),
+          prize_14_value: 0,
+          prize_15_value: 0,
+        });
+      }
+    }
+  } else if (rawJson && typeof rawJson === 'object') {
+    const dict = rawJson as Record<string, unknown>;
+    for (const key of Object.keys(dict)) {
+      const contestNum = parseInt(key, 10);
+      const val = dict[key];
+      if (contestNum > 0 && Array.isArray(val) && val.length === 15) {
+        parsedList.push({
+          contest_number: contestNum,
+          draw_date: new Date().toISOString().slice(0, 10),
+          numbers: val.map((n) => Number(n)),
+          prize_14_value: 0,
+          prize_15_value: 0,
+        });
+      }
+    }
+  }
+
+  if (parsedList.length === 0) {
+    throw new Error('Nenhum concurso válido encontrado no JSON.');
+  }
+
+  parsedList.sort((a, b) => a.contest_number - b.contest_number);
+  const sliceCount = Math.max(1, backfillCount + 1);
+  return parsedList.slice(-sliceCount);
 }
 
 async function processAndSaveDraws(drawsToSync: DrawPayload[]) {
@@ -72,14 +121,22 @@ async function processAndSaveDraws(drawsToSync: DrawPayload[]) {
     (a, b) => a.contest_number - b.contest_number
   );
 
-  for (const drawData of ordered) {
-    const { data: prevDraw } = await supabase
-      .from('draws')
-      .select('numbers')
-      .eq('contest_number', drawData.contest_number - 1)
-      .single();
+  let prevNumbersInMemory: number[] | undefined = undefined;
 
-    const metrics = calculateDrawMetrics(drawData.numbers, prevDraw?.numbers);
+  for (const drawData of ordered) {
+    let prevNumbers = prevNumbersInMemory;
+
+    if (!prevNumbers) {
+      const { data: prevDraw } = await supabase
+        .from('draws')
+        .select('numbers')
+        .eq('contest_number', drawData.contest_number - 1)
+        .single();
+      prevNumbers = prevDraw?.numbers;
+    }
+
+    const metrics = calculateDrawMetrics(drawData.numbers, prevNumbers);
+    prevNumbersInMemory = metrics.numbers;
 
     const { error: upsertError } = await supabase.from('draws').upsert({
       contest_number: drawData.contest_number,
@@ -92,7 +149,6 @@ async function processAndSaveDraws(drawsToSync: DrawPayload[]) {
     if (upsertError) throw upsertError;
     importedContests.push(drawData.contest_number);
 
-    // Conferência Automática de Bilhetes Pendentes
     const { data: uncheckedTickets } = await supabase
       .from('generated_tickets')
       .select('id, numbers, cycle_id')
@@ -148,13 +204,13 @@ async function processAndSaveDraws(drawsToSync: DrawPayload[]) {
   return importedContests;
 }
 
-// POST: Sincronização instantânea disparada pelo navegador do celular
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const draws: DrawPayload[] = Array.isArray(body.draws) ? body.draws : [body];
+    const firstDraw = draws.at(0);
 
-    if (!draws.length || !draws.numbers || draws.numbers.length !== 15) {
+    if (!firstDraw || !Array.isArray(firstDraw.numbers) || firstDraw.numbers.length !== 15) {
       return NextResponse.json(
         { success: false, error: 'Dados de sorteio inválidos.' },
         { status: 400 }
@@ -165,7 +221,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       synced_contests: synced,
-      latest_contest: synced[synced.length - 1],
+      latest_contest: synced.at(-1),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erro desconhecido';
@@ -173,7 +229,6 @@ export async function POST(request: Request) {
   }
 }
 
-// GET: Sincronização 100% automática via Cron da Vercel usando GitHub CDN
 export async function GET(request: Request) {
   const authHeader = request.headers.get('authorization');
   if (
@@ -194,7 +249,7 @@ export async function GET(request: Request) {
       success: true,
       source: 'github-cdn-automatic',
       synced_contests: synced,
-      latest_contest: synced[synced.length - 1],
+      latest_contest: synced.at(-1),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erro desconhecido';

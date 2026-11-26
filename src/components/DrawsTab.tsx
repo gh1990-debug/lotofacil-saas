@@ -39,9 +39,28 @@ function parseSmartNumbers(raw: string): number[] {
 }
 
 export function DrawsTab({ draws, onRefresh }: DrawsTabProps) {
-  const [importStatus, setImportStatus] = useState<string>('Pronto para gravar.');
+  const [importStatus, setImportStatus] = useState<string>('Pronto para gravar ou sincronizar.');
   const [importing, setImporting] = useState<boolean>(false);
+  const [syncingAuto, setSyncingAuto] = useState<boolean>(false);
   const [rows, setRows] = useState<DrawRow[]>([{ id: 1, contest: '', numbersText: '' }]);
+
+  async function handleAutoSync() {
+    setSyncingAuto(true);
+    setImportStatus('🔄 Buscando último resultado oficial e conferindo bilhetes...');
+    try {
+      const res = await fetch('/api/cron/sync-caixa', { cache: 'no-store' });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+      setImportStatus(
+        `✅ Concurso #${data.latest_contest} sincronizado! ${data.totalSettledTickets} bilhete(s) conferido(s) automaticamente.`
+      );
+      await onRefresh();
+    } catch (err) {
+      setImportStatus(`❌ ${err instanceof Error ? err.message : 'Erro na busca automática'}`);
+    } finally {
+      setSyncingAuto(false);
+    }
+  }
 
   function addRow() {
     const lastRow = rows.at(-1);
@@ -67,7 +86,7 @@ export function DrawsTab({ draws, onRefresh }: DrawsTabProps) {
   async function saveAllDraws(e: React.FormEvent) {
     e.preventDefault();
     setImporting(true);
-    setImportStatus('Enviando para o Supabase...');
+    setImportStatus('Enviando e apurando bilhetes...');
     try {
       const drawsPayload = [];
       for (let i = 0; i < rows.length; i++) {
@@ -93,7 +112,9 @@ export function DrawsTab({ draws, onRefresh }: DrawsTabProps) {
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.error);
-      setImportStatus(`✅ ${data.synced_contests.length} concurso(s) salvo(s)!`);
+      setImportStatus(
+        `✅ ${data.syncedContests.length} concurso(s) salvo(s) • ${data.totalSettledTickets} bilhete(s) conferido(s)!`
+      );
       setRows([{ id: Date.now(), contest: '', numbersText: '' }]);
       await onRefresh();
     } catch (err) {
@@ -103,123 +124,48 @@ export function DrawsTab({ draws, onRefresh }: DrawsTabProps) {
     }
   }
 
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <button
+        type="button"
+        disabled={syncingAuto}
+        onClick={handleAutoSync}
+        style={{ width: '100%', padding: '0.9rem', borderRadius: '0.75rem', border: '1.5px solid #e879f9', background: 'linear-gradient(90deg, #930089, #7e22ce)', color: '#fff', fontSize: '0.9rem', fontWeight: 800, cursor: 'pointer' }}
+      >
+        {syncingAuto ? '⏳ Sincronizando Caixa...' : '🔄 Buscar Último Sorteio e Apurar Agora'}
+      </button>
+
+      <div style={{ padding: '0.8rem', backgroundColor: '#120d18', borderRadius: '0.75rem', border: '1px solid #3b1747', fontSize: '0.82rem' }}>
+        {importStatus}
+      </div>
+
       <form onSubmit={saveAllDraws} style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
-        <h2 style={{ fontSize: '1rem', margin: 0, color: '#4ade80' }}>➕ Cadastrar Sorteios</h2>
+        <h2 style={{ fontSize: '0.95rem', margin: 0, color: '#e879f9' }}>➕ Ou Cadastrar Manualmente (Contingência)</h2>
         {rows.map((row, index) => {
           const count = parseSmartNumbers(row.numbersText).length;
           return (
-            <div
-              key={row.id}
-              style={{
-                padding: '0.85rem',
-                borderRadius: '0.75rem',
-                backgroundColor: '#18181b',
-                border: '1px solid #27272a',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.6rem',
-              }}
-            >
+            <div key={row.id} style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <strong style={{ fontSize: '0.8rem', color: '#4ade80' }}>Sorteio #{index + 1}</strong>
-                <span style={{ fontSize: '0.75rem', color: count === 15 ? '#4ade80' : '#fbbf24' }}>
-                  {count}/15
-                </span>
+                <strong style={{ fontSize: '0.8rem', color: '#e879f9' }}>Sorteio #{index + 1}</strong>
+                <span style={{ fontSize: '0.75rem', color: count === 15 ? '#4ade80' : '#fbbf24' }}>{count}/15</span>
               </div>
-              <input
-                type="number"
-                placeholder="Concurso..."
-                value={row.contest}
-                onChange={(e) => updateRow(row.id, 'contest', e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '0.6rem',
-                  borderRadius: '0.5rem',
-                  border: '1px solid #3f3f46',
-                  backgroundColor: '#09090b',
-                  color: '#fff',
-                  boxSizing: 'border-box',
-                }}
-              />
-              <textarea
-                rows={2}
-                placeholder="Cole as 15 dezenas..."
-                value={row.numbersText}
-                onChange={(e) => updateRow(row.id, 'numbersText', e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '0.6rem',
-                  borderRadius: '0.5rem',
-                  border: '1px solid #3f3f46',
-                  backgroundColor: '#09090b',
-                  color: '#fff',
-                  boxSizing: 'border-box',
-                }}
-              />
+              <input type="number" placeholder="Concurso..." value={row.contest} onChange={(e) => updateRow(row.id, 'contest', e.target.value)} style={{ width: '100%', padding: '0.6rem', borderRadius: '0.5rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', boxSizing: 'border-box' }} />
+              <textarea rows={2} placeholder="Cole as 15 dezenas..." value={row.numbersText} onChange={(e) => updateRow(row.id, 'numbersText', e.target.value)} style={{ width: '100%', padding: '0.6rem', borderRadius: '0.5rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', boxSizing: 'border-box' }} />
             </div>
           );
         })}
-        <button
-          type="button"
-          onClick={addRow}
-          style={{
-            width: '100%',
-            padding: '0.8rem',
-            backgroundColor: '#27272a',
-            color: '#e4e4e7',
-            border: '1px dashed #52525b',
-            borderRadius: '0.75rem',
-            fontWeight: 'bold',
-          }}
-        >
-          ➕ Adicionar outro concurso
+        <button type="button" onClick={addRow} style={{ width: '100%', padding: '0.8rem', backgroundColor: '#1d1129', color: '#f0abfc', border: '1px dashed #930089', borderRadius: '0.75rem', fontWeight: 'bold' }}>➕ Adicionar outro concurso</button>
+        <button type="submit" disabled={importing} style={{ width: '100%', padding: '0.9rem', backgroundColor: '#16a34a', color: '#fff', border: 'none', borderRadius: '0.75rem', fontWeight: 'bold' }}>
+          {importing ? 'Gravando...' : `💾 Salvar ${rows.length} Concurso(s) e Apurar`}
         </button>
-        <button
-          type="submit"
-          disabled={importing}
-          style={{
-            width: '100%',
-            padding: '0.9rem',
-            backgroundColor: '#16a34a',
-            color: '#fff',
-            border: 'none',
-            borderRadius: '0.75rem',
-            fontWeight: 'bold',
-          }}
-        >
-          {importing ? 'Gravando...' : `💾 Salvar ${rows.length} Concurso(s)`}
-        </button>
-        <div
-          style={{
-            padding: '0.8rem',
-            backgroundColor: '#18181b',
-            borderRadius: '0.75rem',
-            border: '1px solid #27272a',
-            fontSize: '0.85rem',
-          }}
-        >
-          {importStatus}
-        </div>
       </form>
 
       {draws.map((d) => (
-        <div
-          key={d.contest_number}
-          style={{
-            padding: '0.8rem',
-            borderRadius: '0.65rem',
-            backgroundColor: '#18181b',
-            border: '1px solid #27272a',
-            fontSize: '0.8rem',
-          }}
-        >
+        <div key={d.contest_number} style={{ padding: '0.8rem', borderRadius: '0.65rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.3rem' }}>
-            <strong style={{ color: '#4ade80' }}>#{d.contest_number}</strong>
-            <span style={{ color: '#a1a1aa' }}>
-              {d.odd_count}I/{d.even_count}P • Mold {d.frame_count} • Soma {d.sum_total}
-            </span>
+            <strong style={{ color: '#e879f9' }}>#{d.contest_number}</strong>
+            <span style={{ color: '#a1a1aa' }}>{d.odd_count}I/{d.even_count}P • Mold {d.frame_count} • Soma {d.sum_total}</span>
           </div>
           <div style={{ color: '#e4e4e7' }}>{d.numbers.map(pad2).join(' ')}</div>
         </div>

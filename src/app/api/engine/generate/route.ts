@@ -3,6 +3,13 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { generateTicketsEngine } from '@/lib/engine/solver';
 import { CustomLabOptions, GenerationMode } from '@/lib/engine/types';
 
+function getMaxTicketsByPlan(planTier: string, isAdmin: boolean): number {
+  if (isAdmin) return 100;
+  if (planTier === 'annual') return 30;
+  if (planTier === 'monthly') return 15;
+  return 6; // weekly ou teste
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -16,6 +23,44 @@ export async function POST(request: Request) {
 
     const supabase = createAdminClient();
 
+    // Verifica perfil e teto de jogos do plano
+    const { data: firstProfile } = await supabase
+      .from('profiles')
+      .select('id, is_admin, plan_tier')
+      .limit(1)
+      .maybeSingle();
+
+    const isAdmin = firstProfile ? Boolean(firstProfile.is_admin) : true;
+    const planTier = firstProfile?.plan_tier || 'weekly';
+    const maxAllowed = getMaxTicketsByPlan(planTier, isAdmin);
+
+    const requestedTickets = Math.max(
+      1,
+      Number(body.ticketCount ?? customOptions?.ticketCount ?? 5)
+    );
+
+    if (requestedTickets > maxAllowed) {
+      throw new Error(
+        `Seu plano (${planTier.toUpperCase()}) permite até ${maxAllowed} jogos por geração. Faça upgrade para liberar mais cartões.`
+      );
+    }
+
+    const effectiveOptions: CustomLabOptions = {
+      matrixSize: customOptions?.matrixSize ?? 19,
+      customMatrix: customOptions?.customMatrix,
+      fixedCount: customOptions?.fixedCount ?? 5,
+      customFixed: customOptions?.customFixed,
+      ticketCount: requestedTickets,
+      filters: customOptions?.filters ?? {
+        parity: true,
+        frame: true,
+        sum: true,
+        consecutives: true,
+        repeatedFromPrev: true,
+        minDistanceDelta: 3,
+      },
+    };
+
     const { data: draws, error: drawsError } = await supabase
       .from('draws')
       .select('contest_number, draw_date, numbers, repeated_from_prev')
@@ -23,17 +68,14 @@ export async function POST(request: Request) {
       .limit(20);
 
     if (drawsError) {
-      throw new Error(`Erro ao ler concursos no Supabase: ${drawsError.message}`);
+      throw new Error(`Erro ao ler concursos: ${drawsError.message}`);
     }
 
     if (!draws || draws.length === 0) {
-      throw new Error(
-        'Nenhum concurso encontrado no banco. Cadastre os sorteios recentes primeiro.'
-      );
+      throw new Error('Cadastre os sorteios recentes primeiro.');
     }
 
-    const result = generateTicketsEngine(draws, mode, customOptions);
-
+    const result = generateTicketsEngine(draws, mode, effectiveOptions);
     let savedCycleId: string | null = null;
 
     if (saveToLedger && result.tickets.length > 0) {
@@ -45,13 +87,6 @@ export async function POST(request: Request) {
 
       const ticketCost = Number(settings?.ticket_cost ?? 3.5);
       const batchCost = ticketCost * result.tickets.length;
-
-      const { data: firstProfile } = await supabase
-        .from('profiles')
-        .select('id')
-        .limit(1)
-        .maybeSingle();
-
       const userId = firstProfile?.id ?? null;
 
       let { data: activeCycle } = await supabase
@@ -129,6 +164,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       ...result,
+      maxAllowedTickets: maxAllowed,
       savedCycleId,
     });
   } catch (error: unknown) {

@@ -10,6 +10,7 @@ export async function POST(request: Request) {
     const userId: string = body.userId;
     const userEmail: string = body.userEmail;
     const targetPlanId: PlanTier = body.targetPlanId || 'monthly';
+    const paymentMethod: 'card_recurring' | 'pix' = body.paymentMethod || 'card_recurring';
 
     if (!userId || !userEmail) {
       throw new Error('Usuário não identificado.');
@@ -44,6 +45,23 @@ export async function POST(request: Request) {
       options: { timeout: 10000 },
     });
 
+    // Direciona o Checkout Pro exclusivamente para Pix ou Cartão conforme escolha do cliente
+    const paymentMethodsConfig =
+      paymentMethod === 'pix'
+        ? {
+            excluded_payment_types: [
+              { id: 'credit_card' },
+              { id: 'debit_card' },
+              { id: 'ticket' },
+            ],
+          }
+        : {
+            excluded_payment_types: [
+              { id: 'bank_transfer' },
+              { id: 'ticket' },
+            ],
+          };
+
     const preference = new Preference(client);
     const result = await preference.create({
       body: {
@@ -59,6 +77,7 @@ export async function POST(request: Request) {
         payer: {
           email: userEmail,
         },
+        payment_methods: paymentMethodsConfig,
         external_reference: externalRef,
         notification_url: `${originUrl}/api/billing/webhook`,
         back_urls: {

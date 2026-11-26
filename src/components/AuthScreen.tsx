@@ -13,8 +13,8 @@ interface AuthScreenProps {
   onPendingCheckout?: (userId: string, email: string, planId: PlanTier) => void;
 }
 
-const SPOTS_STORAGE_KEY = 'loto_engine_spots_v1';
-const LAST_VISIT_KEY = 'loto_engine_last_visit_v1';
+const SPOTS_STORAGE_KEY = 'loto_engine_spots_v2';
+const LAST_VISIT_KEY = 'loto_engine_last_visit_v2';
 
 export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
   const [authTab, setAuthTab] = useState<'login' | 'register' | 'forgot'>('login');
@@ -29,7 +29,6 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
 
   const [spotsMap, setSpotsMap] = useState<Record<string, number>>({});
 
-  // Algoritmo de Escassez Dinâmica (30 a 70 vagas) que reduz quando o visitante retorna
   useEffect(() => {
     try {
       const savedRaw = localStorage.getItem(SPOTS_STORAGE_KEY);
@@ -47,7 +46,6 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
         setSpotsMap(initial);
       } else {
         const parsed = JSON.parse(savedRaw) as Record<string, number>;
-        // Se o visitante saiu e voltou (após 15 segundos), reduz de 2 a 5 vagas por plano
         if (now - lastVisit > 15000) {
           const updated: Record<string, number> = {};
           for (const p of SUBSCRIPTION_PLANS) {
@@ -63,7 +61,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
         }
       }
     } catch {
-      // Fallback silencioso
+      // Silencioso
     }
   }, []);
 
@@ -114,7 +112,6 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', padding: '1.5rem 1rem 3rem 1rem', backgroundImage: 'radial-gradient(circle at top, #360940 0%, #07050a 55%)' }}>
       <div style={{ maxWidth: '480px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-        {/* Logo LOTO ENGINE com v4.1 pequeno aos pés */}
         <div style={{ textAlign: 'center', paddingTop: '0.5rem' }}>
           <div style={{ display: 'inline-block' }}>
             <h1 style={{ fontSize: '1.75rem', fontWeight: 900, letterSpacing: '0.07em', margin: 0, background: 'linear-gradient(90deg, #f0abfc, #a855f7, #930089)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
@@ -125,11 +122,10 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
             </span>
           </div>
           <p style={{ fontSize: '0.8rem', color: '#a1a1aa', margin: '0.35rem 0 0 0' }}>
-            Inteligência Estatística & Combinatória para Lotofácil
+            Inteligência Estatística & Combinatória de Alta Performance
           </p>
         </div>
 
-        {/* Caixa Central de Login / Cadastro / Recuperar Senha */}
         <div style={{ backgroundColor: '#120d18', border: '1px solid #3b1747', borderRadius: '1rem', padding: '1.35rem', boxShadow: '0 15px 35px rgba(0,0,0,0.65)' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', backgroundColor: '#09060d', padding: '0.3rem', borderRadius: '0.65rem', marginBottom: '1.1rem' }}>
             <button type="button" onClick={() => { setAuthTab('login'); setFeedback(null); }} style={{ padding: '0.55rem', borderRadius: '0.45rem', border: 'none', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', backgroundColor: authTab === 'login' ? '#930089' : 'transparent', color: authTab === 'login' ? '#fff' : '#a1a1aa' }}>
@@ -146,7 +142,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
                 <input type="text" required placeholder="Seu nome completo" value={fullName} onChange={(e) => setFullName(e.target.value)} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.55rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', boxSizing: 'border-box' }} />
                 <div>
                   <label style={{ display: 'block', fontSize: '0.74rem', color: '#d8b4fe', marginBottom: '0.3rem' }}>
-                    Plano escolhido para adesão:
+                    Plano selecionado para adesão:
                   </label>
                   <select value={selectedPlan} onChange={(e) => setSelectedPlan(e.target.value as PlanTier)} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.55rem', border: '1px solid #930089', backgroundColor: '#09060d', color: '#fff', fontSize: '0.85rem', fontWeight: 700 }}>
                     {SUBSCRIPTION_PLANS.map((p) => (
@@ -172,13 +168,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
             )}
 
             <button type="submit" disabled={loading} style={{ width: '100%', padding: '0.9rem', borderRadius: '0.6rem', border: 'none', background: 'linear-gradient(90deg, #930089, #7e22ce)', color: '#fff', fontSize: '0.95rem', fontWeight: 800, cursor: 'pointer' }}>
-              {loading
-                ? 'Processando...'
-                : authTab === 'forgot'
-                ? 'Enviar Link de Recuperação'
-                : authTab === 'register'
-                ? 'Continuar para Adesão do Plano'
-                : 'Entrar no Sistema'}
+              {loading ? 'Processando...' : authTab === 'forgot' ? 'Enviar Link de Recuperação' : authTab === 'register' ? 'Continuar para Adesão do Plano' : 'Entrar no Sistema'}
             </button>
           </form>
 
@@ -194,8 +184,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
           </div>
         </div>
 
-        {/* Vitrine de Planos com Escassez Dinâmica */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 style={{ fontSize: '0.95rem', margin: 0, color: '#f0abfc' }}>💎 Planos de Acesso Oficial</h2>
             <button type="button" onClick={() => setShowAll5Plans(!showAll5Plans)} style={{ background: 'none', border: '1px solid #3b1747', borderRadius: '999px', padding: '0.25rem 0.65rem', color: '#d8b4fe', fontSize: '0.72rem', cursor: 'pointer' }}>
@@ -245,10 +234,11 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
                   </div>
                 </div>
 
-                <div style={{ marginTop: '0.65rem', paddingTop: '0.55rem', borderTop: '1px solid #271530', fontSize: '0.76rem', color: '#e4e4e7', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <span>✅ <strong>Gerações ILIMITADAS</strong> durante todo o plano</span>
-                  <span>🎯 Até <strong>{plan.maxTicketsPerClick} cartões simultâneos por clique</strong></span>
-                  <span style={{ color: '#fbbf24', fontSize: '0.72rem', marginTop: '0.15rem' }}>
+                <div style={{ marginTop: '0.65rem', paddingTop: '0.55rem', borderTop: '1px solid #271530', fontSize: '0.75rem', color: '#e4e4e7', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  {plan.perksSummary.map((perk, i) => (
+                    <span key={i}>✅ {perk}</span>
+                  ))}
+                  <span style={{ color: '#fbbf24', fontSize: '0.72rem', marginTop: '0.2rem' }}>
                     ⏳ Restam apenas <strong>{spotsLeft} vagas</strong> nesta condição promocional
                   </span>
                 </div>
@@ -257,13 +247,9 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
           })}
         </div>
 
-                {/* Contato Comercial / Dúvidas antes de assinar */}
         <div style={{ textAlign: 'center', fontSize: '0.75rem', color: '#a1a1aa', paddingTop: '0.5rem' }}>
           Dúvidas antes de assinar? Fale com nosso time:{' '}
-          <a
-            href={`mailto:${SUPPORT_CONTACTS.salesEmail}?subject=Duvida%20LOTO%20ENGINE`}
-            style={{ color: '#e879f9', fontWeight: 700, textDecoration: 'none' }}
-          >
+          <a href={`mailto:${SUPPORT_CONTACTS.salesEmail}?subject=Duvida%20LOTO%20ENGINE`} style={{ color: '#e879f9', fontWeight: 700, textDecoration: 'none' }}>
             {SUPPORT_CONTACTS.salesEmail}
           </a>
         </div>
@@ -271,4 +257,3 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
     </div>
   );
 }
-

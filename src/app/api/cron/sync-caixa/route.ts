@@ -26,7 +26,7 @@ function calculateDrawMetrics(numbers: number[], prevNumbers?: number[]) {
   };
 }
 
-interface ParsedDraw {
+export interface DrawPayload {
   contest_number: number;
   draw_date: string;
   numbers: number[];
@@ -34,36 +34,117 @@ interface ParsedDraw {
   prize_15_value: number;
 }
 
-async function fetchDrawsList(backfillCount: number): Promise<ParsedDraw[]> {
-  // Fonte 1: CDN Global do GitHub (guilhermeasn/loteria.json) - 100% online e sem bloqueio
-  const resGh = await fetch(
-    'https://githubusercontent.com',
-    { cache: 'no-store' }
+async function processAndSaveDraws(drawsToSync: DrawPayload[]) {
+  const supabase = createAdminClient();
+  const importedContests: number[] = [];
+
+  // Ordena do menor concurso para o maior para calcular repetidas em sequência
+  const ordered = [...drawsToSync].sort(
+    (a, b) => a.contest_number - b.contest_number
   );
 
-  if (resGh.ok) {
-    const allData = (await resGh.json()) as Record<string, Array<number | string>>;
-    const contestNumbers = Object.keys(allData)
-      .map((k) => Number(k))
-      .filter((n) => !Number.isNaN(n))
-      .sort((a, b) => a - b);
+  for (const drawData of ordered) {
+    const { data: prevDraw } = await supabase
+      .from('draws')
+      .select('numbers')
+      .eq('contest_number', drawData.contest_number - 1)
+      .single();
 
-    const latest = contestNumbers[contestNumbers.length - 1];
-    const start = Math.max(1, latest - backfillCount);
-    const selected = contestNumbers.filter((c) => c >= start);
+    const metrics = calculateDrawMetrics(drawData.numbers, prevDraw?.numbers);
 
-    return selected.map((c) => ({
-      contest_number: c,
-      draw_date: new Date().toISOString().split('T'),
-      numbers: allData[String(c)].map((n) => Number(n)),
-      prize_14_value: 0,
-      prize_15_value: 0,
-    }));
+    const { error: upsertError } = await supabase.from('draws').upsert({
+      contest_number: drawData.contest_number,
+      draw_date: drawData.draw_date,
+      ...metrics,
+      prize_14_value: drawData.prize_14_value,
+      prize_15_value: drawData.prize_15_value,
+    });
+
+    if (upsertError) throw upsertError;
+    importedContests.push(drawData.contest_number);
+
+    // Conferência Automática de Bilhetes Pendentes
+    const { data: uncheckedTickets } = await supabase
+      .from('generated_tickets')
+      .select('id, numbers, cycle_id')
+      .eq('target_contest', drawData.contest_number)
+      .eq('is_checked', false);
+
+    if (uncheckedTickets && uncheckedTickets.length > 0) {
+      const { data: settings } = await supabase
+        .from('system_settings')
+        .select('prize_11, prize_12, prize_13')
+        .eq('id', 1)
+        .single();
+
+      const drawnSet = new Set(metrics.numbers);
+
+      for (const ticket of uncheckedTickets) {
+        const hits = ticket.numbers.filter((n: number) => drawnSet.has(n)).length;
+        let prizeWon = 0;
+
+        if (hits === 11) prizeWon = Number(settings?.prize_11 ?? 7);
+        else if (hits === 12) prizeWon = Number(settings?.prize_12 ?? 14);
+        else if (hits === 13) prizeWon = Number(settings?.prize_13 ?? 35);
+        else if (hits === 14) prizeWon = drawData.prize_14_value;
+        else if (hits === 15) prizeWon = drawData.prize_15_value;
+
+        await supabase
+          .from('generated_tickets')
+          .update({
+            is_checked: true,
+            hits,
+            prize_won: prizeWon,
+          })
+          .eq('id', ticket.id);
+
+        if (prizeWon > 0 && ticket.cycle_id) {
+          const { data: cycle } = await supabase
+            .from('user_cycles')
+            .select('total_won')
+            .eq('id', ticket.cycle_id)
+            .single();
+
+          if (cycle) {
+            await supabase
+              .from('user_cycles')
+              .update({ total_won: Number(cycle.total_won) + prizeWon })
+              .eq('id', ticket.cycle_id);
+          }
+        }
+      }
+    }
   }
 
-  throw new Error(`Falha ao ler base do GitHub (Status: ${resGh.status})`);
+  return importedContests;
 }
 
+// POST: Recebe os resultados puxados diretamente pelo navegador do usuário (IP brasileiro, sem bloqueio)
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const draws: DrawPayload[] = Array.isArray(body.draws) ? body.draws : [body];
+
+    if (!draws.length || !draws.numbers || draws.numbers.length !== 15) {
+      return NextResponse.json(
+        { success: false, error: 'Dados de sorteio inválidos.' },
+        { status: 400 }
+      );
+    }
+
+    const synced = await processAndSaveDraws(draws);
+    return NextResponse.json({
+      success: true,
+      synced_contests: synced,
+      latest_contest: synced[synced.length - 1],
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erro desconhecido';
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
+}
+
+// GET: Usado pelo Cron ou Cadastro Manual rápido via URL (?manual=3500&dezenas=1,2,3...)
 export async function GET(request: Request) {
   const authHeader = request.headers.get('authorization');
   if (
@@ -74,13 +155,9 @@ export async function GET(request: Request) {
   }
 
   try {
-    const supabase = createAdminClient();
     const { searchParams } = new URL(request.url);
-    const backfillCount = Number(searchParams.get('backfill') || '0');
     const manualContest = searchParams.get('manual');
     const manualNumbers = searchParams.get('dezenas');
-
-    let drawsToSync: ParsedDraw[] = [];
 
     if (manualContest && manualNumbers) {
       const parsedNums = manualNumbers
@@ -95,7 +172,7 @@ export async function GET(request: Request) {
         );
       }
 
-      drawsToSync = [
+      const synced = await processAndSaveDraws([
         {
           contest_number: Number(manualContest),
           draw_date: new Date().toISOString().split('T'),
@@ -103,89 +180,18 @@ export async function GET(request: Request) {
           prize_14_value: Number(searchParams.get('p14') || '0'),
           prize_15_value: Number(searchParams.get('p15') || '0'),
         },
-      ];
-    } else {
-      drawsToSync = await fetchDrawsList(backfillCount);
-    }
+      ]);
 
-    const importedContests: number[] = [];
-
-    for (const drawData of drawsToSync) {
-      const { data: prevDraw } = await supabase
-        .from('draws')
-        .select('numbers')
-        .eq('contest_number', drawData.contest_number - 1)
-        .single();
-
-      const metrics = calculateDrawMetrics(drawData.numbers, prevDraw?.numbers);
-
-      const { error: upsertError } = await supabase.from('draws').upsert({
-        contest_number: drawData.contest_number,
-        draw_date: drawData.draw_date,
-        ...metrics,
-        prize_14_value: drawData.prize_14_value,
-        prize_15_value: drawData.prize_15_value,
+      return NextResponse.json({
+        success: true,
+        synced_contests: synced,
+        latest_contest: synced[synced.length - 1],
       });
-
-      if (upsertError) throw upsertError;
-      importedContests.push(drawData.contest_number);
-
-      const { data: uncheckedTickets } = await supabase
-        .from('generated_tickets')
-        .select('id, numbers, cycle_id')
-        .eq('target_contest', drawData.contest_number)
-        .eq('is_checked', false);
-
-      if (uncheckedTickets && uncheckedTickets.length > 0) {
-        const { data: settings } = await supabase
-          .from('system_settings')
-          .select('prize_11, prize_12, prize_13')
-          .eq('id', 1)
-          .single();
-
-        const drawnSet = new Set(metrics.numbers);
-
-        for (const ticket of uncheckedTickets) {
-          const hits = ticket.numbers.filter((n: number) => drawnSet.has(n)).length;
-          let prizeWon = 0;
-
-          if (hits === 11) prizeWon = Number(settings?.prize_11 ?? 7);
-          else if (hits === 12) prizeWon = Number(settings?.prize_12 ?? 14);
-          else if (hits === 13) prizeWon = Number(settings?.prize_13 ?? 35);
-          else if (hits === 14) prizeWon = drawData.prize_14_value;
-          else if (hits === 15) prizeWon = drawData.prize_15_value;
-
-          await supabase
-            .from('generated_tickets')
-            .update({
-              is_checked: true,
-              hits,
-              prize_won: prizeWon,
-            })
-            .eq('id', ticket.id);
-
-          if (prizeWon > 0 && ticket.cycle_id) {
-            const { data: cycle } = await supabase
-              .from('user_cycles')
-              .select('total_won')
-              .eq('id', ticket.cycle_id)
-              .single();
-
-            if (cycle) {
-              await supabase
-                .from('user_cycles')
-                .update({ total_won: Number(cycle.total_won) + prizeWon })
-                .eq('id', ticket.cycle_id);
-            }
-          }
-        }
-      }
     }
 
     return NextResponse.json({
       success: true,
-      synced_contests: importedContests,
-      latest_contest: importedContests[importedContests.length - 1],
+      message: 'Endpoint ativo. Use o botão Sincronizar Caixa no painel do app.',
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erro desconhecido';

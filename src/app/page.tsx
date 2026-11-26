@@ -19,6 +19,7 @@ export default function LotofacilApp() {
   const [recentTickets, setRecentTickets] = useState<Array<{ id: string; target_contest: number; numbers: number[]; is_checked: boolean; hits: number | null; prize_won: number }>>([]);
 
   const [mode, setMode] = useState<GenerationMode>('v4_1_elastic_full');
+  const [ticketCount, setTicketCount] = useState(5);
   const [saveToLedger, setSaveToLedger] = useState(true);
   const [cycleGoalInput, setCycleGoalInput] = useState(24);
   const [updatingCycle, setUpdatingCycle] = useState(false);
@@ -31,7 +32,6 @@ export default function LotofacilApp() {
 
   const [labMatrixSize, setLabMatrixSize] = useState(19);
   const [labFixedCount, setLabFixedCount] = useState(5);
-  const [labTicketCount, setLabTicketCount] = useState(6);
   const [labDelta, setLabDelta] = useState(3);
 
   async function loadDashboard() {
@@ -62,6 +62,7 @@ export default function LotofacilApp() {
     try {
       const payload: Record<string, unknown> = {
         mode,
+        ticketCount,
         saveToLedger,
         cycleTargetContests: cycleGoalInput,
       };
@@ -69,7 +70,7 @@ export default function LotofacilApp() {
         payload.customOptions = {
           matrixSize: labMatrixSize,
           fixedCount: labFixedCount,
-          ticketCount: labTicketCount,
+          ticketCount,
           filters: {
             parity: true,
             frame: true,
@@ -129,6 +130,7 @@ export default function LotofacilApp() {
 
   const latestDraw = draws.at(0);
   const presets = Array.of(6, 12, 24);
+  const ticketPresets = Array.of(3, 5, 6, 10, 15);
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#09090b', color: '#fafafa', fontFamily: 'sans-serif', paddingBottom: '5.5rem' }}>
@@ -154,18 +156,14 @@ export default function LotofacilApp() {
             {mode === 'custom_lab' && (
               <div style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#18181b', border: '1px solid #27272a', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                 <strong>🧪 Parâmetros do Laboratório:</strong>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '0.4rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.45rem' }}>
                   <div>
-                    <label style={{ fontSize: '0.68rem', color: '#a1a1aa' }}>Matriz</label>
+                    <label style={{ fontSize: '0.68rem', color: '#a1a1aa' }}>Matriz (17-25)</label>
                     <input type="number" min={17} max={25} value={labMatrixSize} onChange={(e) => setLabMatrixSize(Number(e.target.value))} style={{ width: '100%', padding: '0.4rem', borderRadius: '0.4rem', backgroundColor: '#09090b', border: '1px solid #3f3f46', color: '#fff', boxSizing: 'border-box' }} />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.68rem', color: '#a1a1aa' }}>Fixas</label>
+                    <label style={{ fontSize: '0.68rem', color: '#a1a1aa' }}>Fixas (0-10)</label>
                     <input type="number" min={0} max={10} value={labFixedCount} onChange={(e) => setLabFixedCount(Number(e.target.value))} style={{ width: '100%', padding: '0.4rem', borderRadius: '0.4rem', backgroundColor: '#09090b', border: '1px solid #3f3f46', color: '#fff', boxSizing: 'border-box' }} />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '0.68rem', color: '#a1a1aa' }}>Jogos</label>
-                    <input type="number" min={1} max={50} value={labTicketCount} onChange={(e) => setLabTicketCount(Number(e.target.value))} style={{ width: '100%', padding: '0.4rem', borderRadius: '0.4rem', backgroundColor: '#09090b', border: '1px solid #3f3f46', color: '#fff', boxSizing: 'border-box' }} />
                   </div>
                   <div>
                     <label style={{ fontSize: '0.68rem', color: '#a1a1aa' }}>Delta Δ</label>
@@ -175,7 +173,20 @@ export default function LotofacilApp() {
               </div>
             )}
 
-            <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#18181b', border: '1px solid #27272a', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#18181b', border: '1px solid #27272a', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem' }}>
+                <span>Quantidade de bilhetes:</span>
+                <div style={{ display: 'flex', gap: '0.25rem', alignItems: 'center' }}>
+                  {ticketPresets.map((q) => (
+                    <button key={q} type="button" onClick={() => setTicketCount(q)} style={{ padding: '0.25rem 0.45rem', borderRadius: '0.35rem', border: '1px solid #3f3f46', backgroundColor: ticketCount === q ? '#16a34a' : '#09090b', color: '#fff', fontSize: '0.72rem' }}>{q}</button>
+                  ))}
+                  <input type="number" min={1} max={100} value={ticketCount} onChange={(e) => setTicketCount(Math.max(1, Number(e.target.value)))} style={{ width: '3rem', padding: '0.25rem', borderRadius: '0.35rem', border: '1px solid #3f3f46', backgroundColor: '#09090b', color: '#fff', textAlign: 'center', fontSize: '0.8rem' }} />
+                </div>
+              </div>
+              <span style={{ fontSize: '0.68rem', color: '#71717a' }}>Tetos por plano: Semanal até 6 • Mensal até 15 • Anual até 30</span>
+            </div>
+
+                        <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#18181b', border: '1px solid #27272a', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
               <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem' }}>
                 <span>Registrar no Livro-Caixa (Amostragem)</span>
                 <input type="checkbox" checked={saveToLedger} onChange={(e) => setSaveToLedger(e.target.checked)} style={{ width: '1.1rem', height: '1.1rem', accentColor: '#16a34a' }} />
@@ -194,8 +205,9 @@ export default function LotofacilApp() {
             </div>
 
             <button type="button" onClick={handleGenerate} disabled={generating || draws.length === 0} style={{ width: '100%', padding: '1rem', borderRadius: '0.75rem', border: 'none', backgroundColor: generating || draws.length === 0 ? '#27272a' : '#16a34a', color: '#fff', fontSize: '1rem', fontWeight: 800 }}>
-              {generating ? '⚙️ Calculando Entropia...' : draws.length === 0 ? '⚠️ Cadastre concursos primeiro' : `🚀 Gerar Jogos Concurso #${latestDraw!.contest_number + 1}`}
+              {generating ? '⚙️ Calculando Entropia...' : draws.length === 0 ? '⚠️ Cadastre concursos primeiro' : `🚀 Gerar ${ticketCount} Jogo(s) #${latestDraw!.contest_number + 1}`}
             </button>
+
             {genError && <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#450a0a', color: '#fca5a5', fontSize: '0.85rem' }}>❌ {genError}</div>}
 
             {analysis && (

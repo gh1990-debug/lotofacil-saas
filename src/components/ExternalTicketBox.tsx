@@ -6,6 +6,7 @@ import { supabaseBrowser } from '@/lib/supabase/client';
 interface ExternalTicketBoxProps {
   mode: string;
   defaultContest: number;
+  maxTicketSize: number;
   cycleGoalInput: number;
   onSaved: () => Promise<void>;
 }
@@ -30,6 +31,7 @@ function parseSmartNumbers(raw: string): number[] {
 export function ExternalTicketBox({
   mode,
   defaultContest,
+  maxTicketSize,
   cycleGoalInput,
   onSaved,
 }: ExternalTicketBoxProps) {
@@ -52,7 +54,12 @@ export function ExternalTicketBox({
   function handleTextChange(id: number, val: string) {
     let formatted = val;
     const onlyDigits = val.replace(/\D/g, '');
-    if (!/[\s,;.\-/|]/.test(val.trim()) && onlyDigits.length >= 30 && onlyDigits.length % 2 === 0) {
+    if (
+      !/[\s,;.\-/|]/.test(val.trim()) &&
+      onlyDigits.length >= 30 &&
+      onlyDigits.length <= 40 &&
+      onlyDigits.length % 2 === 0
+    ) {
       const pairs = onlyDigits.match(/.{1,2}/g);
       if (pairs) formatted = pairs.join(' ');
     }
@@ -77,8 +84,10 @@ export function ExternalTicketBox({
       for (let i = 0; i < ticketRows.length; i++) {
         const row = ticketRows.at(i)!;
         const nums = parseSmartNumbers(row.numbersText);
-        if (nums.length < 15 || nums.length > 20) {
-          throw new Error(`Bilhete #${i + 1}: precisa ter entre 15 e 20 dezenas (${nums.length} detectadas).`);
+        if (nums.length < 15 || nums.length > maxTicketSize) {
+          throw new Error(
+            `Bilhete #${i + 1}: precisa ter entre 15 e ${maxTicketSize} dezenas no seu plano (${nums.length} detectadas).`
+          );
         }
         ticketsList.push(nums);
       }
@@ -134,9 +143,13 @@ export function ExternalTicketBox({
             />
           </div>
 
+          <span style={{ fontSize: '0.7rem', color: '#a1a1aa' }}>
+            Seu plano aceita de <strong>15 até {maxTicketSize} dezenas</strong> por bilhete externo.
+          </span>
+
           {ticketRows.map((row, index) => {
             const count = parseSmartNumbers(row.numbersText).length;
-            const validCount = count >= 15 && count <= 20;
+            const validCount = count >= 15 && count <= maxTicketSize;
 
             return (
               <div key={row.id} style={{ padding: '0.6rem', borderRadius: '0.5rem', backgroundColor: '#09060d', border: '1px solid #2e1538' }}>
@@ -144,7 +157,7 @@ export function ExternalTicketBox({
                   <strong style={{ color: '#e879f9' }}>Bilhete #{index + 1}</strong>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <span style={{ color: validCount ? '#4ade80' : '#fbbf24', fontWeight: 700 }}>
-                      {count}/15 dez.
+                      {count}/{maxTicketSize === 15 ? '15' : `15-${maxTicketSize}`} dez.
                     </span>
                     {ticketRows.length > 1 && (
                       <button
@@ -161,7 +174,7 @@ export function ExternalTicketBox({
                   rows={2}
                   value={row.numbersText}
                   onChange={(e) => handleTextChange(row.id, e.target.value)}
-                  placeholder="Cole ou digite as dezenas deste bilhete..."
+                  placeholder={`Cole ou digite de 15 a ${maxTicketSize} dezenas...`}
                   style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', border: '1px solid #3b1747', backgroundColor: '#120d18', color: '#fff', fontSize: '0.82rem', boxSizing: 'border-box' }}
                 />
               </div>

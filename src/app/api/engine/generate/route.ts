@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { generateTicketsEngine } from '@/lib/engine/solver';
 import { CustomLabOptions, GenerationMode } from '@/lib/engine/types';
-import { getPlanById } from '@/lib/config/plans';
+import { getPlanById, TICKET_SIZE_METRICS } from '@/lib/config/plans';
 
 export async function POST(request: Request) {
   try {
@@ -11,18 +11,15 @@ export async function POST(request: Request) {
     const mode: GenerationMode = body.mode || 'v4_1_elastic_full';
     const customOptions: CustomLabOptions | undefined = body.customOptions;
     const saveToLedger: boolean = Boolean(body.saveToLedger);
-    const cycleTargetContests: number = Math.max(
-      1,
-      Number(body.cycleTargetContests) || 24
-    );
+    const cycleTargetContests: number = Math.max(1, Number(body.cycleTargetContests) || 24);
+    const ticketSize: number = Math.min(Math.max(15, Number(body.ticketSize ?? 15)), 20);
 
     if (!userId) {
-      throw new Error('Sessão expirada. Faça login novamente para gerar cartões.');
+      throw new Error('Sessão expirada. Faça login novamente.');
     }
 
     const supabase = createAdminClient();
 
-    // Verifica perfil, status da assinatura e capacidade por clique do plano
     const { data: profile } = await supabase
       .from('profiles')
       .select('id, is_admin, plan_tier, subscription_status')
@@ -43,16 +40,31 @@ export async function POST(request: Request) {
     }
 
     const plan = getPlanById(profile?.plan_tier || 'weekly');
-    const maxAllowed = isAdmin ? 100 : plan.maxTicketsPerClick;
 
-    const requestedTickets = Math.max(
-      1,
-      Number(body.ticketCount ?? customOptions?.ticketCount ?? 5)
-    );
+    // Trava 1: Motor V4.1 Elástico exclusivo a partir do Plano Mensal
+    if (!isAdmin && mode === 'v4_1_elastic_full' && !plan.allowElasticEngine) {
+      throw new Error(
+        'O Motor V4.1 Elástico é exclusivo a partir do Plano Mensal. Faça upgrade no botão do seu plano no topo!'
+      );
+    }
+
+    // Trava 2: Quantidade de dezenas por cartão (15, 17 ou 20 conforme plano)
+    const maxSizeAllowed = isAdmin ? 20 : plan.maxTicketSize;
+    if (ticketSize > maxSizeAllowed) {
+      throw new Error(
+        `Volantes com ${ticketSize} dezenas são exclusivos dos planos ${
+          ticketSize <= 17 ? 'Semestral e Anual' : 'Anual'
+        }.`
+      );
+    }
+
+    // Trava 3: Cartões simultâneos por clique
+    const maxAllowed = isAdmin ? 100 : plan.maxTicketsPerClick;
+    const requestedTickets = Math.max(1, Number(body.ticketCount ?? customOptions?.ticketCount ?? 5));
 
     if (requestedTickets > maxAllowed) {
       throw new Error(
-        `Seu ${plan.name} permite até ${maxAllowed} cartões simultâneos por clique (com gerações ilimitadas!).`
+        `Seu ${plan.name} permite até ${maxAllowed} cartões por clique (com gerações ilimitadas!).`
       );
     }
 
@@ -62,6 +74,7 @@ export async function POST(request: Request) {
       fixedCount: customOptions?.fixedCount ?? 5,
       customFixed: customOptions?.customFixed,
       ticketCount: requestedTickets,
+      ticketSize,
       filters: customOptions?.filters ?? {
         parity: true,
         frame: true,
@@ -87,8 +100,10 @@ export async function POST(request: Request) {
     let savedCycleId: string | null = null;
 
     if (saveToLedger && result.tickets.length > 0) {
-      const ticketCost = Number(settings?.ticket_cost ?? 3.5);
-      const batchCost = ticketCost * result.tickets.length;
+      const baseTicketCost = Number(settings?.ticket_cost ?? 3.5);
+      const comboMultiplier = TICKET_SIZE_METRICS[ticketSize]?.combos ?? 1;
+      const singleTicketCost = baseTicketCost * comboMultiplier;
+      const batchCost = singleTicketCost * result.tickets.length;
 
       let { data: activeCycle } = await supabase
         .from('user_cycles')
@@ -138,16 +153,14 @@ export async function POST(request: Request) {
           target_contest: result.analysis.targetContestNumber,
           mode,
           engine_state: result.analysis.state,
+          ticket_size: ticketSize,
           numbers: nums,
           fixed_numbers: result.analysis.fixedNumbers,
-          cost: ticketCost,
+          cost: singleTicketCost,
           is_checked: false,
         }));
 
-        const { error: insertErr } = await supabase
-          .from('generated_tickets')
-          .insert(ticketRows);
-
+        const { error: insertErr } = await supabase.from('generated_tickets').insert(ticketRows);
         if (insertErr) throw new Error(insertErr.message);
 
         const nextPlayed = activeCycle.contests_played + 1;
@@ -167,12 +180,10 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       ...result,
-      maxAllowedTickets: maxAllowed,
       savedCycleId,
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : 'Erro interno ao gerar bilhetes.';
+    const message = error instanceof Error ? error.message : 'Erro interno ao gerar bilhetes.';
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }

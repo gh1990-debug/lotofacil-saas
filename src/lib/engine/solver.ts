@@ -100,10 +100,9 @@ export function generateTicketsEngine(
     (a, b) => b.contest_number - a.contest_number
   ).at(0)!;
 
-  const targetCount =
-    mode === 'custom_lab' && customOptions
-      ? Math.min(Math.max(1, customOptions.ticketCount), 100)
-      : 5;
+  const requestedCount = customOptions?.ticketCount ?? 5;
+  const targetCount = Math.min(Math.max(1, requestedCount), 100);
+
 
   const minDelta =
     mode === 'custom_lab' && customOptions

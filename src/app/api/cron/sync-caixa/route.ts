@@ -26,66 +26,82 @@ function calculateDrawMetrics(numbers: number[], prevNumbers?: number[]) {
   };
 }
 
-async function fetchLatestLotofacil(contestNumber?: number) {
-  // Tentativa 1: API Guidi (Aceita IPs do Brasil - São Paulo gru1)
+interface ParsedDraw {
+  contest_number: number;
+  draw_date: string;
+  numbers: number[];
+  prize_14_value: number;
+  prize_15_value: number;
+}
+
+async function fetchDrawsList(backfillCount: number): Promise<ParsedDraw[]> {
+  // Fonte 1: CDN Global do GitHub (guilhermeasn/loteria.json) - Sem bloqueio de IP
   try {
-    const guidiSuffix = contestNumber ? `/${contestNumber}` : '/ultimo';
-    const resGuidi = await fetch(
-      `https://guidi.dev.br{guidiSuffix}`,
+    const resGh = await fetch(
+      'https://githubusercontent.com',
       { cache: 'no-store' }
     );
 
-    if (resGuidi.ok) {
-      const data = await resGuidi.json();
-      const numbers = (data.listaDezenas as string[]).map((n) => parseInt(n, 10));
-      const rateio15 = data.listaRateioPremio?.find((r: { faixa: number }) => r.faixa === 1);
-      const rateio14 = data.listaRateioPremio?.find((r: { faixa: number }) => r.faixa === 2);
-      const [day, month, year] = (data.dataApuracao as string).split('/');
+    if (resGh.ok) {
+      const allData: Record<string, string[]> = await resGh.json();
+      const contestNumbers = Object.keys(allData)
+        .map(Number)
+        .sort((a, b) => a - b);
 
-      return {
-        contest_number: Number(data.numero),
-        draw_date: `${year}-${month}-${day}`,
-        numbers,
-        prize_15_value: rateio15 ? Number(rateio15.valorPremio) : 0,
-        prize_14_value: rateio14 ? Number(rateio14.valorPremio) : 0,
-      };
+      const latest = contestNumbers[contestNumbers.length - 1];
+      const start = Math.max(1, latest - backfillCount);
+      const selected = contestNumbers.filter((c) => c >= start);
+
+      return selected.map((c) => ({
+        contest_number: c,
+        draw_date: new Date().toISOString().split('T')[0],
+        numbers: allData[String(c)].map((n) => parseInt(n, 10)),
+        prize_14_value: 0,
+        prize_15_value: 0,
+      }));
     }
   } catch {
-    // Segue para tentativa 2
+    // Segue para Fonte 2
   }
 
-  // Tentativa 2: API Direta da Caixa (Com cabeçalhos de navegador)
-  const caixaUrl = contestNumber
-    ? `https://caixa.gov.br{contestNumber}`
-    : `https://caixa.gov.br`;
-
-  const resCaixa = await fetch(caixaUrl, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-      Accept: 'application/json, text/plain, */*',
-      Origin: 'https://caixa.gov.br',
-      Referer: 'https://caixa.gov.br/',
-    },
+  // Fonte 2: API Guidi (Servidor São Paulo gru1)
+  const resGuidi = await fetch('https://guidi.dev.br', {
     cache: 'no-store',
   });
 
-  if (!resCaixa.ok) {
-    throw new Error(`Caixa bloqueou acesso (Status: ${resCaixa.status})`);
+  if (!resGuidi.ok) {
+    throw new Error(`Falha ao buscar resultados (Status: ${resGuidi.status})`);
   }
 
-  const data = await resCaixa.json();
-  const numbers = (data.listaDezenas as string[]).map((n) => parseInt(n, 10));
-  const rateio15 = data.listaRateioPremio?.find((r: { faixa: number }) => r.faixa === 1);
-  const rateio14 = data.listaRateioPremio?.find((r: { faixa: number }) => r.faixa === 2);
-  const [day, month, year] = (data.dataApuracao as string).split('/');
+  const data = await resGuidi.json();
+  const latestNum = Number(data.numero);
+  const startNum = Math.max(1, latestNum - backfillCount);
+  const results: ParsedDraw[] = [];
 
-  return {
-    contest_number: Number(data.numero),
-    draw_date: `${year}-${month}-${day}`,
-    numbers,
-    prize_15_value: rateio15 ? Number(rateio15.valorPremio) : 0,
-    prize_14_value: rateio14 ? Number(rateio14.valorPremio) : 0,
-  };
+  for (let c = startNum; c <= latestNum; c++) {
+    const r =
+      c === latestNum
+        ? data
+        : await (
+            await fetch(`https://guidi.dev.br{c}`, {
+              cache: 'no-store',
+            })
+          ).json();
+
+    const [day, month, year] = (r.dataApuracao as string).split('/');
+    const rateio15 = r.listaRateioPremio?.find((x: { faixa: number }) => x.faixa === 1);
+    const rateio14 = r.listaRateioPremio?.find((x: { faixa: number }) => x.faixa === 2);
+
+    results.push({
+      contest_number: Number(r.numero),
+      draw_date: `${year}-${month}-${day}`,
+      numbers: (r.listaDezenas as string[]).map((n) => parseInt(n, 10)),
+      prize_15_value: rateio15 ? Number(rateio15.valorPremio) : 0,
+      prize_14_value: rateio14 ? Number(rateio14.valorPremio) : 0,
+    });
+  }
+
+  return results;
 }
 
 export async function GET(request: Request) {
@@ -102,22 +118,14 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const backfillCount = Number(searchParams.get('backfill') || '0');
 
-    const latestDraw = await fetchLatestLotofacil();
-
-    const startContest =
-      backfillCount > 0
-        ? Math.max(1, latestDraw.contest_number - backfillCount)
-        : latestDraw.contest_number;
-
+    const drawsToSync = await fetchDrawsList(backfillCount);
     const importedContests: number[] = [];
 
-    for (let c = startContest; c <= latestDraw.contest_number; c++) {
-      const drawData = c === latestDraw.contest_number ? latestDraw : await fetchLatestLotofacil(c);
-
+    for (const drawData of drawsToSync) {
       const { data: prevDraw } = await supabase
         .from('draws')
         .select('numbers')
-        .eq('contest_number', c - 1)
+        .eq('contest_number', drawData.contest_number - 1)
         .single();
 
       const metrics = calculateDrawMetrics(drawData.numbers, prevDraw?.numbers);
@@ -131,12 +139,13 @@ export async function GET(request: Request) {
       });
 
       if (upsertError) throw upsertError;
-      importedContests.push(c);
+      importedContests.push(drawData.contest_number);
 
+      // Conferência Automática de Bilhetes Pendentes
       const { data: uncheckedTickets } = await supabase
         .from('generated_tickets')
         .select('id, numbers, cycle_id')
-        .eq('target_contest', c)
+        .eq('target_contest', drawData.contest_number)
         .eq('is_checked', false);
 
       if (uncheckedTickets && uncheckedTickets.length > 0) {
@@ -188,7 +197,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       synced_contests: importedContests,
-      latest_contest: latestDraw.contest_number,
+      latest_contest: importedContests[importedContests.length - 1],
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erro desconhecido';

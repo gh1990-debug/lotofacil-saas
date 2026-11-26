@@ -26,7 +26,7 @@ function calculateDrawMetrics(numbers: number[], prevNumbers?: number[]) {
   };
 }
 
-export interface DrawPayload {
+interface ParsedDraw {
   contest_number: number;
   draw_date: string;
   numbers: number[];
@@ -34,117 +34,57 @@ export interface DrawPayload {
   prize_15_value: number;
 }
 
-async function processAndSaveDraws(drawsToSync: DrawPayload[]) {
-  const supabase = createAdminClient();
-  const importedContests: number[] = [];
+async function fetchFromCaixaViaProxy(contestNumber?: number): Promise<ParsedDraw> {
+  const targetUrl = contestNumber
+    ? `https://caixa.gov.br{contestNumber}`
+    : `https://caixa.gov.br`;
 
-  // Ordena do menor concurso para o maior para calcular repetidas em sequência
-  const ordered = [...drawsToSync].sort(
-    (a, b) => a.contest_number - b.contest_number
-  );
+  const proxyUrl = `https://corsproxy.io{encodeURIComponent(targetUrl)}`;
 
-  for (const drawData of ordered) {
-    const { data: prevDraw } = await supabase
-      .from('draws')
-      .select('numbers')
-      .eq('contest_number', drawData.contest_number - 1)
-      .single();
+  const res = await fetch(proxyUrl, {
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+  });
 
-    const metrics = calculateDrawMetrics(drawData.numbers, prevDraw?.numbers);
-
-    const { error: upsertError } = await supabase.from('draws').upsert({
-      contest_number: drawData.contest_number,
-      draw_date: drawData.draw_date,
-      ...metrics,
-      prize_14_value: drawData.prize_14_value,
-      prize_15_value: drawData.prize_15_value,
-    });
-
-    if (upsertError) throw upsertError;
-    importedContests.push(drawData.contest_number);
-
-    // Conferência Automática de Bilhetes Pendentes
-    const { data: uncheckedTickets } = await supabase
-      .from('generated_tickets')
-      .select('id, numbers, cycle_id')
-      .eq('target_contest', drawData.contest_number)
-      .eq('is_checked', false);
-
-    if (uncheckedTickets && uncheckedTickets.length > 0) {
-      const { data: settings } = await supabase
-        .from('system_settings')
-        .select('prize_11, prize_12, prize_13')
-        .eq('id', 1)
-        .single();
-
-      const drawnSet = new Set(metrics.numbers);
-
-      for (const ticket of uncheckedTickets) {
-        const hits = ticket.numbers.filter((n: number) => drawnSet.has(n)).length;
-        let prizeWon = 0;
-
-        if (hits === 11) prizeWon = Number(settings?.prize_11 ?? 7);
-        else if (hits === 12) prizeWon = Number(settings?.prize_12 ?? 14);
-        else if (hits === 13) prizeWon = Number(settings?.prize_13 ?? 35);
-        else if (hits === 14) prizeWon = drawData.prize_14_value;
-        else if (hits === 15) prizeWon = drawData.prize_15_value;
-
-        await supabase
-          .from('generated_tickets')
-          .update({
-            is_checked: true,
-            hits,
-            prize_won: prizeWon,
-          })
-          .eq('id', ticket.id);
-
-        if (prizeWon > 0 && ticket.cycle_id) {
-          const { data: cycle } = await supabase
-            .from('user_cycles')
-            .select('total_won')
-            .eq('id', ticket.cycle_id)
-            .single();
-
-          if (cycle) {
-            await supabase
-              .from('user_cycles')
-              .update({ total_won: Number(cycle.total_won) + prizeWon })
-              .eq('id', ticket.cycle_id);
-          }
-        }
-      }
-    }
+  if (!res.ok) {
+    throw new Error(`Proxy Caixa falhou (Status: ${res.status})`);
   }
 
-  return importedContests;
+  const data = await res.json();
+  const numbers = (data.listaDezenas as string[]).map((n) => parseInt(n, 10));
+  const rateio15 = data.listaRateioPremio?.find((r: { faixa: number }) => r.faixa === 1);
+  const rateio14 = data.listaRateioPremio?.find((r: { faixa: number }) => r.faixa === 2);
+  const [day, month, year] = (data.dataApuracao as string).split('/');
+
+  return {
+    contest_number: Number(data.numero),
+    draw_date: `${year}-${month}-${day}`,
+    numbers,
+    prize_15_value: rateio15 ? Number(rateio15.valorPremio) : 0,
+    prize_14_value: rateio14 ? Number(rateio14.valorPremio) : 0,
+  };
 }
 
-// POST: Recebe os resultados puxados diretamente pelo navegador do usuário (IP brasileiro, sem bloqueio)
-export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const draws: DrawPayload[] = Array.isArray(body.draws) ? body.draws : [body];
+async function fetchDrawsAutomatic(backfillCount: number): Promise<ParsedDraw[]> {
+  // Busca o último concurso oficial da Caixa
+  const latest = await fetchFromCaixaViaProxy();
 
-    if (!draws.length || !draws.numbers || draws.numbers.length !== 15) {
-      return NextResponse.json(
-        { success: false, error: 'Dados de sorteio inválidos.' },
-        { status: 400 }
-      );
-    }
-
-    const synced = await processAndSaveDraws(draws);
-    return NextResponse.json({
-      success: true,
-      synced_contests: synced,
-      latest_contest: synced[synced.length - 1],
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Erro desconhecido';
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  if (backfillCount <= 0) {
+    return [latest];
   }
+
+  // Busca os concursos anteriores em paralelo (muito mais rápido)
+  const start = Math.max(1, latest.contest_number - backfillCount);
+  const promises: Promise<ParsedDraw>[] = [];
+
+  for (let c = start; c < latest.contest_number; c++) {
+    promises.push(fetchFromCaixaViaProxy(c));
+  }
+
+  const previousDraws = await Promise.all(promises);
+  return [...previousDraws, latest].sort((a, b) => a.contest_number - b.contest_number);
 }
 
-// GET: Usado pelo Cron ou Cadastro Manual rápido via URL (?manual=3500&dezenas=1,2,3...)
 export async function GET(request: Request) {
   const authHeader = request.headers.get('authorization');
   if (
@@ -155,43 +95,90 @@ export async function GET(request: Request) {
   }
 
   try {
+    const supabase = createAdminClient();
     const { searchParams } = new URL(request.url);
-    const manualContest = searchParams.get('manual');
-    const manualNumbers = searchParams.get('dezenas');
+    const backfillCount = Number(searchParams.get('backfill') || '0');
 
-    if (manualContest && manualNumbers) {
-      const parsedNums = manualNumbers
-        .split(',')
-        .map((n) => parseInt(n.trim(), 10))
-        .filter((n) => n >= 1 && n <= 25);
+    const drawsToSync = await fetchDrawsAutomatic(backfillCount);
+    const importedContests: number[] = [];
 
-      if (parsedNums.length !== 15) {
-        return NextResponse.json(
-          { success: false, error: 'Informe exatamente 15 dezenas válidas.' },
-          { status: 400 }
-        );
-      }
+    for (const drawData of drawsToSync) {
+      const { data: prevDraw } = await supabase
+        .from('draws')
+        .select('numbers')
+        .eq('contest_number', drawData.contest_number - 1)
+        .single();
 
-      const synced = await processAndSaveDraws([
-        {
-          contest_number: Number(manualContest),
-          draw_date: new Date().toISOString().split('T'),
-          numbers: parsedNums,
-          prize_14_value: Number(searchParams.get('p14') || '0'),
-          prize_15_value: Number(searchParams.get('p15') || '0'),
-        },
-      ]);
+      const metrics = calculateDrawMetrics(drawData.numbers, prevDraw?.numbers);
 
-      return NextResponse.json({
-        success: true,
-        synced_contests: synced,
-        latest_contest: synced[synced.length - 1],
+      const { error: upsertError } = await supabase.from('draws').upsert({
+        contest_number: drawData.contest_number,
+        draw_date: drawData.draw_date,
+        ...metrics,
+        prize_14_value: drawData.prize_14_value,
+        prize_15_value: drawData.prize_15_value,
       });
+
+      if (upsertError) throw upsertError;
+      importedContests.push(drawData.contest_number);
+
+      // Conferência Automática de Bilhetes Pendentes
+      const { data: uncheckedTickets } = await supabase
+        .from('generated_tickets')
+        .select('id, numbers, cycle_id')
+        .eq('target_contest', drawData.contest_number)
+        .eq('is_checked', false);
+
+      if (uncheckedTickets && uncheckedTickets.length > 0) {
+        const { data: settings } = await supabase
+          .from('system_settings')
+          .select('prize_11, prize_12, prize_13')
+          .eq('id', 1)
+          .single();
+
+        const drawnSet = new Set(metrics.numbers);
+
+        for (const ticket of uncheckedTickets) {
+          const hits = ticket.numbers.filter((n: number) => drawnSet.has(n)).length;
+          let prizeWon = 0;
+
+          if (hits === 11) prizeWon = Number(settings?.prize_11 ?? 7);
+          else if (hits === 12) prizeWon = Number(settings?.prize_12 ?? 14);
+          else if (hits === 13) prizeWon = Number(settings?.prize_13 ?? 35);
+          else if (hits === 14) prizeWon = drawData.prize_14_value;
+          else if (hits === 15) prizeWon = drawData.prize_15_value;
+
+          await supabase
+            .from('generated_tickets')
+            .update({
+              is_checked: true,
+              hits,
+              prize_won: prizeWon,
+            })
+            .eq('id', ticket.id);
+
+          if (prizeWon > 0 && ticket.cycle_id) {
+            const { data: cycle } = await supabase
+              .from('user_cycles')
+              .select('total_won')
+              .eq('id', ticket.cycle_id)
+              .single();
+
+            if (cycle) {
+              await supabase
+                .from('user_cycles')
+                .update({ total_won: Number(cycle.total_won) + prizeWon })
+                .eq('id', ticket.cycle_id);
+            }
+          }
+        }
+      }
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Endpoint ativo. Use o botão Sincronizar Caixa no painel do app.',
+      synced_contests: importedContests,
+      latest_contest: importedContests[importedContests.length - 1],
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Erro desconhecido';

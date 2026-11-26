@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/cron/sync-caixa",
-      "schedule": "30 0 * * 2-7"
+      "schedule": "30 0 * * 0,2-6"
     }
   ]
 }

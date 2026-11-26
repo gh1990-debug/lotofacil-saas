@@ -17,7 +17,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true });
     }
 
-    // 1. Confirmação de Pagamento Avulso (Pix / Cartão à vista)
     if (topic === 'payment') {
       const payRes = await fetch(`https://mercadopago.com{dataId}`, {
         headers: { Authorization: `Bearer ${mpToken}` },
@@ -32,7 +31,6 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2. Confirmação de Assinatura Recorrente (Cartão de Crédito)
     if (topic === 'subscription_preapproval') {
       const subRes = await fetch(`https://mercadopago.com{dataId}`, {
         headers: { Authorization: `Bearer ${mpToken}` },

@@ -27,7 +27,6 @@ export async function POST(request: Request) {
     const paywallEnabled = Boolean(settings?.paywall_enabled);
     const mpToken = (process.env.MERCADOPAGO_ACCESS_TOKEN || '').trim();
 
-    // Enquanto o paywall estiver desligado para testes, aplica a regra diretamente
     if (!paywallEnabled || !mpToken) {
       const outcome = await applyPlanPurchase(userId, plan.id, null);
       return NextResponse.json({
@@ -40,7 +39,6 @@ export async function POST(request: Request) {
     const originUrl = new URL(request.url).origin;
     const externalRef = `${userId}|${plan.id}`;
 
-    // 1. Assinatura Recorrente no Cartão de Crédito (Mercado Pago Preapproval)
     if (paymentMethod === 'card_recurring') {
       const frequency =
         plan.id === 'weekly'
@@ -86,7 +84,6 @@ export async function POST(request: Request) {
       });
     }
 
-    // 2. Pagamento Avulso via Pix / Checkout (Soma dias ao saldo)
     const prefRes = await fetch('https://mercadopago.com', {
       method: 'POST',
       headers: {

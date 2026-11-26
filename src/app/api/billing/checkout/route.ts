@@ -4,6 +4,23 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById, PlanTier } from '@/lib/config/plans';
 import { applyPlanPurchase } from '@/lib/billing/subscription-manager';
 
+function extractMpError(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === 'object') {
+    const obj = err as {
+      message?: string;
+      error?: string;
+      cause?: Array<{ description?: string; code?: string | number }>;
+    };
+    if (Array.isArray(obj.cause) && obj.cause.length > 0 && obj.cause.at(0)?.description) {
+      return `Mercado Pago: ${obj.cause.at(0)!.description}`;
+    }
+    if (obj.message) return `Mercado Pago: ${obj.message}`;
+    if (obj.error) return `Mercado Pago: ${obj.error}`;
+  }
+  return 'Erro desconhecido ao comunicar com o Mercado Pago.';
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -55,6 +72,8 @@ export async function POST(request: Request) {
           payment_method_id: 'pix',
           payer: {
             email: userEmail,
+            first_name: 'Assinante',
+            last_name: 'LotoEngine',
           },
           external_reference: externalRef,
           notification_url: `${originUrl}/api/billing/webhook`,
@@ -117,8 +136,7 @@ export async function POST(request: Request) {
       checkoutUrl: result.init_point,
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : 'Erro ao iniciar pagamento no Mercado Pago.';
+    const message = extractMpError(error);
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }

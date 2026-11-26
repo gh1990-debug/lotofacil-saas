@@ -63,6 +63,7 @@ export default function LotoEngineApp() {
   const [labMatrixSize, setLabMatrixSize] = useState(19);
   const [labFixedCount, setLabFixedCount] = useState(5);
 
+
   useEffect(() => {
     supabaseBrowser.auth.getSession().then(({ data }) => {
       const u = data.session?.user;
@@ -157,6 +158,7 @@ export default function LotoEngineApp() {
     }
   }
 
+
   async function handleDashboardAction(extraPayload: Record<string, unknown>) {
     if (!userId) return;
     setUpdatingCycle(true);
@@ -196,22 +198,19 @@ export default function LotoEngineApp() {
 
   if (!isAdmin && paywallEnabled && profile && profile.subscription_status !== 'active') {
     return (
-      <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', padding: '1.5rem 1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-        <PlanModal
-          isOpen={true}
-          onClose={() => {}}
-          userId={userId}
-          userEmail={userEmail}
-          currentPlanId={currentPlan.id}
-          scheduledPlanId={profile?.scheduled_plan_tier || null}
-          expiresAt={profile?.subscription_expires_at || null}
-          paywallEnabled={paywallEnabled}
-          onPlanUpdated={() => loadDashboard(userId)}
-        />
-        <button type="button" onClick={handleLogout} style={{ marginTop: '1rem', zIndex: 60, background: 'none', border: '1px solid #3f3f46', borderRadius: '0.5rem', padding: '0.5rem 1rem', color: '#fca5a5', cursor: 'pointer' }}>
-          Sair desta conta
-        </button>
-      </div>
+      <PlanModal
+        isOpen={true}
+        onClose={() => {}}
+        onLogout={handleLogout}
+        lockedMode={true}
+        userId={userId}
+        userEmail={userEmail}
+        currentPlanId={currentPlan.id}
+        scheduledPlanId={profile?.scheduled_plan_tier || null}
+        expiresAt={profile?.subscription_expires_at || null}
+        paywallEnabled={paywallEnabled}
+        onPlanUpdated={() => loadDashboard(userId)}
+      />
     );
   }
 
@@ -222,9 +221,8 @@ export default function LotoEngineApp() {
   const currentResult = resultsByMode[mode];
   const latestDraw = draws.at(0);
   const nextContestNum = latestDraw ? latestDraw.contest_number + 1 : 1;
-  const defaultSizeMetric = TICKET_SIZE_METRICS[15];
-const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || defaultSizeMetric;
-
+  const defaultSizeMetric = TICKET_SIZE_METRICS;
+  const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || defaultSizeMetric;
   const sizeOptions = Array.of(15, 16, 17, 18, 19, 20);
 
   function copyAllTickets() {
@@ -273,6 +271,7 @@ const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || defaultSizeMetric;
           </button>
         </div>
       </header>
+
 
             <main style={{ padding: '1rem', maxWidth: '520px', margin: '0 auto' }}>
         {showSupport && (
@@ -363,6 +362,7 @@ const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || defaultSizeMetric;
                 </>
               )}
             </div>
+
 
                         <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem' }}>

@@ -10,7 +10,6 @@ export async function POST(request: Request) {
     const userId: string = body.userId;
     const userEmail: string = body.userEmail;
     const targetPlanId: PlanTier = body.targetPlanId || 'monthly';
-    const paymentMethod: 'card_recurring' | 'pix' = body.paymentMethod || 'pix';
 
     if (!userId || !userEmail) {
       throw new Error('Usuário não identificado.');
@@ -45,20 +44,6 @@ export async function POST(request: Request) {
       options: { timeout: 10000 },
     });
 
-    const paymentMethodsConfig =
-      paymentMethod === 'pix'
-        ? {
-            excluded_payment_types: [
-              { id: 'credit_card' },
-              { id: 'debit_card' },
-              { id: 'ticket' },
-            ],
-            default_payment_method_id: 'pix',
-          }
-        : {
-            excluded_payment_types: [{ id: 'ticket' }],
-          };
-
     const preference = new Preference(client);
     const result = await preference.create({
       body: {
@@ -74,7 +59,9 @@ export async function POST(request: Request) {
         payer: {
           email: userEmail,
         },
-        payment_methods: paymentMethodsConfig,
+        payment_methods: {
+          excluded_payment_types: [{ id: 'ticket' }],
+        },
         external_reference: externalRef,
         notification_url: `${originUrl}/api/billing/webhook`,
         back_urls: {
@@ -99,3 +86,4 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }
+

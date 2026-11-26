@@ -79,7 +79,7 @@ export function PlanModal({
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem', overflowY: 'auto' }}>
+    <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.88)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem', overflowY: 'auto' }}>
       <div style={{ width: '100%', maxWidth: '460px', backgroundColor: '#120d18', border: '1.5px solid #930089', borderRadius: '1rem', padding: '1.25rem', maxHeight: '90vh', overflowY: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
           <h2 style={{ fontSize: '1.05rem', margin: 0, color: '#f0abfc' }}>⚙️ Gerenciar Minha Assinatura</h2>
@@ -119,7 +119,7 @@ export function PlanModal({
           </div>
         )}
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', paddingTop: '0.35rem' }}>
           {SUBSCRIPTION_PLANS.map((plan) => {
             const targetRank = PLAN_RANK[plan.id];
             const isSame = plan.id === currentPlan.id;
@@ -130,24 +130,44 @@ export function PlanModal({
             else if (!isSame) actionLabel = `⬇️ Agendar após vencimento (+${plan.durationDays} dias)`;
 
             return (
-              <div key={plan.id} style={{ padding: '0.75rem', borderRadius: '0.7rem', backgroundColor: '#09060d', border: isSame ? '1.5px solid #e879f9' : '1px solid #2e1538', fontSize: '0.78rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div key={plan.id} style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: isSame ? '#1d1129' : '#09060d', border: plan.highlightBadge || isSame ? '1.5px solid #e879f9' : '1px solid #2e1538', fontSize: '0.78rem', position: 'relative' }}>
+                {plan.highlightBadge && (
+                  <span style={{ position: 'absolute', top: '-9px', right: '10px', backgroundColor: '#930089', color: '#fff', fontSize: '0.62rem', fontWeight: 800, padding: '0.15rem 0.55rem', borderRadius: '999px' }}>
+                    {plan.highlightBadge}
+                  </span>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <div>
-                    <strong style={{ color: '#fff' }}>{plan.name}</strong>
+                    <strong style={{ color: '#fff', fontSize: '0.88rem' }}>{plan.name}</strong>
                     <span style={{ display: 'block', fontSize: '0.7rem', color: '#a1a1aa' }}>
                       Até {plan.maxTicketsPerClick} cartões/clique • Até {plan.maxTicketSize} dez.
                     </span>
+                    <span style={{ display: 'block', fontSize: '0.68rem', color: '#86efac', marginTop: '0.15rem' }}>
+                      {plan.monthlyEquivalent}
+                    </span>
                   </div>
-                  <strong style={{ color: '#f0abfc', fontSize: '0.95rem' }}>{formatBRL(plan.price)}</strong>
+
+                  <div style={{ textAlign: 'right' }}>
+                    <span style={{ fontSize: '0.68rem', color: '#71717a', textDecoration: 'line-through', marginRight: '0.35rem' }}>
+                      {formatBRL(plan.originalPrice)}
+                    </span>
+                    <span style={{ fontSize: '0.62rem', fontWeight: 800, backgroundColor: '#14532d', color: '#86efac', padding: '0.12rem 0.35rem', borderRadius: '0.25rem' }}>
+                      {plan.discountBadge}
+                    </span>
+                    <div style={{ color: '#f0abfc', fontSize: '1.05rem', fontWeight: 900, marginTop: '0.1rem' }}>
+                      {formatBRL(plan.price)}
+                    </div>
+                  </div>
                 </div>
 
                 <button
                   type="button"
                   disabled={processingPlan !== null}
                   onClick={() => handleSelectPlan(plan.id)}
-                  style={{ marginTop: '0.55rem', width: '100%', padding: '0.55rem', borderRadius: '0.45rem', border: 'none', backgroundColor: isUpgrade ? '#16a34a' : isSame ? '#930089' : '#27272a', color: '#fff', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}
+                  style={{ marginTop: '0.6rem', width: '100%', padding: '0.55rem', borderRadius: '0.45rem', border: 'none', backgroundColor: isUpgrade ? '#16a34a' : isSame ? '#930089' : '#27272a', color: '#fff', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}
                 >
-                  {processingPlan === plan.id ? 'Processando...' : paywallEnabled ? actionLabel : `${actionLabel} (Simular Ativação)`}
+                  {processingPlan === plan.id ? 'Processando...' : paywallEnabled ? actionLabel : `${actionLabel} (Simular)`}
                 </button>
               </div>
             );

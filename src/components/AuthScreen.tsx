@@ -19,6 +19,7 @@ const LAST_VISIT_KEY = 'loto_engine_last_visit_v2';
 export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
   const [authTab, setAuthTab] = useState<'login' | 'register' | 'forgot'>('login');
   const [selectedPlan, setSelectedPlan] = useState<PlanTier>('semiannual');
+  const [paymentMethod, setPaymentMethod] = useState<'card_recurring' | 'pix'>('pix');
   const [showAll5Plans, setShowAll5Plans] = useState(false);
 
   const [fullName, setFullName] = useState('');
@@ -99,7 +100,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
               userId: data.user.id,
               userEmail: email.trim(),
               targetPlanId: selectedPlan,
-              paymentMethod: 'card_recurring',
+              paymentMethod,
             }),
           });
           const rawText = await res.text();
@@ -179,6 +180,20 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
                       </option>
                     ))}
                   </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.74rem', color: '#d8b4fe', marginBottom: '0.3rem' }}>
+                    Forma de pagamento:
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', backgroundColor: '#09060d', padding: '0.3rem', borderRadius: '0.55rem', border: '1px solid #3b1747' }}>
+                    <button type="button" onClick={() => setPaymentMethod('pix')} style={{ padding: '0.55rem', borderRadius: '0.4rem', border: 'none', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', backgroundColor: paymentMethod === 'pix' ? '#930089' : 'transparent', color: paymentMethod === 'pix' ? '#fff' : '#a1a1aa' }}>
+                      💠 Pix (Liberação na hora)
+                    </button>
+                    <button type="button" onClick={() => setPaymentMethod('card_recurring')} style={{ padding: '0.55rem', borderRadius: '0.4rem', border: 'none', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', backgroundColor: paymentMethod === 'card_recurring' ? '#930089' : 'transparent', color: paymentMethod === 'card_recurring' ? '#fff' : '#a1a1aa' }}>
+                      💳 Cartão de Crédito
+                    </button>
+                  </div>
                 </div>
               </>
             )}

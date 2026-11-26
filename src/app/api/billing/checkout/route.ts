@@ -3,15 +3,6 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById, PlanTier } from '@/lib/config/plans';
 import { applyPlanPurchase } from '@/lib/billing/subscription-manager';
 
-async function safeParseJson(res: Response) {
-  const text = await res.text();
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(`Mercado Pago retornou resposta inválida (HTTP ${res.status}). Verifique seu MERCADOPAGO_ACCESS_TOKEN.`);
-  }
-}
-
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -48,6 +39,7 @@ export async function POST(request: Request) {
     const originUrl = new URL(request.url).origin;
     const externalRef = `${userId}|${plan.id}`;
 
+    // 1. Tenta Assinatura Recorrente se o cliente escolheu Cartão Recorrente
     if (paymentMethod === 'card_recurring') {
       const frequency =
         plan.id === 'weekly'
@@ -83,17 +75,20 @@ export async function POST(request: Request) {
         }),
       });
 
-      const mpData = await safeParseJson(mpRes);
-      if (!mpRes.ok || !mpData.init_point) {
-        throw new Error(mpData.message || mpData.error || 'Erro ao iniciar assinatura recorrente no Mercado Pago.');
+      const mpText = await mpRes.text();
+      if (mpRes.ok) {
+        try {
+          const mpData = JSON.parse(mpText);
+          if (mpData.init_point) {
+            return NextResponse.json({ success: true, checkoutUrl: mpData.init_point });
+          }
+        } catch {
+          // Segue para Checkout Pro
+        }
       }
-
-      return NextResponse.json({
-        success: true,
-        checkoutUrl: mpData.init_point,
-      });
     }
 
+    // 2. Checkout Pro Oficial (Cartão de Crédito + Pix)
     const prefRes = await fetch('https://mercadopago.com', {
       method: 'POST',
       headers: {
@@ -122,9 +117,18 @@ export async function POST(request: Request) {
       }),
     });
 
-    const prefData = await safeParseJson(prefRes);
+    const prefText = await prefRes.text();
+    let prefData: { init_point?: string; message?: string; error?: string };
+    try {
+      prefData = JSON.parse(prefText);
+    } catch {
+      throw new Error(
+        `Mercado Pago bloqueou a requisição (HTTP ${prefRes.status}). Confira se o MERCADOPAGO_ACCESS_TOKEN na Vercel é a Credencial de Produção (APP_USR-...) e se você fez Redeploy.`
+      );
+    }
+
     if (!prefRes.ok || !prefData.init_point) {
-      throw new Error(prefData.message || prefData.error || 'Erro ao gerar checkout Pix no Mercado Pago.');
+      throw new Error(prefData.message || prefData.error || `Erro Mercado Pago (HTTP ${prefRes.status}).`);
     }
 
     return NextResponse.json({
@@ -132,8 +136,7 @@ export async function POST(request: Request) {
       checkoutUrl: prefData.init_point,
     });
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : 'Erro ao processar pagamento.';
+    const message = error instanceof Error ? error.message : 'Erro ao processar pagamento.';
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }

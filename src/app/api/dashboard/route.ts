@@ -11,7 +11,7 @@ export async function GET() {
         'contest_number, draw_date, numbers, even_count, odd_count, frame_count, sum_total, repeated_from_prev'
       )
       .order('contest_number', { ascending: false })
-      .limit(15);
+      .limit(25);
 
     if (drawsError) throw new Error(drawsError.message);
 
@@ -27,17 +27,23 @@ export async function GET() {
       .from('generated_tickets')
       .select('*')
       .order('created_at', { ascending: false })
-      .limit(25);
+      .limit(40);
+
+    const drawnNumbersMap: Record<number, number[]> = {};
+    for (const d of draws || []) {
+      drawnNumbersMap[d.contest_number] = d.numbers;
+    }
 
     return NextResponse.json({
       success: true,
       draws: draws || [],
       activeCycle: activeCycle || null,
       recentTickets: recentTickets || [],
+      drawnNumbersMap,
     });
   } catch (error: unknown) {
     const message =
-      error instanceof Error ? error.message : 'Erro ao carregar dados do painel.';
+      error instanceof Error ? error.message : 'Erro ao carregar painel.';
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }
@@ -63,10 +69,139 @@ export async function POST(request: Request) {
       if (error) throw new Error(error.message);
     }
 
+    if (body.action === 'delete_ticket' && body.ticketId) {
+      const { data: ticket } = await supabase
+        .from('generated_tickets')
+        .select('id, cycle_id, cost, prize_won')
+        .eq('id', body.ticketId)
+        .maybeSingle();
+
+      if (ticket) {
+        await supabase.from('generated_tickets').delete().eq('id', ticket.id);
+
+        if (ticket.cycle_id) {
+          const { data: cycle } = await supabase
+            .from('user_cycles')
+            .select('total_invested, total_won')
+            .eq('id', ticket.cycle_id)
+            .maybeSingle();
+
+          if (cycle) {
+            const newInvested = Math.max(0, Number(cycle.total_invested) - Number(ticket.cost || 0));
+            const newWon = Math.max(0, Number(cycle.total_won) - Number(ticket.prize_won || 0));
+            await supabase
+              .from('user_cycles')
+              .update({ total_invested: newInvested, total_won: newWon })
+              .eq('id', ticket.cycle_id);
+          }
+        }
+      }
+    }
+
+    if (body.action === 'add_external_ticket') {
+      const targetContest = Number(body.targetContest);
+      const rawNumbers: number[] = Array.isArray(body.numbers) ? body.numbers : [];
+      const sorted = Array.from(new Set(rawNumbers.map(Number)))
+        .filter((n) => n >= 1 && n <= 25)
+        .sort((a, b) => a - b);
+
+      if (!targetContest || sorted.length !== 15) {
+        throw new Error('Informe o concurso e exatamente 15 dezenas válidas.');
+      }
+
+      const { data: settings } = await supabase
+        .from('system_settings')
+        .select('ticket_cost, prize_11, prize_12, prize_13')
+        .eq('id', 1)
+        .maybeSingle();
+
+      const ticketCost = Number(settings?.ticket_cost ?? 3.5);
+      const cycleGoal = Math.max(1, Number(body.cycleTargetContests) || 24);
+
+      const { data: firstProfile } = await supabase
+        .from('profiles')
+        .select('id')
+        .limit(1)
+        .maybeSingle();
+      const userId = firstProfile?.id ?? null;
+
+      let { data: activeCycle } = await supabase
+        .from('user_cycles')
+        .select('id, total_invested, total_won')
+        .eq('status', 'active')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (!activeCycle) {
+        const { data: newCycle, error: cErr } = await supabase
+          .from('user_cycles')
+          .insert({
+            user_id: userId,
+            cycle_number: 1,
+            start_contest: targetContest,
+            target_contests: cycleGoal,
+            contests_played: 1,
+            total_invested: 0,
+            total_won: 0,
+            status: 'active',
+          })
+          .select('id, total_invested, total_won')
+          .single();
+        if (cErr) throw new Error(cErr.message);
+        activeCycle = newCycle;
+      }
+
+      const { data: existingDraw } = await supabase
+        .from('draws')
+        .select('numbers, prize_14_value, prize_15_value')
+        .eq('contest_number', targetContest)
+        .maybeSingle();
+
+      let isChecked = false;
+      let hits: number | null = null;
+      let prizeWon = 0;
+
+      if (existingDraw && Array.isArray(existingDraw.numbers)) {
+        isChecked = true;
+        const drawnSet = new Set(existingDraw.numbers);
+        hits = sorted.filter((n) => drawnSet.has(n)).length;
+        if (hits === 11) prizeWon = Number(settings?.prize_11 ?? 7);
+        else if (hits === 12) prizeWon = Number(settings?.prize_12 ?? 14);
+        else if (hits === 13) prizeWon = Number(settings?.prize_13 ?? 35);
+        else if (hits === 14) prizeWon = Number(existingDraw.prize_14_value ?? 0);
+        else if (hits === 15) prizeWon = Number(existingDraw.prize_15_value ?? 0);
+      }
+
+      const { error: insErr } = await supabase.from('generated_tickets').insert({
+        user_id: userId,
+        cycle_id: activeCycle.id,
+        target_contest: targetContest,
+        mode: `${body.mode || 'custom_lab'}_externo`,
+        engine_state: 'EXTERNO',
+        numbers: sorted,
+        fixed_numbers: [],
+        cost: ticketCost,
+        is_checked: isChecked,
+        hits,
+        prize_won: prizeWon,
+      });
+
+      if (insErr) throw new Error(insErr.message);
+
+      await supabase
+        .from('user_cycles')
+        .update({
+          total_invested: Number(activeCycle.total_invested) + ticketCost,
+          total_won: Number(activeCycle.total_won) + prizeWon,
+        })
+        .eq('id', activeCycle.id);
+    }
+
     return NextResponse.json({ success: true });
   } catch (error: unknown) {
     const message =
-      error instanceof Error ? error.message : 'Erro ao atualizar ciclo.';
+      error instanceof Error ? error.message : 'Erro ao atualizar dados.';
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }

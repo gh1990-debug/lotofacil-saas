@@ -222,7 +222,7 @@ export default function LotoEngineApp() {
   const currentResult = resultsByMode[mode];
   const latestDraw = draws.at(0);
   const nextContestNum = latestDraw ? latestDraw.contest_number + 1 : 1;
-  const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || TICKET_SIZE_METRICS;
+  const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || TICKET_SIZE_METRICS[15];
   const sizeOptions = Array.of(15, 16, 17, 18, 19, 20);
 
   function copyAllTickets() {

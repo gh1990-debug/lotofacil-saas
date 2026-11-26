@@ -1,4 +1,149 @@
-    if (body.action === 'add_external_ticket') {
+import { NextResponse } from 'next/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const userId = searchParams.get('userId');
+    const supabase = createAdminClient();
+
+    let profile = null;
+    if (userId) {
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .maybeSingle();
+      profile = prof;
+    }
+
+    const { data: settings } = await supabase
+      .from('system_settings')
+      .select('*')
+      .eq('id', 1)
+      .maybeSingle();
+
+    const { data: draws, error: drawsError } = await supabase
+      .from('draws')
+      .select(
+        'contest_number, draw_date, numbers, even_count, odd_count, frame_count, sum_total, repeated_from_prev'
+      )
+      .order('contest_number', { ascending: false })
+      .limit(25);
+
+    if (drawsError) throw new Error(drawsError.message);
+
+    let activeCycle = null;
+    let recentTickets: unknown[] = [];
+
+    if (userId) {
+      const { data: cycle } = await supabase
+        .from('user_cycles')
+        .select('*')
+        .eq('user_id', userId)
+        .eq('status', 'active')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      activeCycle = cycle;
+
+      const { data: tickets } = await supabase
+        .from('generated_tickets')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(40);
+      recentTickets = tickets || [];
+    }
+
+    const drawnNumbersMap: Record<number, number[]> = {};
+    for (const d of draws || []) {
+      drawnNumbersMap[d.contest_number] = d.numbers;
+    }
+
+    return NextResponse.json({
+      success: true,
+      profile,
+      settings: settings || { paywall_enabled: false },
+      draws: draws || [],
+      activeCycle: activeCycle || null,
+      recentTickets,
+      drawnNumbersMap,
+    });
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : 'Erro ao carregar painel.';
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const userId: string | null = body.userId || null;
+    const supabase = createAdminClient();
+
+    if (body.action === 'toggle_paywall' && userId) {
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('is_admin')
+        .eq('id', userId)
+        .maybeSingle();
+      if (!prof?.is_admin) throw new Error('Apenas o ADM pode alterar o paywall.');
+
+      const { error } = await supabase
+        .from('system_settings')
+        .update({ paywall_enabled: Boolean(body.paywallEnabled) })
+        .eq('id', 1);
+      if (error) throw new Error(error.message);
+    }
+
+    if (body.action === 'close_cycle' && body.cycleId) {
+      const { error } = await supabase
+        .from('user_cycles')
+        .update({ status: 'completed' })
+        .eq('id', body.cycleId);
+      if (error) throw new Error(error.message);
+    }
+
+    if (body.action === 'update_target' && body.cycleId && body.targetContests) {
+      const { error } = await supabase
+        .from('user_cycles')
+        .update({ target_contests: Math.max(1, Number(body.targetContests)) })
+        .eq('id', body.cycleId);
+      if (error) throw new Error(error.message);
+    }
+
+    if (body.action === 'delete_ticket' && body.ticketId) {
+      const { data: ticket } = await supabase
+        .from('generated_tickets')
+        .select('id, cycle_id, cost, prize_won')
+        .eq('id', body.ticketId)
+        .maybeSingle();
+
+      if (ticket) {
+        await supabase.from('generated_tickets').delete().eq('id', ticket.id);
+
+        if (ticket.cycle_id) {
+          const { data: cycle } = await supabase
+            .from('user_cycles')
+            .select('total_invested, total_won')
+            .eq('id', ticket.cycle_id)
+            .maybeSingle();
+
+          if (cycle) {
+            const newInvested = Math.max(0, Number(cycle.total_invested) - Number(ticket.cost || 0));
+            const newWon = Math.max(0, Number(cycle.total_won) - Number(ticket.prize_won || 0));
+            await supabase
+              .from('user_cycles')
+              .update({ total_invested: newInvested, total_won: newWon })
+              .eq('id', ticket.cycle_id);
+          }
+        }
+      }
+    }
+
+        if (body.action === 'add_external_ticket') {
       if (!userId) throw new Error('Usuário não identificado.');
       const targetContest = Number(body.targetContest);
       const rawTicketsList: number[][] = Array.isArray(body.ticketsList)

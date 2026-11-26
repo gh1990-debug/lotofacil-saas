@@ -2,17 +2,12 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { generateTicketsEngine } from '@/lib/engine/solver';
 import { CustomLabOptions, GenerationMode } from '@/lib/engine/types';
-
-function getMaxTicketsByPlan(planTier: string, isAdmin: boolean): number {
-  if (isAdmin) return 100;
-  if (planTier === 'annual') return 30;
-  if (planTier === 'monthly') return 15;
-  return 6; // weekly ou teste
-}
+import { getPlanById } from '@/lib/config/plans';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+    const userId: string | null = body.userId || null;
     const mode: GenerationMode = body.mode || 'v4_1_elastic_full';
     const customOptions: CustomLabOptions | undefined = body.customOptions;
     const saveToLedger: boolean = Boolean(body.saveToLedger);
@@ -21,18 +16,34 @@ export async function POST(request: Request) {
       Number(body.cycleTargetContests) || 24
     );
 
+    if (!userId) {
+      throw new Error('Sessão expirada. Faça login novamente para gerar cartões.');
+    }
+
     const supabase = createAdminClient();
 
-    // Verifica perfil e teto de jogos do plano
-    const { data: firstProfile } = await supabase
+    // Verifica perfil, status da assinatura e capacidade por clique do plano
+    const { data: profile } = await supabase
       .from('profiles')
-      .select('id, is_admin, plan_tier')
-      .limit(1)
+      .select('id, is_admin, plan_tier, subscription_status')
+      .eq('id', userId)
       .maybeSingle();
 
-    const isAdmin = firstProfile ? Boolean(firstProfile.is_admin) : true;
-    const planTier = firstProfile?.plan_tier || 'weekly';
-    const maxAllowed = getMaxTicketsByPlan(planTier, isAdmin);
+    const { data: settings } = await supabase
+      .from('system_settings')
+      .select('paywall_enabled, ticket_cost')
+      .eq('id', 1)
+      .maybeSingle();
+
+    const isAdmin = Boolean(profile?.is_admin);
+    const paywallOn = Boolean(settings?.paywall_enabled);
+
+    if (!isAdmin && paywallOn && profile?.subscription_status !== 'active') {
+      throw new Error('Sua assinatura está inativa. Ative um plano para continuar.');
+    }
+
+    const plan = getPlanById(profile?.plan_tier || 'weekly');
+    const maxAllowed = isAdmin ? 100 : plan.maxTicketsPerClick;
 
     const requestedTickets = Math.max(
       1,
@@ -41,7 +52,7 @@ export async function POST(request: Request) {
 
     if (requestedTickets > maxAllowed) {
       throw new Error(
-        `Seu plano (${planTier.toUpperCase()}) permite até ${maxAllowed} jogos por geração. Faça upgrade para liberar mais cartões.`
+        `Seu ${plan.name} permite até ${maxAllowed} cartões simultâneos por clique (com gerações ilimitadas!).`
       );
     }
 
@@ -67,31 +78,22 @@ export async function POST(request: Request) {
       .order('contest_number', { ascending: false })
       .limit(20);
 
-    if (drawsError) {
-      throw new Error(`Erro ao ler concursos: ${drawsError.message}`);
-    }
-
+    if (drawsError) throw new Error(`Erro ao ler concursos: ${drawsError.message}`);
     if (!draws || draws.length === 0) {
-      throw new Error('Cadastre os sorteios recentes primeiro.');
+      throw new Error('Aguardando cadastro dos sorteios oficiais pelo administrador.');
     }
 
     const result = generateTicketsEngine(draws, mode, effectiveOptions);
     let savedCycleId: string | null = null;
 
     if (saveToLedger && result.tickets.length > 0) {
-      const { data: settings } = await supabase
-        .from('system_settings')
-        .select('ticket_cost')
-        .eq('id', 1)
-        .maybeSingle();
-
       const ticketCost = Number(settings?.ticket_cost ?? 3.5);
       const batchCost = ticketCost * result.tickets.length;
-      const userId = firstProfile?.id ?? null;
 
       let { data: activeCycle } = await supabase
         .from('user_cycles')
         .select('id, contests_played, total_invested, target_contests')
+        .eq('user_id', userId)
         .eq('status', 'active')
         .order('created_at', { ascending: false })
         .limit(1)
@@ -101,6 +103,7 @@ export async function POST(request: Request) {
         const { data: lastCycle } = await supabase
           .from('user_cycles')
           .select('cycle_number')
+          .eq('user_id', userId)
           .order('cycle_number', { ascending: false })
           .limit(1)
           .maybeSingle();

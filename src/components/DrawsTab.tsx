@@ -38,16 +38,74 @@ function parseSmartNumbers(raw: string): number[] {
   return Array.from(new Set(valid));
 }
 
+function parseBrDate(raw: string): string {
+  const parts = String(raw || '').split('/');
+  if (parts.length === 3) return `${parts[2]}-${parts[1]}-${parts[0]}`;
+  return new Date().toISOString().slice(0, 10);
+}
+
 export function DrawsTab({ draws, onRefresh }: DrawsTabProps) {
   const [importStatus, setImportStatus] = useState<string>('Pronto para gravar ou sincronizar.');
   const [importing, setImporting] = useState<boolean>(false);
   const [syncingAuto, setSyncingAuto] = useState<boolean>(false);
   const [rows, setRows] = useState<DrawRow[]>([{ id: 1, contest: '', numbersText: '' }]);
 
+  async function tryBrowserFetchDraw() {
+    const endpoints = [
+      'https://guidi.dev.br',
+      'https://herokuapp.com',
+      'https://caixa.gov.br',
+    ];
+
+    for (const url of endpoints) {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const d = await res.json();
+        const rawList = d.listaDezenas || d.dezenas || [];
+        const nums = rawList.map((n: string) => parseInt(n, 10)).sort((a: number, b: number) => a - b);
+        const contestNum = Number(d.numero || d.concurso);
+        if (contestNum && nums.length === 15) {
+          const rateio = d.listaRateioPremio || d.premiacoes || [];
+          const p15 = rateio.find((p: { faixa: number; valorPremio: number }) => p.faixa === 1)?.valorPremio || 0;
+          const p14 = rateio.find((p: { faixa: number; valorPremio: number }) => p.faixa === 2)?.valorPremio || 0;
+          return {
+            contest_number: contestNum,
+            draw_date: parseBrDate(d.dataApuracao || d.data),
+            numbers: nums,
+            prize_14_value: Number(p14),
+            prize_15_value: Number(p15),
+          };
+        }
+      } catch {
+        // Tenta próximo endpoint
+      }
+    }
+    return null;
+  }
+
   async function handleAutoSync() {
     setSyncingAuto(true);
     setImportStatus('🔄 Buscando último resultado oficial e conferindo bilhetes...');
     try {
+      // 1. Tenta buscar direto pelo IP brasileiro do seu aparelho
+      const browserDraw = await tryBrowserFetchDraw();
+      if (browserDraw) {
+        const postRes = await fetch('/api/cron/sync-caixa', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ draws: [browserDraw] }),
+        });
+        const postData = await postRes.json();
+        if (!postData.success) throw new Error(postData.error);
+        setImportStatus(
+          `✅ Concurso #${browserDraw.contest_number} sincronizado! ${postData.totalSettledTickets} bilhete(s) conferido(s) automaticamente.`
+        );
+        await onRefresh();
+        return;
+      }
+
+      // 2. Fallback pelo servidor
       const res = await fetch('/api/cron/sync-caixa', { cache: 'no-store' });
       const data = await res.json();
       if (!data.success) throw new Error(data.error);
@@ -123,7 +181,6 @@ export function DrawsTab({ draws, onRefresh }: DrawsTabProps) {
       setImporting(false);
     }
   }
-
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>

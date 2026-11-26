@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getPlanById, TICKET_SIZE_METRICS } from '@/lib/config/plans';
 
 export async function GET(request: Request) {
   try {
@@ -143,7 +144,7 @@ export async function POST(request: Request) {
       }
     }
 
-        if (body.action === 'add_external_ticket') {
+      if (body.action === 'add_external_ticket') {
       if (!userId) throw new Error('Usuário não identificado.');
       const targetContest = Number(body.targetContest);
       const rawTicketsList: number[][] = Array.isArray(body.ticketsList)
@@ -156,12 +157,28 @@ export async function POST(request: Request) {
         throw new Error('Informe o concurso e entre 1 e 10 bilhetes válidos.');
       }
 
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('is_admin, plan_tier')
+        .eq('id', userId)
+        .maybeSingle();
+
+      const isAdmin = Boolean(prof?.is_admin);
+      const plan = getPlanById(prof?.plan_tier || 'weekly');
+      const maxAllowedSize = isAdmin ? 20 : plan.maxTicketSize;
+
       const cleanedTickets = rawTicketsList.map((rawNums, idx) => {
         const sorted = Array.from(new Set((rawNums || []).map(Number)))
           .filter((n) => n >= 1 && n <= 25)
           .sort((a, b) => a - b);
+
         if (sorted.length < 15 || sorted.length > 20) {
           throw new Error(`Bilhete #${idx + 1}: precisa ter entre 15 e 20 dezenas válidas.`);
+        }
+        if (sorted.length > maxAllowedSize) {
+          throw new Error(
+            `Bilhete #${idx + 1} (${sorted.length} dez.): seu ${plan.name} permite até ${maxAllowedSize} dezenas por cartão.`
+          );
         }
         return sorted;
       });
@@ -172,7 +189,7 @@ export async function POST(request: Request) {
         .eq('id', 1)
         .maybeSingle();
 
-      const ticketCost = Number(settings?.ticket_cost ?? 3.5);
+      const baseTicketCost = Number(settings?.ticket_cost ?? 3.5);
       const cycleGoal = Math.max(1, Number(body.cycleTargetContests) || 24);
 
       let { data: activeCycle } = await supabase
@@ -227,7 +244,9 @@ export async function POST(request: Request) {
           else if (hits === 15) prizeWon = Number(existingDraw.prize_15_value ?? 0);
         }
 
-        batchCost += ticketCost;
+        const multiplier = TICKET_SIZE_METRICS[sorted.length]?.combos ?? 1;
+        const singleCost = baseTicketCost * multiplier;
+        batchCost += singleCost;
         batchPrize += prizeWon;
 
         return {
@@ -239,7 +258,7 @@ export async function POST(request: Request) {
           ticket_size: sorted.length,
           numbers: sorted,
           fixed_numbers: [],
-          cost: ticketCost,
+          cost: singleCost,
           is_checked: isChecked,
           hits,
           prize_won: prizeWon,

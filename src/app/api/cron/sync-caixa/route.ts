@@ -5,6 +5,14 @@ const FRAME_NUMBERS = new Set<number>([
   1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25,
 ]);
 
+export interface DrawPayload {
+  contest_number: number;
+  draw_date: string;
+  numbers: number[];
+  prize_14_value: number;
+  prize_15_value: number;
+}
+
 function calculateDrawMetrics(numbers: number[], prevNumbers?: number[]) {
   const sorted = [...numbers].sort((a, b) => a - b);
   const even_count = sorted.filter((n) => n % 2 === 0).length;
@@ -28,125 +36,121 @@ function calculateDrawMetrics(numbers: number[], prevNumbers?: number[]) {
   };
 }
 
-export interface DrawPayload {
-  contest_number: number;
-  draw_date: string;
-  numbers: number[];
-  prize_14_value: number;
-  prize_15_value: number;
-}
-
-function normalizeDateBR(rawDate?: string): string {
-  if (!rawDate) return new Date().toISOString().slice(0, 10);
-  if (rawDate.includes('/')) {
-    const parts = rawDate.split('/');
-    if (parts.length === 3) {
-      return `${parts.at(2)}-${parts.at(1)}-${parts.at(0)}`;
-    }
-  }
-  return rawDate.slice(0, 10);
-}
-
-async function fetchFromGitHubCdn(backfillCount: number): Promise<DrawPayload[]> {
-  const candidateUrls = [
-    'https://githubusercontent.com',
-    'https://githubusercontent.com',
-  ];
-
-  let rawJson: unknown = null;
-  let lastStatus = 0;
-
-  for (const url of candidateUrls) {
-    const res = await fetch(url, { cache: 'no-store' });
-    lastStatus = res.status;
-    if (res.ok) {
-      rawJson = await res.json();
-      break;
-    }
+function validateDrawPayload(raw: DrawPayload): DrawPayload {
+  const contestNum = Number(raw.contest_number);
+  if (!Number.isInteger(contestNum) || contestNum <= 0) {
+    throw new Error(`Número de concurso inválido: ${raw.contest_number}`);
   }
 
-  if (!rawJson) {
-    throw new Error(`CDN GitHub indisponível (Status: ${lastStatus})`);
+  if (!Array.isArray(raw.numbers)) {
+    throw new Error(`Concurso #${contestNum}: lista de dezenas ausente.`);
   }
 
-  const parsedList: DrawPayload[] = [];
+  const uniqueSorted = Array.from(
+    new Set(
+      raw.numbers
+        .map((n) => Number(n))
+        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 25)
+    )
+  ).sort((a, b) => a - b);
 
-  if (Array.isArray(rawJson)) {
-    for (const item of rawJson) {
-      if (!item || typeof item !== 'object') continue;
-      const obj = item as Record<string, unknown>;
-      const num = Number(obj.concurso ?? obj.numero ?? 0);
-      const rawDezenas = (obj.dezenas ?? obj.listaDezenas) as Array<string | number> | undefined;
-      if (num > 0 && Array.isArray(rawDezenas) && rawDezenas.length === 15) {
-        parsedList.push({
-          contest_number: num,
-          draw_date: normalizeDateBR(String(obj.data ?? obj.dataApuracao ?? '')),
-          numbers: rawDezenas.map((n) => Number(n)),
-          prize_14_value: 0,
-          prize_15_value: 0,
-        });
-      }
-    }
-  } else if (rawJson && typeof rawJson === 'object') {
-    const dict = rawJson as Record<string, unknown>;
-    for (const key of Object.keys(dict)) {
-      const contestNum = parseInt(key, 10);
-      const val = dict[key];
-      if (contestNum > 0 && Array.isArray(val) && val.length === 15) {
-        parsedList.push({
-          contest_number: contestNum,
-          draw_date: new Date().toISOString().slice(0, 10),
-          numbers: val.map((n) => Number(n)),
-          prize_14_value: 0,
-          prize_15_value: 0,
-        });
-      }
-    }
+  if (uniqueSorted.length !== 15) {
+    throw new Error(
+      `Concurso #${contestNum}: requer exatamente 15 dezenas únicas entre 01 e 25 (recebido: ${uniqueSorted.length}).`
+    );
   }
 
-  if (parsedList.length === 0) {
-    throw new Error('Nenhum concurso válido encontrado no JSON.');
-  }
+  const cleanDate =
+    typeof raw.draw_date === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(raw.draw_date.slice(0, 10))
+      ? raw.draw_date.slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
 
-  parsedList.sort((a, b) => a.contest_number - b.contest_number);
-  const sliceCount = Math.max(1, backfillCount + 1);
-  return parsedList.slice(-sliceCount);
+  return {
+    contest_number: contestNum,
+    draw_date: cleanDate,
+    numbers: uniqueSorted,
+    prize_14_value: Number(raw.prize_14_value) || 0,
+    prize_15_value: Number(raw.prize_15_value) || 0,
+  };
 }
 
 async function processAndSaveDraws(drawsToSync: DrawPayload[]) {
+  if (
+    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    !process.env.SUPABASE_SERVICE_ROLE_KEY
+  ) {
+    throw new Error(
+      'Chaves do Supabase ausentes na Vercel. Verifique NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY.'
+    );
+  }
+
   const supabase = createAdminClient();
+  const validated = drawsToSync
+    .map(validateDrawPayload)
+    .sort((a, b) => a.contest_number - b.contest_number);
+
   const importedContests: number[] = [];
-
-  const ordered = [...drawsToSync].sort(
-    (a, b) => a.contest_number - b.contest_number
-  );
-
   let prevNumbersInMemory: number[] | undefined = undefined;
+  let lastContestNumber = 0;
 
-  for (const drawData of ordered) {
-    let prevNumbers = prevNumbersInMemory;
+  for (const drawData of validated) {
+    let prevNumbers =
+      lastContestNumber === drawData.contest_number - 1
+        ? prevNumbersInMemory
+        : undefined;
 
     if (!prevNumbers) {
       const { data: prevDraw } = await supabase
         .from('draws')
         .select('numbers')
         .eq('contest_number', drawData.contest_number - 1)
-        .single();
+        .maybeSingle();
       prevNumbers = prevDraw?.numbers;
     }
 
     const metrics = calculateDrawMetrics(drawData.numbers, prevNumbers);
     prevNumbersInMemory = metrics.numbers;
+    lastContestNumber = drawData.contest_number;
 
-    const { error: upsertError } = await supabase.from('draws').upsert({
-      contest_number: drawData.contest_number,
-      draw_date: drawData.draw_date,
-      ...metrics,
-      prize_14_value: drawData.prize_14_value,
-      prize_15_value: drawData.prize_15_value,
-    });
+    const { error: upsertError } = await supabase.from('draws').upsert(
+      {
+        contest_number: drawData.contest_number,
+        draw_date: drawData.draw_date,
+        ...metrics,
+        prize_14_value: drawData.prize_14_value,
+        prize_15_value: drawData.prize_15_value,
+      },
+      { onConflict: 'contest_number' }
+    );
 
-    if (upsertError) throw upsertError;
+    if (upsertError) {
+      throw new Error(
+        `Falha ao gravar concurso #${drawData.contest_number}: ${upsertError.message}`
+      );
+    }
+
+    const { data: nextDraw } = await supabase
+      .from('draws')
+      .select('contest_number, numbers')
+      .eq('contest_number', drawData.contest_number + 1)
+      .maybeSingle();
+
+    if (
+      nextDraw &&
+      Array.isArray(nextDraw.numbers) &&
+      nextDraw.numbers.length === 15
+    ) {
+      const currentSet = new Set(metrics.numbers);
+      const nextRepeated = nextDraw.numbers.filter((n: number) =>
+        currentSet.has(n)
+      ).length;
+      await supabase
+        .from('draws')
+        .update({ repeated_from_prev: nextRepeated })
+        .eq('contest_number', nextDraw.contest_number);
+    }
+
     importedContests.push(drawData.contest_number);
 
     const { data: uncheckedTickets } = await supabase
@@ -160,12 +164,15 @@ async function processAndSaveDraws(drawsToSync: DrawPayload[]) {
         .from('system_settings')
         .select('prize_11, prize_12, prize_13')
         .eq('id', 1)
-        .single();
+        .maybeSingle();
 
       const drawnSet = new Set(metrics.numbers);
+      const cyclePrizeDeltas = new Map<string, number>();
 
       for (const ticket of uncheckedTickets) {
-        const hits = ticket.numbers.filter((n: number) => drawnSet.has(n)).length;
+        const hits = ticket.numbers.filter((n: number) =>
+          drawnSet.has(n)
+        ).length;
         let prizeWon = 0;
 
         if (hits === 11) prizeWon = Number(settings?.prize_11 ?? 7);
@@ -181,21 +188,27 @@ async function processAndSaveDraws(drawsToSync: DrawPayload[]) {
             hits,
             prize_won: prizeWon,
           })
-          .eq('id', ticket.id);
+          .eq('id', ticket.id)
+          .eq('is_checked', false);
 
         if (prizeWon > 0 && ticket.cycle_id) {
-          const { data: cycle } = await supabase
-            .from('user_cycles')
-            .select('total_won')
-            .eq('id', ticket.cycle_id)
-            .single();
+          const currentDelta = cyclePrizeDeltas.get(ticket.cycle_id) ?? 0;
+          cyclePrizeDeltas.set(ticket.cycle_id, currentDelta + prizeWon);
+        }
+      }
 
-          if (cycle) {
-            await supabase
-              .from('user_cycles')
-              .update({ total_won: Number(cycle.total_won) + prizeWon })
-              .eq('id', ticket.cycle_id);
-          }
+      for (const [cycleId, totalAdded] of cyclePrizeDeltas.entries()) {
+        const { data: cycle } = await supabase
+          .from('user_cycles')
+          .select('total_won')
+          .eq('id', cycleId)
+          .maybeSingle();
+
+        if (cycle) {
+          await supabase
+            .from('user_cycles')
+            .update({ total_won: Number(cycle.total_won) + totalAdded })
+            .eq('id', cycleId);
         }
       }
     }
@@ -208,23 +221,29 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const draws: DrawPayload[] = Array.isArray(body.draws) ? body.draws : [body];
-    const firstDraw = draws.at(0);
 
-    if (!firstDraw || !Array.isArray(firstDraw.numbers) || firstDraw.numbers.length !== 15) {
+    if (draws.length === 0) {
       return NextResponse.json(
-        { success: false, error: 'Dados de sorteio inválidos.' },
+        { success: false, error: 'Nenhum sorteio enviado no corpo da requisição.' },
         { status: 400 }
       );
     }
 
     const synced = await processAndSaveDraws(draws);
+
     return NextResponse.json({
       success: true,
       synced_contests: synced,
       latest_contest: synced.at(-1),
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Erro desconhecido';
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : typeof error === 'object' && error !== null && 'message' in error
+        ? String((error as { message: unknown }).message)
+        : 'Erro interno ao processar sorteios.';
+
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }
@@ -238,21 +257,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
   }
 
-  try {
-    const { searchParams } = new URL(request.url);
-    const backfillCount = Number(searchParams.get('backfill') || '0');
-
-    const drawsToSync = await fetchFromGitHubCdn(backfillCount);
-    const synced = await processAndSaveDraws(drawsToSync);
-
-    return NextResponse.json({
-      success: true,
-      source: 'github-cdn-automatic',
-      synced_contests: synced,
-      latest_contest: synced.at(-1),
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Erro desconhecido';
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
-  }
+  return NextResponse.json({
+    success: true,
+    status: 'operational',
+    env_configured: {
+      supabase_url: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL),
+      service_role_key: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
+    },
+  });
 }

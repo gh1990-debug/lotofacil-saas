@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-// Dezenas que compõem a Moldura (borda externa do volante 5x5)
 const FRAME_NUMBERS = new Set([1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25]);
 
 function calculateDrawMetrics(numbers: number[], prevNumbers?: number[]) {
@@ -28,36 +27,57 @@ function calculateDrawMetrics(numbers: number[], prevNumbers?: number[]) {
 }
 
 async function fetchLatestLotofacil(contestNumber?: number) {
-  const endpoint = contestNumber
+  const suffix = contestNumber ? `/${contestNumber}` : '/latest';
+
+  // Tentativa 1: API Espelho Brasileira sem bloqueio internacional
+  try {
+    const resMirror = await fetch(
+      `https://herokuapp.com{suffix}`,
+      { cache: 'no-store' }
+    );
+
+    if (resMirror.ok) {
+      const data = await resMirror.json();
+      const numbers = (data.dezenas as string[]).map((n) => parseInt(n, 10));
+      const rateio15 = data.premiacoes?.find((r: { faixa: number }) => r.faixa === 1);
+      const rateio14 = data.premiacoes?.find((r: { faixa: number }) => r.faixa === 2);
+
+      const [day, month, year] = (data.data as string).split('/');
+      return {
+        contest_number: Number(data.concurso),
+        draw_date: `${year}-${month}-${day}`,
+        numbers,
+        prize_15_value: rateio15 ? Number(rateio15.valorPremio) : 0,
+        prize_14_value: rateio14 ? Number(rateio14.valorPremio) : 0,
+      };
+    }
+  } catch {
+    // Segue para tentativa 2
+  }
+
+  // Tentativa 2: API Direta da Caixa
+  const caixaUrl = contestNumber
     ? `https://caixa.gov.br{contestNumber}`
     : `https://caixa.gov.br`;
 
-  const response = await fetch(endpoint, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0',
-      Accept: 'application/json',
-    },
+  const resCaixa = await fetch(caixaUrl, {
+    headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
     cache: 'no-store',
   });
 
-  if (!response.ok) {
-    throw new Error(`Erro ao consultar API da Caixa: ${response.status}`);
+  if (!resCaixa.ok) {
+    throw new Error(`Falha nas duas fontes da Lotofácil (Status: ${resCaixa.status})`);
   }
 
-  const data = await response.json();
+  const data = await resCaixa.json();
   const numbers = (data.listaDezenas as string[]).map((n) => parseInt(n, 10));
-
-  // Extrai valores de rateio para 14 e 15 acertos
   const rateio15 = data.listaRateioPremio?.find((r: { faixa: number }) => r.faixa === 1);
   const rateio14 = data.listaRateioPremio?.find((r: { faixa: number }) => r.faixa === 2);
-
-  // Converte data DD/MM/YYYY para YYYY-MM-DD
   const [day, month, year] = (data.dataApuracao as string).split('/');
-  const draw_date = `${year}-${month}-${day}`;
 
   return {
     contest_number: Number(data.numero),
-    draw_date,
+    draw_date: `${year}-${month}-${day}`,
     numbers,
     prize_15_value: rateio15 ? Number(rateio15.valorPremio) : 0,
     prize_14_value: rateio14 ? Number(rateio14.valorPremio) : 0,
@@ -65,7 +85,6 @@ async function fetchLatestLotofacil(contestNumber?: number) {
 }
 
 export async function GET(request: Request) {
-  // Segurança: impede chamadas não autorizadas se CRON_SECRET estiver configurado
   const authHeader = request.headers.get('authorization');
   if (
     process.env.CRON_SECRET &&
@@ -79,10 +98,8 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const backfillCount = Number(searchParams.get('backfill') || '0');
 
-    // 1. Busca o concurso mais recente da Caixa
     const latestDraw = await fetchLatestLotofacil();
 
-    // Se solicitado ?backfill=12, importa os últimos 12 concursos para aquecer as janelas de 4 e 8 jogos
     const startContest =
       backfillCount > 0
         ? Math.max(1, latestDraw.contest_number - backfillCount)
@@ -93,7 +110,6 @@ export async function GET(request: Request) {
     for (let c = startContest; c <= latestDraw.contest_number; c++) {
       const drawData = c === latestDraw.contest_number ? latestDraw : await fetchLatestLotofacil(c);
 
-      // Busca o concurso imediatamente anterior no banco para calcular repetidas
       const { data: prevDraw } = await supabase
         .from('draws')
         .select('numbers')
@@ -113,7 +129,6 @@ export async function GET(request: Request) {
       if (upsertError) throw upsertError;
       importedContests.push(c);
 
-      // 2. Conferência Automática de Bilhetes Pendentes para este concurso
       const { data: uncheckedTickets } = await supabase
         .from('generated_tickets')
         .select('id, numbers, cycle_id')
@@ -148,7 +163,6 @@ export async function GET(request: Request) {
             })
             .eq('id', ticket.id);
 
-          // Atualiza o ganho total no Livro-Caixa (user_cycles) se houve premiação
           if (prizeWon > 0 && ticket.cycle_id) {
             const { data: cycle } = await supabase
               .from('user_cycles')

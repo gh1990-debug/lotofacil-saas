@@ -27,6 +27,7 @@ export interface CustomLabOptions {
   fixedCount: number;
   customFixed?: number[];
   ticketCount: number;
+  ticketSize?: number;
   filters: {
     parity: boolean;
     frame: boolean;

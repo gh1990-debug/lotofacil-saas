@@ -34,74 +34,39 @@ interface ParsedDraw {
   prize_15_value: number;
 }
 
-async function fetchDrawsList(backfillCount: number): Promise<ParsedDraw[]> {
-  // Fonte 1: CDN Global do GitHub (guilhermeasn/loteria.json) - Sem bloqueio de IP
-  try {
-    const resGh = await fetch(
-      'https://githubusercontent.com',
-      { cache: 'no-store' }
-    );
+async function fetchFromHerokuApi(backfillCount: number): Promise<ParsedDraw[]> {
+  // Busca em lote único (se backfill > 0 busca todos de uma vez; senão busca só o latest)
+  const url =
+    backfillCount > 0
+      ? 'https://herokuapp.com'
+      : 'https://herokuapp.com/latest';
 
-    if (resGh.ok) {
-      const allData: Record<string, string[]> = await resGh.json();
-      const contestNumbers = Object.keys(allData)
-        .map(Number)
-        .sort((a, b) => a - b);
-
-      const latest = contestNumbers[contestNumbers.length - 1];
-      const start = Math.max(1, latest - backfillCount);
-      const selected = contestNumbers.filter((c) => c >= start);
-
-      return selected.map((c) => ({
-        contest_number: c,
-        draw_date: new Date().toISOString().split('T')[0],
-        numbers: allData[String(c)].map((n) => parseInt(n, 10)),
-        prize_14_value: 0,
-        prize_15_value: 0,
-      }));
-    }
-  } catch {
-    // Segue para Fonte 2
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) {
+    throw new Error(`API Loterias indisponível (Status: ${res.status})`);
   }
 
-  // Fonte 2: API Guidi (Servidor São Paulo gru1)
-  const resGuidi = await fetch('https://guidi.dev.br', {
-    cache: 'no-store',
-  });
+  const rawData = await res.json();
+  const list = Array.isArray(rawData) ? rawData : [rawData];
 
-  if (!resGuidi.ok) {
-    throw new Error(`Falha ao buscar resultados (Status: ${resGuidi.status})`);
-  }
+  // Ordena crescente pelo número do concurso e pega apenas os últimos solicitados
+  const sortedList = list
+    .sort((a, b) => Number(a.concurso) - Number(b.concurso))
+    .slice(-(backfillCount + 1));
 
-  const data = await resGuidi.json();
-  const latestNum = Number(data.numero);
-  const startNum = Math.max(1, latestNum - backfillCount);
-  const results: ParsedDraw[] = [];
+  return sortedList.map((item) => {
+    const [day, month, year] = (item.data as string).split('/');
+    const rateio15 = item.premiacoes?.find((r: { faixa: number }) => r.faixa === 1);
+    const rateio14 = item.premiacoes?.find((r: { faixa: number }) => r.faixa === 2);
 
-  for (let c = startNum; c <= latestNum; c++) {
-    const r =
-      c === latestNum
-        ? data
-        : await (
-            await fetch(`https://guidi.dev.br{c}`, {
-              cache: 'no-store',
-            })
-          ).json();
-
-    const [day, month, year] = (r.dataApuracao as string).split('/');
-    const rateio15 = r.listaRateioPremio?.find((x: { faixa: number }) => x.faixa === 1);
-    const rateio14 = r.listaRateioPremio?.find((x: { faixa: number }) => x.faixa === 2);
-
-    results.push({
-      contest_number: Number(r.numero),
+    return {
+      contest_number: Number(item.concurso),
       draw_date: `${year}-${month}-${day}`,
-      numbers: (r.listaDezenas as string[]).map((n) => parseInt(n, 10)),
+      numbers: (item.dezenas as string[]).map((n) => parseInt(n, 10)),
       prize_15_value: rateio15 ? Number(rateio15.valorPremio) : 0,
       prize_14_value: rateio14 ? Number(rateio14.valorPremio) : 0,
-    });
-  }
-
-  return results;
+    };
+  });
 }
 
 export async function GET(request: Request) {
@@ -117,8 +82,38 @@ export async function GET(request: Request) {
     const supabase = createAdminClient();
     const { searchParams } = new URL(request.url);
     const backfillCount = Number(searchParams.get('backfill') || '0');
+    const manualContest = searchParams.get('manual');
+    const manualNumbers = searchParams.get('dezenas');
 
-    const drawsToSync = await fetchDrawsList(backfillCount);
+    let drawsToSync: ParsedDraw[] = [];
+
+    // Modo de Emergência/Manual ADM: ?manual=3500&dezenas=1,2,3...
+    if (manualContest && manualNumbers) {
+      const parsedNums = manualNumbers
+        .split(',')
+        .map((n) => parseInt(n.trim(), 10))
+        .filter((n) => n >= 1 && n <= 25);
+
+      if (parsedNums.length !== 15) {
+        return NextResponse.json(
+          { success: false, error: 'Informe exatamente 15 dezenas válidas.' },
+          { status: 400 }
+        );
+      }
+
+      drawsToSync = [
+        {
+          contest_number: Number(manualContest),
+          draw_date: new Date().toISOString().split('T'),
+          numbers: parsedNums,
+          prize_14_value: Number(searchParams.get('p14') || '0'),
+          prize_15_value: Number(searchParams.get('p15') || '0'),
+        },
+      ];
+    } else {
+      drawsToSync = await fetchFromHerokuApi(backfillCount);
+    }
+
     const importedContests: number[] = [];
 
     for (const drawData of drawsToSync) {

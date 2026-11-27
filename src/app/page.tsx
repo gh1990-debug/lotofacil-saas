@@ -351,15 +351,18 @@ export default function LotoEngineApp() {
           </div>
         )}
 
-        {isAdmin && (
-          <div style={{ marginBottom: '0.9rem', padding: '0.75rem 0.9rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem' }}>
-            <span>🔒 Cobrança de Assinatura (Paywall):</span>
-            <button type="button" disabled={updatingCycle} onClick={() => handleDashboardAction({ action: 'toggle_paywall', paywallEnabled: !paywallEnabled })} style={{ padding: '0.3rem 0.65rem', borderRadius: '999px', border: 'none', fontWeight: 800, backgroundColor: paywallEnabled ? '#16a34a' : '#3f3f46', color: '#fff', cursor: 'pointer' }}>
-              {paywallEnabled ? 'ATIVADO' : 'DESLIGADO (Livre)'}
-            </button>
-          </div>
-      <AdminUsersPanel adminId={userId} />
+                {isAdmin && (
+          <>
+            <div style={{ marginBottom: '0.9rem', padding: '0.75rem 0.9rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem' }}>
+              <span>🔒 Cobrança de Assinatura (Paywall):</span>
+              <button type="button" disabled={updatingCycle} onClick={() => handleDashboardAction({ action: 'toggle_paywall', paywallEnabled: !paywallEnabled })} style={{ padding: '0.3rem 0.65rem', borderRadius: '999px', border: 'none', fontWeight: 800, backgroundColor: paywallEnabled ? '#16a34a' : '#3f3f46', color: '#fff', cursor: 'pointer' }}>
+                {paywallEnabled ? 'ATIVADO' : 'DESLIGADO (Livre)'}
+              </button>
+            </div>
+            <AdminUsersPanel adminId={userId} />
+          </>
         )}
+
 
                 {tab === 'gerador' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>

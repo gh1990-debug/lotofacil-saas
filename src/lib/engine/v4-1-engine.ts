@@ -341,10 +341,13 @@ function selectDiverseTickets(
 ): number[][] {
   const selected: number[][] = [];
   const usage = new Map<number, number>();
+  const seenKeys = new Set<string>();
 
+  // Passada 1: Anti-Colisão Δ >= 3 + Teto de aparições
   for (const cand of candidates) {
     if (selected.length >= count) break;
-    if (selected.some((s) => s.join(',') === cand.join(','))) continue;
+    const key = cand.join(',');
+    if (seenKeys.has(key)) continue;
 
     const exceedsCap = cand.some(
       (n) => !fixedSet.has(n) && (usage.get(n) || 0) >= maxAppearances
@@ -354,22 +357,43 @@ function selectDiverseTickets(
     const tooClose = selected.some((s) => hammingDistance(s, cand) < strictDelta);
     if (tooClose) continue;
 
+    seenKeys.add(key);
     selected.push(cand);
     for (const n of cand) {
       usage.set(n, (usage.get(n) || 0) + 1);
     }
   }
 
+  // Passada 2: Flexibiliza Δ >= 2 mantendo o teto de aparições
   if (selected.length < count) {
     for (const cand of candidates) {
       if (selected.length >= count) break;
-      if (selected.some((s) => s.join(',') === cand.join(','))) continue;
+      const key = cand.join(',');
+      if (seenKeys.has(key)) continue;
+
       const exceedsCap = cand.some(
         (n) => !fixedSet.has(n) && (usage.get(n) || 0) >= maxAppearances
       );
       if (exceedsCap) continue;
+
       if (selected.some((s) => hammingDistance(s, cand) < 2)) continue;
 
+      seenKeys.add(key);
+      selected.push(cand);
+      for (const n of cand) {
+        usage.set(n, (usage.get(n) || 0) + 1);
+      }
+    }
+  }
+
+  // Passada 3: Completa exatamente K bilhetes únicos (sem duplicatas) se o universo filtrado for estreito
+  if (selected.length < count) {
+    for (const cand of candidates) {
+      if (selected.length >= count) break;
+      const key = cand.join(',');
+      if (seenKeys.has(key)) continue;
+
+      seenKeys.add(key);
       selected.push(cand);
       for (const n of cand) {
         usage.set(n, (usage.get(n) || 0) + 1);
@@ -379,6 +403,7 @@ function selectDiverseTickets(
 
   return selected;
 }
+
 
 
 export function runV41Engine(

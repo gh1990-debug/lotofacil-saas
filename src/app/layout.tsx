@@ -6,9 +6,9 @@ export const metadata: Metadata = {
   description:
     'Plataforma de análise estatística, desdobramento combinatório de alta performance e Livro-Caixa.',
   manifest: '/manifest.webmanifest',
-  icons: {
-    icon: '/icon.svg',
-    apple: '/icon.svg',
+    icons: {
+    icon: '/icon.png?v=3',
+    apple: '/icon.png?v=3',
   },
   appleWebApp: {
     capable: true,

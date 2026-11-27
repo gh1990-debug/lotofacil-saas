@@ -33,9 +33,9 @@ export interface EngineOutput {
   tickets: number[][];
 }
 
-const FRAME_SET = new Set([
-  1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25,
-]);
+const FRAME_SET = new Set(
+  Array.of(1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25)
+);
 
 function getRow(n: number): number {
   return Math.floor((n - 1) / 5);
@@ -69,8 +69,8 @@ function hammingDistance(a: number[], b: number[]): number {
 }
 
 function computeBalanceIndex(ticket: number[], scoreMap: Map<number, number>): number {
-  const rowCounts =;
-  const colCounts =;
+  const rowCounts: number[] = Array(5).fill(0);
+  const colCounts: number[] = Array(5).fill(0);
   let scoreSum = 0;
   for (const n of ticket) {
     rowCounts[getRow(n)]++;
@@ -97,8 +97,8 @@ function sortChronological(rawDraws: HistoricalDraw[]): HistoricalDraw[] {
 
 
 function analyzeHistoricalState(chronological: HistoricalDraw[]) {
-  const lastDraw = chronological[chronological.length - 1];
-  const prevDraw = chronological[chronological.length - 2];
+  const lastDraw = chronological.at(-1)!;
+  const prevDraw = chronological.at(-2)!;
   const lastSet = new Set(lastDraw.numbers);
 
   let state: 'CACA' | 'CRUZEIRO' = 'CRUZEIRO';
@@ -179,15 +179,15 @@ function analyzeHistoricalState(chronological: HistoricalDraw[]) {
     const sortedThird = (inertiaCandidates.length > 0 ? inertiaCandidates : fallbackCandidates).sort(
       (a, b) => (freq8.get(b) || 0) - (freq8.get(a) || 0) || a - b
     );
-    const thirdEi = sortedThird[0];
+    const thirdEi = sortedThird.at(0)!;
 
     eiNumbers = [...top2, thirdEi];
   }
   eiNumbers.sort((a, b) => a - b);
   const eiSet = new Set(eiNumbers);
 
-  const rowHitsLast =;
-  const colHitsLast =;
+  const rowHitsLast: number[] = Array(5).fill(0);
+  const colHitsLast: number[] = Array(5).fill(0);
   for (const n of lastDraw.numbers) {
     rowHitsLast[getRow(n)]++;
     colHitsLast[getCol(n)]++;
@@ -302,8 +302,8 @@ function generateCandidateCombinations(
       if (countConsecutivesMax(full) > maxRunAllowed) return;
 
       if (ticketSize === 15) {
-        const r =;
-        const c =;
+        const r: number[] = Array(5).fill(0);
+        const c: number[] = Array(5).fill(0);
         for (const n of full) {
           r[getRow(n)]++;
           c[getCol(n)]++;

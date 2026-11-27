@@ -8,6 +8,7 @@ export interface CustomLabOptions {
   fixedCount: number;
   ticketCount: number;
   ticketSize?: number;
+  batchIndex?: number;
   filters?: {
     parity?: boolean;
     frame?: boolean;
@@ -29,6 +30,8 @@ export interface EngineOutput {
     fixedNumbers: number[];
     leaders?: number[];
     satellites?: number[];
+    batchNumber?: number;
+    totalValidUniverse?: number;
   };
   tickets: number[][];
 }
@@ -68,21 +71,21 @@ function hammingDistance(a: number[], b: number[]): number {
   return diff;
 }
 
-function computeBalanceIndex(ticket: number[], scoreMap: Map<number, number>): number {
+function computeStructuralScore(ticket: number[], scoreMap: Map<number, number>): number {
   const rowCounts: number[] = Array(5).fill(0);
   const colCounts: number[] = Array(5).fill(0);
-  let scoreSum = 0;
+  let psiSum = 0;
   for (const n of ticket) {
     rowCounts[getRow(n)]++;
     colCounts[getCol(n)]++;
-    scoreSum += scoreMap.get(n) || 0;
+    psiSum += scoreMap.get(n) || 0;
   }
   const ideal = ticket.length / 5;
   let variance = 0;
   for (let i = 0; i < 5; i++) {
     variance += Math.abs(rowCounts[i] - ideal) + Math.abs(colCounts[i] - ideal);
   }
-  return scoreSum - variance * 2.5;
+  return Number((psiSum - variance * 2.5).toFixed(4));
 }
 
 function sortChronological(rawDraws: HistoricalDraw[]): HistoricalDraw[] {
@@ -94,7 +97,6 @@ function sortChronological(rawDraws: HistoricalDraw[]): HistoricalDraw[] {
     }))
     .sort((a, b) => a.contest_number - b.contest_number);
 }
-
 
 function analyzeHistoricalState(chronological: HistoricalDraw[]) {
   const lastDraw = chronological.at(-1)!;
@@ -253,8 +255,7 @@ function analyzeHistoricalState(chronological: HistoricalDraw[]) {
   };
 }
 
-
-function generateCandidateCombinations(
+function generateFullRankedUniverse(
   pool: number[],
   fixed: number[],
   ticketSize: number,
@@ -262,7 +263,7 @@ function generateCandidateCombinations(
   state: 'CACA' | 'CRUZEIRO' | 'CUSTOM',
   allowFiveConsec: boolean,
   scoreMap: Map<number, number>,
-  limitPool = 4000
+  maxUniverse = 25000
 ): number[][] {
   const fixedSet = new Set(fixed);
   const variables = pool.filter((n) => !fixedSet.has(n));
@@ -280,7 +281,7 @@ function generateCandidateCombinations(
   const current: number[] = [];
 
   function backtrack(startIdx: number) {
-    if (candidates.length >= limitPool) return;
+    if (candidates.length >= maxUniverse) return;
     if (current.length === needed) {
       const full = [...fixed, ...current].sort((a, b) => a - b);
 
@@ -313,7 +314,7 @@ function generateCandidateCombinations(
 
       candidates.push({
         ticket: full,
-        balance: computeBalanceIndex(full, scoreMap),
+        balance: computeStructuralScore(full, scoreMap),
       });
       return;
     }
@@ -332,85 +333,67 @@ function generateCandidateCombinations(
     .map((c) => c.ticket);
 }
 
-function selectDiverseTickets(
-  candidates: number[][],
+// Extrai o lote sequencial determinístico (Lote 0 = topo do ranking, Lote 1 = próximos melhores não repetidos, etc.)
+function extractBatchFromRankedUniverse(
+  rankedUniverse: number[][],
   count: number,
+  batchIndex: number,
   fixedSet: Set<number>,
   maxAppearances: number,
   strictDelta = 3
 ): number[][] {
-  const selected: number[][] = [];
-  const usage = new Map<number, number>();
-  const seenKeys = new Set<string>();
+  if (rankedUniverse.length === 0) return [];
+  const totalBatches = Math.max(1, Math.floor(rankedUniverse.length / count));
+  const targetBatch = Math.max(0, batchIndex) % totalBatches;
 
-  // Passada 1: Anti-Colisão Δ >= 3 + Teto de aparições
-  for (const cand of candidates) {
-    if (selected.length >= count) break;
-    const key = cand.join(',');
-    if (seenKeys.has(key)) continue;
+  const globallyConsumed = new Set<string>();
+  let currentBatchResult: number[][] = [];
 
-    const exceedsCap = cand.some(
-      (n) => !fixedSet.has(n) && (usage.get(n) || 0) >= maxAppearances
-    );
-    if (exceedsCap) continue;
+  for (let b = 0; b <= targetBatch; b++) {
+    const batch: number[][] = [];
+    const usage = new Map<number, number>();
+    const deltaLevels = Array.of(strictDelta, 2, 1);
 
-    const tooClose = selected.some((s) => hammingDistance(s, cand) < strictDelta);
-    if (tooClose) continue;
+    for (const minDelta of deltaLevels) {
+      if (batch.length >= count) break;
+      const enforceCap = minDelta >= 2;
 
-    seenKeys.add(key);
-    selected.push(cand);
-    for (const n of cand) {
-      usage.set(n, (usage.get(n) || 0) + 1);
-    }
-  }
+      for (const cand of rankedUniverse) {
+        if (batch.length >= count) break;
+        const key = cand.join(',');
+        if (globallyConsumed.has(key)) continue;
 
-  // Passada 2: Flexibiliza Δ >= 2 mantendo o teto de aparições
-  if (selected.length < count) {
-    for (const cand of candidates) {
-      if (selected.length >= count) break;
-      const key = cand.join(',');
-      if (seenKeys.has(key)) continue;
+        if (enforceCap) {
+          const exceedsCap = cand.some(
+            (n) => !fixedSet.has(n) && (usage.get(n) || 0) >= maxAppearances
+          );
+          if (exceedsCap) continue;
+        }
 
-      const exceedsCap = cand.some(
-        (n) => !fixedSet.has(n) && (usage.get(n) || 0) >= maxAppearances
-      );
-      if (exceedsCap) continue;
+        const tooClose = batch.some((s) => hammingDistance(s, cand) < minDelta);
+        if (tooClose) continue;
 
-      if (selected.some((s) => hammingDistance(s, cand) < 2)) continue;
-
-      seenKeys.add(key);
-      selected.push(cand);
-      for (const n of cand) {
-        usage.set(n, (usage.get(n) || 0) + 1);
+        globallyConsumed.add(key);
+        batch.push(cand);
+        for (const n of cand) {
+          usage.set(n, (usage.get(n) || 0) + 1);
+        }
       }
     }
+
+    currentBatchResult = batch;
+    if (globallyConsumed.size >= rankedUniverse.length) break;
   }
 
-  // Passada 3: Completa exatamente K bilhetes únicos (sem duplicatas) se o universo filtrado for estreito
-  if (selected.length < count) {
-    for (const cand of candidates) {
-      if (selected.length >= count) break;
-      const key = cand.join(',');
-      if (seenKeys.has(key)) continue;
-
-      seenKeys.add(key);
-      selected.push(cand);
-      for (const n of cand) {
-        usage.set(n, (usage.get(n) || 0) + 1);
-      }
-    }
-  }
-
-  return selected;
+  return currentBatchResult;
 }
-
-
 
 export function runV41Engine(
   rawDraws: HistoricalDraw[],
   mode: 'v4_1_elastic_full' | 'v4_1_pure',
   ticketCount = 10,
-  ticketSize = 15
+  ticketSize = 15,
+  batchIndex = 0
 ): EngineOutput {
   const chronological = sortChronological(rawDraws);
   if (chronological.length < 2) {
@@ -431,7 +414,7 @@ export function runV41Engine(
     const leaderSet = new Set(leaders);
     const satellites = info.matrix19.filter((n) => !leaderSet.has(n)).sort((a, b) => a - b);
 
-    const allCandidates = generateCandidateCombinations(
+    const allCandidates = generateFullRankedUniverse(
       info.matrix19,
       [],
       size,
@@ -439,7 +422,7 @@ export function runV41Engine(
       info.state,
       false,
       info.scoreMap,
-      4000
+      25000
     );
 
     const attackTarget = Math.round(K * 0.7);
@@ -455,16 +438,18 @@ export function runV41Engine(
         : allCandidates;
 
     const maxCap = Math.max(1, Math.ceil(0.85 * K));
-    const attackTickets = selectDiverseTickets(
+    const attackTickets = extractBatchFromRankedUniverse(
       attackCandidates.length > 0 ? attackCandidates : allCandidates,
       attackTarget,
+      batchIndex,
       new Set(),
       maxCap,
       3
     );
-    const defenseTickets = selectDiverseTickets(
+    const defenseTickets = extractBatchFromRankedUniverse(
       defenseCandidates.length > 0 ? defenseCandidates : allCandidates,
       defenseTarget,
+      batchIndex,
       new Set(),
       maxCap,
       3
@@ -472,7 +457,7 @@ export function runV41Engine(
 
     const combined = [...attackTickets, ...defenseTickets];
     if (combined.length < K) {
-      const extra = selectDiverseTickets(allCandidates, K, new Set(), maxCap, 3);
+      const extra = extractBatchFromRankedUniverse(allCandidates, K, batchIndex, new Set(), maxCap, 3);
       for (const t of extra) {
         if (combined.length >= K) break;
         if (!combined.some((c) => c.join(',') === t.join(','))) combined.push(t);
@@ -490,11 +475,12 @@ export function runV41Engine(
         fixedNumbers: [],
         leaders,
         satellites,
+        batchNumber: batchIndex + 1,
+        totalValidUniverse: allCandidates.length,
       },
       tickets: combined.slice(0, K),
     };
   }
-
 
   const targetFixedCount = info.state === 'CACA' ? 6 : 5;
   const passesRhythm8 = (n: number) =>
@@ -523,7 +509,7 @@ export function runV41Engine(
   }
 
   const fixedNumbers = Array.from(fixedSet).sort((a, b) => a - b);
-  const candidates = generateCandidateCombinations(
+  const candidates = generateFullRankedUniverse(
     info.matrix19,
     fixedNumbers,
     size,
@@ -531,11 +517,11 @@ export function runV41Engine(
     info.state,
     info.hasVacuumCorridor,
     info.scoreMap,
-    4000
+    25000
   );
 
   const maxCap = Math.max(1, Math.ceil(0.8 * K));
-  const tickets = selectDiverseTickets(candidates, K, fixedSet, maxCap, 3);
+  const tickets = extractBatchFromRankedUniverse(candidates, K, batchIndex, fixedSet, maxCap, 3);
 
   return {
     analysis: {
@@ -546,6 +532,8 @@ export function runV41Engine(
       excluded6: info.excluded6,
       matrix19: info.matrix19,
       fixedNumbers,
+      batchNumber: batchIndex + 1,
+      totalValidUniverse: candidates.length,
     },
     tickets,
   };
@@ -565,6 +553,7 @@ export function runCustomLabEngine(
   const fixedCount = Math.max(0, Math.min(10, options.fixedCount || 0));
   const K = Math.max(1, Math.min(100, options.ticketCount || 5));
   const size = Math.max(15, Math.min(20, options.ticketSize || 15));
+  const batchIndex = Number(options.batchIndex || 0);
 
   const all25 = Array.from({ length: 25 }, (_, i) => i + 1);
   const eiSet = new Set(info.eiNumbers);
@@ -581,7 +570,7 @@ export function runCustomLabEngine(
   );
   const fixedNumbers = fixedCandidates.slice(0, fixedCount).sort((a, b) => a - b);
 
-  const candidates = generateCandidateCombinations(
+  const candidates = generateFullRankedUniverse(
     matrix,
     fixedNumbers,
     size,
@@ -589,11 +578,11 @@ export function runCustomLabEngine(
     'CUSTOM',
     false,
     info.scoreMap,
-    4000
+    25000
   );
 
   const maxCap = Math.max(1, Math.ceil(0.85 * K));
-  const tickets = selectDiverseTickets(candidates, K, new Set(fixedNumbers), maxCap, 3);
+  const tickets = extractBatchFromRankedUniverse(candidates, K, batchIndex, new Set(fixedNumbers), maxCap, 3);
 
   return {
     analysis: {
@@ -604,6 +593,8 @@ export function runCustomLabEngine(
       excluded6: excluded,
       matrix19: matrix,
       fixedNumbers,
+      batchNumber: batchIndex + 1,
+      totalValidUniverse: candidates.length,
     },
     tickets,
   };

@@ -10,6 +10,8 @@ export interface CustomLabOptions {
   fixedCount: number;
   ticketCount: number;
   ticketSize?: number;
+  diversifyBolao?: boolean;
+  batchNumber?: number;
   filters?: {
     parity?: boolean;
     frame?: boolean;
@@ -31,6 +33,9 @@ export interface EngineOutput {
     fixedNumbers: number[];
     leaders?: number[];
     satellites?: number[];
+    convergenceIndex: number;
+    batchNumber: number;
+    diversifyBolao: boolean;
     variableFrequency?: Record<string, number>;
   };
   tickets: number[][];
@@ -121,8 +126,8 @@ function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => numb
 
   const stateReason =
     state === 'CACA'
-      ? `Compressão ativa (${lastRepeated} repetidas / ${lastAbsentReturned} ausentes retornaram no #${lastDraw.contest_number} vs #${prevDraw.contest_number}).`
-      : `Fluxo de descarga (${lastAbsentReturned} ausentes retornaram / ${lastRepeated} repetidas no #${lastDraw.contest_number}).`;
+      ? `${lastRepeated} repetidas no #${lastDraw.contest_number} vs #${prevDraw.contest_number} — janela de alta pressão ativa.`
+      : `${lastAbsentReturned} ausentes retornaram no #${lastDraw.contest_number} — fluxo regular ativo.`;
 
   const last4 = chronological.slice(-4);
   const last8 = chronological.slice(-8);
@@ -135,7 +140,6 @@ function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => numb
   for (let n = 1; n <= 25; n++) {
     freq4.set(n, last4.filter((d) => d.numbers.includes(n)).length);
     freq8.set(n, last8.filter((d) => d.numbers.includes(n)).length);
-    // Perturbação controlada de banda elite (±1.15 pts): alterna empates e vizinhos de pontuação sem degradar qualidade
     tieJitter.set(n, (rng() - 0.5) * 2.3);
 
     let jejum = 0;
@@ -194,6 +198,7 @@ function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => numb
 
     eiNumbers = [...top2, thirdEi];
   }
+  const eiOrderedByHeat = [...eiNumbers];
   eiNumbers.sort((a, b) => a - b);
   const eiSet = new Set(eiNumbers);
 
@@ -227,7 +232,6 @@ function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => numb
     scoreMap.set(n, Number(score.toFixed(2)));
   }
 
-  // Ranking efetivo com micro-rotação na banda de empate (±1.15 pts)
   const effectiveScore = (n: number) =>
     (scoreMap.get(n) || 0) + (tieJitter.get(n) || 0);
 
@@ -250,20 +254,30 @@ function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => numb
 
   const matrix19 = all25.filter((n) => !excludedSet.has(n));
 
+  // Índice de Convergência da Matriz (%) baseado na pontuação espacial Psi média das 19 dezenas
+  const avgPsi =
+    matrix19.reduce((acc, n) => acc + Math.max(0, scoreMap.get(n) || 0), 0) /
+    Math.max(1, matrix19.length);
+  const rawPct = Math.round(78 + (avgPsi / 9.5) * 18);
+  const convergenceIndex = Math.max(76, Math.min(97, rawPct));
+
   return {
     state,
     stateReason,
     targetContestNumber: lastDraw.contest_number + 1,
     lastSet,
     eiNumbers,
+    eiOrderedByHeat,
     excluded6,
     matrix19,
     scoreMap,
     effectiveScore,
     freq8,
     streakAbsent,
+    convergenceIndex,
   };
 }
+
 interface TicketBuilderRules {
   pool: number[];
   fixed: number[];
@@ -285,14 +299,28 @@ function passesTopologyStage(
   state: 'CACA' | 'CRUZEIRO' | 'CUSTOM',
   stage: 1 | 2
 ): boolean {
+  // Máximo 4 consecutivas
   if (countConsecutivesMax(ticket) > 4) return false;
 
   const size = ticket.length;
   const scale = size / 15;
 
+  // ENTREGA 2: Trava de Equilíbrio das 5 Linhas Horizontais (L1 a L5: min 2 e max 4 em 15 dez.)
+  const rowCounts: number[] = Array(5).fill(0);
+  const colCounts: number[] = Array(5).fill(0);
+  for (const n of ticket) {
+    rowCounts[getRow(n)]++;
+    colCounts[getCol(n)]++;
+  }
+  const minRow = size === 15 ? 2 : Math.floor(2 * scale);
+  const maxRow = size === 15 ? 4 : Math.ceil(4 * scale);
+  if (rowCounts.some((v) => v < minRow || v > maxRow)) return false;
+
+  // Paridade
   const odd = ticket.filter((n) => n % 2 !== 0).length;
   if (size === 15 && (odd < 7 || odd > 9)) return false;
 
+  // Soma
   const sum = ticket.reduce((acc, n) => acc + n, 0);
   const minSum = Math.round(166 * scale);
   const maxSum = Math.round(228 * scale);
@@ -309,13 +337,7 @@ function passesTopologyStage(
       if (state === 'CACA' && rep !== 7 && rep !== 8) return false;
       if (state === 'CRUZEIRO' && rep !== 8 && rep !== 9) return false;
 
-      const r: number[] = Array(5).fill(0);
-      const c: number[] = Array(5).fill(0);
-      for (const n of ticket) {
-        r[getRow(n)]++;
-        c[getCol(n)]++;
-      }
-      if (r.some((v) => v < 2 || v > 4) || c.some((v) => v < 2 || v > 4)) return false;
+      if (colCounts.some((v) => v < 2 || v > 4)) return false;
     }
   }
 
@@ -432,6 +454,7 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
     return [...fixed, ...picked].sort((a, b) => a - b);
   }
 
+  // Estágio 1 (25.000 tentativas)
   for (let attempt = 0; attempt < 25000 && selected.length < ticketCount; attempt++) {
     const desiredLeaders = targetLeadersPerTicket?.[selected.length];
     const eligibleVars = variables.filter((n) => (usage.get(n) || 0) < baseVarCap);
@@ -448,6 +471,7 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
     for (const n of full) usage.set(n, (usage.get(n) || 0) + 1);
   }
 
+  // Estágio 2 (25.000 tentativas)
   const stage2Cap = Math.max(baseVarCap, Math.min(ticketCount - 1, baseVarCap + 1));
   for (let attempt = 0; attempt < 25000 && selected.length < ticketCount; attempt++) {
     const eligibleVars = variables.filter((n) => (usage.get(n) || 0) < stage2Cap);
@@ -464,6 +488,7 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
     for (const n of full) usage.set(n, (usage.get(n) || 0) + 1);
   }
 
+  // Estágio 3 (Fechamento Absoluto)
   for (let attempt = 0; attempt < 15000 && selected.length < ticketCount; attempt++) {
     const sortedByLowestUsage = [...variables].sort(
       (a, b) => (usage.get(a) || 0) - (usage.get(b) || 0) || rng() - 0.5
@@ -486,12 +511,13 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
   return { tickets: selected, variableFrequency };
 }
 
-
 export function runV41Engine(
   rawDraws: HistoricalDraw[],
   mode: 'v4_1_elastic_full' | 'v4_1_pure',
   ticketCount = 10,
-  ticketSize = 15
+  ticketSize = 15,
+  diversifyBolao = false,
+  batchNumber = 1
 ): EngineOutput {
   const chronological = sortChronological(rawDraws);
   if (chronological.length < 2) {
@@ -543,6 +569,9 @@ export function runV41Engine(
         fixedNumbers: [],
         leaders,
         satellites,
+        convergenceIndex: info.convergenceIndex,
+        batchNumber,
+        diversifyBolao,
         variableFrequency,
       },
       tickets,
@@ -553,23 +582,38 @@ export function runV41Engine(
   const passesRhythm8 = (n: number) =>
     (info.freq8.get(n) || 0) >= 4 && (info.streakAbsent.get(n) || 0) <= 2;
 
-  const fixedEi = info.eiNumbers.filter(passesRhythm8);
-  const fixedSet = new Set(fixedEi);
+  // ENTREGA 1: Diversificar Lotes Múltiplos (Bolão)
+  // A partir do 2º lote no mesmo concurso, mantém apenas as 2 térmicas principais do termo ei e rotaciona pelo menos 2 das demais fixas
+  const isBolaoRotationActive = diversifyBolao && batchNumber > 1;
+  const coreEi = isBolaoRotationActive
+    ? info.eiOrderedByHeat.slice(0, 2).filter(passesRhythm8)
+    : info.eiNumbers.filter(passesRhythm8);
+
+  const fixedSet = new Set(coreEi);
 
   const absentRanked = [...info.matrix19]
     .filter((n) => !fixedSet.has(n) && !info.lastSet.has(n) && passesRhythm8(n))
     .sort((a, b) => info.effectiveScore(b) - info.effectiveScore(a));
 
-  for (const n of absentRanked) {
-    if (fixedSet.size >= targetFixedCount) break;
-    fixedSet.add(n);
-  }
+  const remainingApproved = [...info.matrix19]
+    .filter((n) => !fixedSet.has(n) && passesRhythm8(n))
+    .sort((a, b) => info.effectiveScore(b) - info.effectiveScore(a));
 
-  if (fixedSet.size < targetFixedCount) {
-    const remainingApproved = [...info.matrix19]
-      .filter((n) => !fixedSet.has(n) && passesRhythm8(n))
-      .sort((a, b) => info.effectiveScore(b) - info.effectiveScore(a));
-    for (const n of remainingApproved) {
+  const candidatePool = Array.from(new Set([...absentRanked, ...remainingApproved]));
+
+  if (isBolaoRotationActive && candidatePool.length > targetFixedCount - fixedSet.size) {
+    // Desloca as 2 primeiras candidatas padrão para rotacionar obrigatoriamente pelo menos 2 fixas
+    const shift = Math.min(2, candidatePool.length - (targetFixedCount - fixedSet.size));
+    const rotatedCandidates = [
+      ...candidatePool.slice(shift),
+      ...candidatePool.slice(0, shift),
+    ];
+    for (const n of rotatedCandidates) {
+      if (fixedSet.size >= targetFixedCount) break;
+      fixedSet.add(n);
+    }
+  } else {
+    for (const n of candidatePool) {
       if (fixedSet.size >= targetFixedCount) break;
       fixedSet.add(n);
     }
@@ -602,6 +646,9 @@ export function runV41Engine(
       excluded6: info.excluded6,
       matrix19: info.matrix19,
       fixedNumbers,
+      convergenceIndex: info.convergenceIndex,
+      batchNumber,
+      diversifyBolao,
       variableFrequency,
     },
     tickets,
@@ -623,6 +670,8 @@ export function runCustomLabEngine(
   const fixedCount = Math.max(0, Math.min(10, options.fixedCount || 0));
   const K = Math.max(1, Math.min(100, options.ticketCount || 5));
   const size = Math.max(15, Math.min(20, options.ticketSize || 15));
+  const diversifyBolao = Boolean(options.diversifyBolao);
+  const batchNumber = Math.max(1, Number(options.batchNumber || 1));
 
   const all25 = Array.from({ length: 25 }, (_, i) => i + 1);
   const eiSet = new Set(info.eiNumbers);
@@ -665,6 +714,9 @@ export function runCustomLabEngine(
       excluded6: excluded,
       matrix19: matrix,
       fixedNumbers,
+      convergenceIndex: info.convergenceIndex,
+      batchNumber,
+      diversifyBolao,
       variableFrequency,
     },
     tickets,

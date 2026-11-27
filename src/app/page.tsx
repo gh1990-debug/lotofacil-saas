@@ -9,7 +9,7 @@ import { LedgerTab } from '@/components/LedgerTab';
 import { DrawsTab } from '@/components/DrawsTab';
 import { ExternalTicketBox } from '@/components/ExternalTicketBox';
 import { AdminUsersPanel } from '@/components/AdminUsersPanel';
-
+import { ExportBar } from '@/components/ExportBar';
 import {
   getPlanById,
   SUPPORT_CONTACTS,
@@ -29,8 +29,9 @@ interface ModeResult {
     fixedNumbers: number[];
     leaders?: number[];
     satellites?: number[];
+    convergenceIndex?: number;
     batchNumber?: number;
-    totalValidUniverse?: number;
+    diversifyBolao?: boolean;
   };
   tickets: number[][];
 }
@@ -62,6 +63,8 @@ export default function LotoEngineApp() {
   const [mode, setMode] = useState<GenerationMode>('v4_1_pure');
   const [ticketCount, setTicketCount] = useState(10);
   const [ticketSize, setTicketSize] = useState(15);
+  const [diversifyBolao, setDiversifyBolao] = useState(false);
+  const [batchCounter, setBatchCounter] = useState<Record<string, number>>({});
   const [cycleGoalInput, setCycleGoalInput] = useState(24);
   const [updatingCycle, setUpdatingCycle] = useState(false);
 
@@ -69,7 +72,6 @@ export default function LotoEngineApp() {
   const [savingSelected, setSavingSelected] = useState(false);
   const [genError, setGenError] = useState('');
   const [resultsByMode, setResultsByMode] = useState<Partial<Record<GenerationMode, ModeResult>>>({});
-  const [batchByMode, setBatchByMode] = useState<Record<string, number>>({});
   const [copiedMsg, setCopiedMsg] = useState('');
   const [showSupport, setShowSupport] = useState(false);
   const [showPlanModal, setShowPlanModal] = useState(false);
@@ -136,15 +138,16 @@ export default function LotoEngineApp() {
     setCopiedMsg('');
     try {
       const latestContest = draws.at(0)?.contest_number || 0;
-      const batchKey = `${mode}_${latestContest}_${ticketSize}_${ticketCount}`;
-      const currentBatch = batchByMode[batchKey] || 0;
+      const batchKey = `${mode}_${latestContest}`;
+      const nextBatchNum = (batchCounter[batchKey] || 0) + 1;
 
       const payload: Record<string, unknown> = {
         userId,
         mode,
         ticketCount,
         ticketSize,
-        batchIndex: currentBatch,
+        diversifyBolao,
+        batchNumber: nextBatchNum,
         saveToLedger: false,
         cycleTargetContests: cycleGoalInput,
       };
@@ -154,7 +157,8 @@ export default function LotoEngineApp() {
           fixedCount: labFixedCount,
           ticketCount,
           ticketSize,
-          batchIndex: currentBatch,
+          diversifyBolao,
+          batchNumber: nextBatchNum,
         };
       }
       const res = await fetch('/api/engine/generate', {
@@ -168,9 +172,9 @@ export default function LotoEngineApp() {
         ...prev,
         [mode]: { analysis: data.analysis, tickets: data.tickets || [] },
       }));
-      setBatchByMode((prev) => ({
+      setBatchCounter((prev) => ({
         ...prev,
-        [batchKey]: currentBatch + 1,
+        [batchKey]: nextBatchNum,
       }));
     } catch (err) {
       setGenError(err instanceof Error ? err.message : 'Erro ao gerar.');
@@ -288,14 +292,12 @@ export default function LotoEngineApp() {
   const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || defaultSizeMetric;
   const sizeOptions = Array.of(15, 16, 17, 18, 19, 20);
 
-  function copyAllTickets() {
-    if (!currentResult || !currentResult.tickets.length) return;
-    const header = `🎯 LOTO ENGINE #${currentResult.analysis.targetContestNumber} (${currentResult.analysis.state})\n`;
-    const body = currentResult.tickets.map((t, i) => `Jogo ${pad2(i + 1)}: ${t.map(pad2).join(' ')}`).join('\n');
-    navigator.clipboard.writeText(header + body);
-    setCopiedMsg('✅ Jogos copiados!');
-    setTimeout(() => setCopiedMsg(''), 3000);
-  }
+  const modeHumanLabel =
+    mode === 'v4_1_elastic_full'
+      ? 'Motor 4.1 Elástico'
+      : mode === 'v4_1_pure'
+      ? 'Motor 4.1 Puro'
+      : 'Laboratório Autoral';
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', paddingBottom: '5.5rem' }}>
@@ -351,7 +353,7 @@ export default function LotoEngineApp() {
           </div>
         )}
 
-                {isAdmin && (
+        {isAdmin && (
           <>
             <div style={{ marginBottom: '0.9rem', padding: '0.75rem 0.9rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem' }}>
               <span>🔒 Cobrança de Assinatura (Paywall):</span>
@@ -362,7 +364,6 @@ export default function LotoEngineApp() {
             <AdminUsersPanel adminId={userId} />
           </>
         )}
-
 
                 {tab === 'gerador' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
@@ -467,15 +468,28 @@ export default function LotoEngineApp() {
               </div>
             </div>
 
-            <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem' }}>
                 <span>Cartões neste clique (Máx: {maxPerClick}):</span>
                 <input type="number" min={1} max={maxPerClick} value={ticketCount} onChange={(e) => setTicketCount(Math.max(1, Number(e.target.value)))} style={{ width: '3.5rem', padding: '0.3rem', borderRadius: '0.35rem', border: '1px solid #930089', backgroundColor: '#09060d', color: '#fff', textAlign: 'center', fontSize: '0.85rem', fontWeight: 700 }} />
               </div>
-              <span style={{ fontSize: '0.7rem', color: '#a1a1aa' }}>✅ Gerações ilimitadas em ordem determinística de performance!</span>
-            </div>
 
-                        <ExternalTicketBox
+              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '0.5rem', borderTop: '1px solid #2e1538', fontSize: '0.78rem', cursor: 'pointer' }}>
+                <div>
+                  <strong style={{ color: '#f0abfc', display: 'block' }}>🛡️ Diversificar Lotes Múltiplos (Bolão)</strong>
+                  <span style={{ color: '#a1a1aa', fontSize: '0.68rem' }}>
+                    Mantém as 2 térmicas ei e rotaciona pelo menos 2 fixas a partir do 2º lote no mesmo concurso.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={diversifyBolao}
+                  onChange={(e) => setDiversifyBolao(e.target.checked)}
+                  style={{ width: '1.15rem', height: '1.15rem', accentColor: '#930089', flexShrink: 0, marginLeft: '0.5rem' }}
+                />
+              </label>
+            </div>
+            <ExternalTicketBox
               key={mode}
               mode={mode}
               defaultContest={nextContestNum}
@@ -492,18 +506,36 @@ export default function LotoEngineApp() {
 
             {currentResult && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
-                <div style={{ padding: '0.95rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem', fontSize: '0.78rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: '#a1a1aa' }}>
-                      Alvo #{currentResult.analysis.targetContestNumber} {currentResult.analysis.batchNumber ? `• Lote #${currentResult.analysis.batchNumber}` : ''}
+                {/* ENTREGA 3: Card de Inteligência da Rodada (UX Premium) */}
+                <div style={{ padding: '0.95rem', borderRadius: '0.85rem', backgroundColor: '#120d18', border: '1.5px solid #930089', display: 'flex', flexDirection: 'column', gap: '0.65rem', fontSize: '0.78rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem' }}>
+                    <span style={{ fontSize: '0.74rem', color: '#d8b4fe', fontWeight: 700 }}>
+                      🧠 Inteligência da Rodada • Alvo #{currentResult.analysis.targetContestNumber} (Lote #{currentResult.analysis.batchNumber || 1})
                     </span>
-                    <strong style={{ color: '#e879f9' }}>
-                      {currentResult.analysis.state === 'CACA' ? '🔥 MODO CAÇA' : currentResult.analysis.state === 'CRUZEIRO' ? '🧭 MODO CRUZEIRO' : '🧪 LABORATÓRIO'}
-                    </strong>
+                    {typeof currentResult.analysis.convergenceIndex === 'number' && (
+                      <span style={{ backgroundColor: '#14532d', color: '#86efac', padding: '0.18rem 0.5rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 800 }}>
+                        📈 Convergência: {currentResult.analysis.convergenceIndex}%
+                      </span>
+                    )}
                   </div>
-                  {currentResult.analysis.stateReason && (
-                    <span style={{ color: '#a1a1aa', fontSize: '0.72rem' }}>{currentResult.analysis.stateReason}</span>
-                  )}
+
+                  {/* Termômetro da Máquina ei */}
+                  <div style={{ padding: '0.65rem', borderRadius: '0.6rem', backgroundColor: '#09060d', border: '1px solid #2e1538', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                    <strong style={{ color: currentResult.analysis.state === 'CACA' ? '#f472b6' : '#38bdf8', fontSize: '0.8rem' }}>
+                      {currentResult.analysis.state === 'CACA'
+                        ? '🔥 MODO CAÇA (6 Fixas — Alvo 14/15)'
+                        : currentResult.analysis.state === 'CRUZEIRO'
+                        ? '🧭 MODO CRUZEIRO (5 Fixas — Frequência)'
+                        : '🧪 LABORATÓRIO AUTORAL'}
+                    </strong>
+                    {currentResult.analysis.stateReason && (
+                      <span style={{ color: '#a1a1aa', fontSize: '0.72rem' }}>
+                        {currentResult.analysis.stateReason}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Mapa Rápido da Rodada */}
                   {currentResult.analysis.eiNumbers && currentResult.analysis.eiNumbers.length > 0 && (
                     <div><strong style={{ color: '#38bdf8' }}>Termo ei (3): </strong>{currentResult.analysis.eiNumbers.map(pad2).join(' - ')}</div>
                   )}
@@ -521,15 +553,21 @@ export default function LotoEngineApp() {
 
                 {currentResult.tickets.length > 0 && (
                   <>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-                      <button type="button" onClick={copyAllTickets} style={{ padding: '0.75rem 0.5rem', borderRadius: '0.65rem', border: '1px solid #3b1747', backgroundColor: '#1d1129', color: '#fff', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
-                        📋 Copiar ({currentResult.tickets.length})
-                      </button>
-                      <button type="button" disabled={savingSelected} onClick={handleSaveSelectedToLedger} style={{ padding: '0.75rem 0.5rem', borderRadius: '0.65rem', border: 'none', backgroundColor: '#16a34a', color: '#fff', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer' }}>
-                        {savingSelected ? 'Salvando...' : `💾 Salvar (${currentResult.tickets.length}) no Caixa`}
-                      </button>
-                    </div>
-                    {copiedMsg && <div style={{ textAlign: 'center', fontSize: '0.8rem', color: '#4ade80' }}>{copiedMsg}</div>}
+                    {/* Barra de Exportação no Topo */}
+                    <ExportBar
+                      tickets={currentResult.tickets}
+                      targetContest={currentResult.analysis.targetContestNumber}
+                      modeLabel={modeHumanLabel}
+                      stateLabel={currentResult.analysis.state}
+                      fixedNumbers={currentResult.analysis.fixedNumbers}
+                      excludedNumbers={currentResult.analysis.excluded6}
+                      lastDrawNumbers={latestDraw?.numbers || []}
+                      savingSelected={savingSelected}
+                      onSaveSelected={handleSaveSelectedToLedger}
+                    />
+
+                    {copiedMsg && <div style={{ textAlign: 'center', fontSize: '0.8rem', color: '#4ade80', fontWeight: 700 }}>{copiedMsg}</div>}
+
                     {currentResult.tickets.map((t, idx) => (
                       <TicketCard
                         key={`${idx}-${t.join('-')}`}
@@ -539,6 +577,19 @@ export default function LotoEngineApp() {
                         onRemove={() => handleRemoveGeneratedTicket(idx)}
                       />
                     ))}
+
+                    {/* Barra de Exportação na Base */}
+                    <ExportBar
+                      tickets={currentResult.tickets}
+                      targetContest={currentResult.analysis.targetContestNumber}
+                      modeLabel={modeHumanLabel}
+                      stateLabel={currentResult.analysis.state}
+                      fixedNumbers={currentResult.analysis.fixedNumbers}
+                      excludedNumbers={currentResult.analysis.excluded6}
+                      lastDrawNumbers={latestDraw?.numbers || []}
+                      savingSelected={savingSelected}
+                      onSaveSelected={handleSaveSelectedToLedger}
+                    />
                   </>
                 )}
               </div>
@@ -587,3 +638,5 @@ export default function LotoEngineApp() {
     </div>
   );
 }
+
+            

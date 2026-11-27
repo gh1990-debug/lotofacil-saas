@@ -155,21 +155,56 @@ export function LedgerTab({
             textAlign: 'center',
           }}
         >
-          <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#09060d', border: '1px solid #2e1538' }}>
-            <span style={{ display: 'block', fontSize: '0.68rem', color: '#a1a1aa' }}>Investido</span>
-            <strong style={{ fontSize: '0.85rem', color: '#fca5a5' }}>{formatBRL(invested)}</strong>
+                  <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr 1fr',
+            gap: '0.45rem',
+            textAlign: 'center',
+          }}
+        >
+          {/* Investido -> Vermelho */}
+          <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#fef2f2', border: '1px solid #fca5a5' }}>
+            <span style={{ display: 'block', fontSize: '0.68rem', color: '#991b1b', fontWeight: 700 }}>Investido</span>
+            <strong style={{ fontSize: '0.86rem', color: '#dc2626' }}>{formatBRL(invested)}</strong>
           </div>
-          <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#09060d', border: '1px solid #2e1538' }}>
-            <span style={{ display: 'block', fontSize: '0.68rem', color: '#a1a1aa' }}>Prêmios</span>
-            <strong style={{ fontSize: '0.85rem', color: '#86efac' }}>{formatBRL(won)}</strong>
+
+          {/* Prêmios -> Verde */}
+          <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#f0fdf4', border: '1px solid #86efac' }}>
+            <span style={{ display: 'block', fontSize: '0.68rem', color: '#166534', fontWeight: 700 }}>Prêmios</span>
+            <strong style={{ fontSize: '0.86rem', color: '#16a34a' }}>{formatBRL(won)}</strong>
           </div>
-          <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#09060d', border: '1px solid #2e1538' }}>
-            <span style={{ display: 'block', fontSize: '0.68rem', color: '#a1a1aa' }}>Saldo Líquido</span>
-            <strong style={{ fontSize: '0.85rem', color: netProfit >= 0 ? '#4ade80' : '#f87171' }}>
+
+          {/* Saldo Líquido -> Dourado se positivo / Vermelho claro se negativo */}
+          <div
+            style={{
+              padding: '0.55rem',
+              borderRadius: '0.5rem',
+              backgroundColor: netProfit >= 0 ? '#fefce8' : '#fff1f2',
+              border: netProfit >= 0 ? '1px solid #facc15' : '1px solid #fda4af',
+            }}
+          >
+            <span
+              style={{
+                display: 'block',
+                fontSize: '0.68rem',
+                color: netProfit >= 0 ? '#854d0e' : '#9f1239',
+                fontWeight: 700,
+              }}
+            >
+              Saldo Líquido
+            </span>
+            <strong
+              style={{
+                fontSize: '0.86rem',
+                color: netProfit >= 0 ? '#ca8a04' : '#e11d48',
+              }}
+            >
               {formatBRL(netProfit)}
             </strong>
           </div>
         </div>
+
 
         {activeCycle && (
           <button

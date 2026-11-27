@@ -126,7 +126,7 @@ function sortChronological(rawDraws: HistoricalDraw[]): HistoricalDraw[] {
     .sort((a, b) => a.contest_number - b.contest_number);
 }
 
-function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => number) {
+function analyzeControlledPools(chronological: HistoricalDraw[], rng: () => number) {
   const lastDraw = chronological.at(-1)!;
   const prevDraw = chronological.at(-2)!;
   const lastSet = new Set(lastDraw.numbers);
@@ -176,37 +176,7 @@ function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => numb
     streakAbsent.set(n, jejum);
   }
 
-  const all25 = Array.from({ length: 25 }, (_, i) => i + 1);
-
-  // 1. RODÍZIO ORGÂNICO DO TERMO ei:
-  // Ordena todas as 25 por calor térmico e aplica Roleta Ponderada no Top 7 (35 combinações orgânicas possíveis)
-  const thermalScored = [...all25]
-    .map((n) => {
-      const f4 = freq4.get(n) || 0;
-      const f8 = freq8.get(n) || 0;
-      const inertia = lastSet.has(n) ? 1.1 : 0;
-      const heat =
-        state === 'CACA'
-          ? f4 * 2.5 + inertia + f8 * 0.5
-          : f4 * 2.2 + (f4 === 2 && lastSet.has(n) ? 1.3 : 0) + f8 * 0.55;
-      return { n, heat };
-    })
-    .sort((a, b) => b.heat - a.heat);
-
-  const eliteThermalPool = thermalScored.slice(0, 7);
-  const pickedEiItems = weightedPickFromItems(
-    eliteThermalPool,
-    3,
-    (item) => Math.pow(item.heat, 1.35),
-    rng
-  );
-  const eiOrderedByHeat = [...pickedEiItems]
-    .sort((a, b) => b.heat - a.heat)
-    .map((x) => x.n);
-  const eiNumbers = [...eiOrderedByHeat].sort((a, b) => a - b);
-  const eiSet = new Set(eiNumbers);
-
-  // 2. ENTROPIA ESPACIAL (Psi)
+  // Entropia Espacial (Psi) determinística
   const rowHitsLast: number[] = Array(5).fill(0);
   const colHitsLast: number[] = Array(5).fill(0);
   for (const n of lastDraw.numbers) {
@@ -237,30 +207,76 @@ function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => numb
     scoreMap.set(n, Number(score.toFixed(2)));
   }
 
-  // 3. RODÍZIO ORGÂNICO DAS 6 EXCLUÍDAS:
-  // Seleciona as 10 piores candidatas elegíveis (respeitando Trava Soberana ei e ausentes no Modo Caça)
-  // e sorteia 6 por roleta ponderada inversa (210 combinações orgânicas)
-  const eligibleToExclude = [...all25]
-    .filter((n) => !eiSet.has(n) && (state === 'CACA' ? lastSet.has(n) : true))
-    .sort((a, b) => (scoreMap.get(a) || 0) - (scoreMap.get(b) || 0));
+  const all25 = Array.from({ length: 25 }, (_, i) => i + 1);
 
-  const worstPool = eligibleToExclude.slice(0, 10);
-  const maxWorstScore = Math.max(...worstPool.map((n) => scoreMap.get(n) || 0), 1);
-  const excluded6 = weightedPickFromItems(
-    worstPool,
-    6,
-    (n) => Math.pow(maxWorstScore - (scoreMap.get(n) || 0) + 1.5, 1.4),
+  // 1. POOL ei (3 Vagas: 2 Âncoras Rígidas + 3ª Vaga em Rotação Estreita dentre 3 candidatas)
+  const thermalRanked = [...all25].sort((a, b) => {
+    const f4Diff = (freq4.get(b) || 0) - (freq4.get(a) || 0);
+    if (f4Diff !== 0) return f4Diff;
+    const inLastDiff = (lastSet.has(b) ? 1 : 0) - (lastSet.has(a) ? 1 : 0);
+    if (inLastDiff !== 0) return inLastDiff;
+    const f8Diff = (freq8.get(b) || 0) - (freq8.get(a) || 0);
+    if (f8Diff !== 0) return f8Diff;
+    return (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0);
+  });
+
+  const eiAnchors = thermalRanked.slice(0, 2);
+  let thirdPool: number[] = [];
+  if (state === 'CACA') {
+    thirdPool = thermalRanked.slice(2, 5);
+  } else {
+    const thirdThermal = thermalRanked.at(2);
+    const activeInertias = thermalRanked.filter(
+      (n) => !eiAnchors.includes(n) && n !== thirdThermal && (freq4.get(n) || 0) === 2 && lastSet.has(n)
+    );
+    const fallbackPool = thermalRanked.filter((n) => !eiAnchors.includes(n) && n !== thirdThermal);
+    thirdPool = Array.from(
+      new Set([
+        ...(thirdThermal ? [thirdThermal] : []),
+        ...(activeInertias.length > 0 ? activeInertias : fallbackPool).slice(0, 2),
+      ])
+    ).slice(0, 3);
+  }
+
+  const pickedThirdEi = weightedPickFromItems(
+    thirdPool,
+    1,
+    (n) => Math.max(0.5, (scoreMap.get(n) || 0) + (freq8.get(n) || 0) + 2),
     rng
-  ).sort((a, b) => a - b);
+  );
+  const eiOrderedByHeat = [...eiAnchors, ...pickedThirdEi];
+  const eiNumbers = [...eiOrderedByHeat].sort((a, b) => a - b);
+  const eiSet = new Set(eiNumbers);
 
+  // Ranking global DESC pelo score Psi
+  const rankedDescPsi = [...all25].sort(
+    (a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0) || a - b
+  );
+
+  // 2. POOL DE EXCLUÍDAS (6 Vagas: 4 Âncoras Piores + 2 Vagas em Rotação Estreita dentre as 4 de borda inferior)
+  const eligibleToExcludeAsc = [...rankedDescPsi]
+    .filter((n) => !eiSet.has(n) && (state === 'CACA' ? lastSet.has(n) : true))
+    .reverse();
+
+  const excludedAnchors = eligibleToExcludeAsc.slice(0, 4);
+  const borderPool = eligibleToExcludeAsc.slice(4, 8);
+  const maxBorderScore = Math.max(...borderPool.map((n) => scoreMap.get(n) || 0), 1);
+
+  const pickedBorderExcluded = weightedPickFromItems(
+    borderPool,
+    2,
+    (n) => maxBorderScore - (scoreMap.get(n) || 0) + 1.5,
+    rng
+  );
+
+  const excluded6 = [...excludedAnchors, ...pickedBorderExcluded].sort((a, b) => a - b);
   const excludedSet = new Set(excluded6);
   const matrix19 = all25.filter((n) => !excludedSet.has(n));
 
   const avgPsi =
     matrix19.reduce((acc, n) => acc + Math.max(0, scoreMap.get(n) || 0), 0) /
     Math.max(1, matrix19.length);
-  const rawPct = Math.round(78 + (avgPsi / 9.5) * 18);
-  const convergenceIndex = Math.max(76, Math.min(97, rawPct));
+  const convergenceIndex = Math.max(76, Math.min(97, Math.round(78 + (avgPsi / 9.5) * 18)));
 
   return {
     state,
@@ -278,7 +294,7 @@ function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => numb
   };
 }
 
-interface TicketBuilderRules {
+interface SetCoverRules {
   pool: number[];
   fixed: number[];
   ticketCount: number;
@@ -293,17 +309,19 @@ interface TicketBuilderRules {
   rng: () => number;
 }
 
-function passesTopologyStage(
+function passesStrictTopology(
   ticket: number[],
   lastSet: Set<number>,
   state: 'CACA' | 'CRUZEIRO' | 'CUSTOM',
-  stage: 1 | 2
+  strictPhase: boolean
 ): boolean {
+  // Máximo 4 consecutivas
   if (countConsecutivesMax(ticket) > 4) return false;
 
   const size = ticket.length;
   const scale = size / 15;
 
+  // 2 a 4 dezenas em cada uma das 5 linhas horizontais (L1..L5)
   const rowCounts: number[] = Array(5).fill(0);
   const colCounts: number[] = Array(5).fill(0);
   for (const n of ticket) {
@@ -314,70 +332,86 @@ function passesTopologyStage(
   const maxRow = size === 15 ? 4 : Math.ceil(4 * scale);
   if (rowCounts.some((v) => v < minRow || v > maxRow)) return false;
 
+  // Paridade 7I/8P a 9I/6P
   const odd = ticket.filter((n) => n % 2 !== 0).length;
   if (size === 15 && (odd < 7 || odd > 9)) return false;
 
+  // Moldura 9-11
+  const frame = ticket.filter((n) => FRAME_SET.has(n)).length;
+  const minFrame = Math.round(9 * scale);
+  const maxFrame = Math.min(16, Math.round(11 * scale));
+  if (frame < minFrame || frame > maxFrame) return false;
+
+  // Soma 166-228
   const sum = ticket.reduce((acc, n) => acc + n, 0);
   const minSum = Math.round(166 * scale);
   const maxSum = Math.round(228 * scale);
   if (sum < minSum || sum > maxSum) return false;
 
-  if (stage === 1) {
-    const frame = ticket.filter((n) => FRAME_SET.has(n)).length;
-    const minFrame = Math.round(9 * scale);
-    const maxFrame = Math.min(16, Math.round(11 * scale));
-    if (frame < minFrame || frame > maxFrame) return false;
-
-    if (size === 15) {
-      const rep = ticket.filter((n) => lastSet.has(n)).length;
-      if (state === 'CACA' && rep !== 7 && rep !== 8) return false;
-      if (state === 'CRUZEIRO' && rep !== 8 && rep !== 9) return false;
-
-      if (colCounts.some((v) => v < 2 || v > 4)) return false;
-    }
+  if (strictPhase && size === 15) {
+    const rep = ticket.filter((n) => lastSet.has(n)).length;
+    if (state === 'CACA' && rep !== 7 && rep !== 8) return false;
+    if (state === 'CRUZEIRO' && rep !== 8 && rep !== 9) return false;
+    if (colCounts.some((v) => v < 2 || v > 4)) return false;
   }
 
   return true;
 }
 
-function rouletteDrawWithoutReplacement(
-  candidates: number[],
-  pickCount: number,
-  usage: Map<number, number>,
+function generateValidatedUniverse(
+  pool: number[],
+  fixed: number[],
+  ticketSize: number,
+  lastSet: Set<number>,
+  state: 'CACA' | 'CRUZEIRO' | 'CUSTOM',
   scoreMap: Map<number, number>,
-  rng: () => number
-): number[] | null {
-  if (candidates.length < pickCount) return null;
-  const remaining = [...candidates];
-  const chosen: number[] = [];
+  rng: () => number,
+  targetPoolSize = 600
+): number[][] {
+  const fixedSet = new Set(fixed);
+  const variables = pool.filter((n) => !fixedSet.has(n));
+  const needed = ticketSize - fixed.length;
+  if (needed < 0 || variables.length < needed) return [];
 
-  for (let k = 0; k < pickCount; k++) {
-    const weights = remaining.map((n) => {
-      const baseScore = Math.max(0.5, (scoreMap.get(n) || 0) + 3.0);
-      const usedCount = usage.get(n) || 0;
-      return baseScore / (1 + usedCount * 1.5);
-    });
+  const validTickets: number[][] = [];
+  const seenKeys = new Set<string>();
 
-    const totalWeight = weights.reduce((acc, w) => acc + w, 0);
-    let r = rng() * totalWeight;
-    let pickedIndex = remaining.length - 1;
+  // Amostragem ponderada pelo score Psi para coletar até 600 candidatos topológicos
+  for (let attempt = 0; attempt < 22000 && validTickets.length < targetPoolSize; attempt++) {
+    const strictPhase = attempt < 15000;
+    const pickedVars = weightedPickFromItems(
+      variables,
+      needed,
+      (n) => Math.max(0.5, (scoreMap.get(n) || 0) + 3.5),
+      rng
+    );
+    const full = [...fixed, ...pickedVars].sort((a, b) => a - b);
+    const key = full.join(',');
+    if (seenKeys.has(key)) continue;
 
-    for (let i = 0; i < remaining.length; i++) {
-      r -= weights[i];
-      if (r <= 0) {
-        pickedIndex = i;
-        break;
-      }
-    }
+    if (!passesStrictTopology(full, lastSet, state, strictPhase)) continue;
 
-    chosen.push(remaining[pickedIndex]);
-    remaining.splice(pickedIndex, 1);
+    seenKeys.add(key);
+    validTickets.push(full);
   }
 
-  return chosen;
+  // Fallback garantindo que mesmo em cenários muito restritos tenhamos candidatos válidos
+  if (validTickets.length < 30) {
+    for (let attempt = 0; attempt < 10000 && validTickets.length < 150; attempt++) {
+      const pickedVars = weightedPickFromItems(variables, needed, () => 1, rng);
+      const full = [...fixed, ...pickedVars].sort((a, b) => a - b);
+      const key = full.join(',');
+      if (seenKeys.has(key)) continue;
+      if (countConsecutivesMax(full) > 4) continue;
+      seenKeys.add(key);
+      validTickets.push(full);
+    }
+  }
+
+  return validTickets;
 }
 
-function buildStochasticTickets(rules: TicketBuilderRules): {
+function buildGreedySetCoverTickets(rules: SetCoverRules): {
   tickets: number[][];
   variableFrequency: Record<string, number>;
 } {
@@ -398,10 +432,16 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
 
   const fixedSet = new Set(fixed);
   const variables = pool.filter((n) => !fixedSet.has(n));
-  const needed = ticketSize - fixed.length;
-  if (needed < 0 || variables.length < needed) {
-    return { tickets: [], variableFrequency: {} };
-  }
+  const universe = generateValidatedUniverse(
+    pool,
+    fixed,
+    ticketSize,
+    lastSet,
+    state,
+    scoreMap,
+    rng,
+    600
+  );
 
   const baseVarCap =
     typeof explicitMaxVarCap === 'number'
@@ -411,88 +451,89 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
   const usage = new Map<number, number>();
   for (const n of pool) usage.set(n, 0);
 
+  const pairCoverage = new Map<string, number>();
   const selected: number[][] = [];
-  const seenKeys = new Set<string>();
+  const selectedKeys = new Set<string>();
 
-  function sampleCandidate(
-    eligibleVars: number[],
-    desiredLeaders?: number
-  ): number[] | null {
-    if (eligibleVars.length < needed) return null;
+  const preferredDelta = ticketCount > 12 ? 2 : 3;
 
-    if (leaderSet && typeof desiredLeaders === 'number' && ticketSize === 15) {
-      const leadersPool = eligibleVars.filter((n) => leaderSet.has(n));
-      const satsPool = eligibleVars.filter((n) => !leaderSet.has(n));
-      const satNeeded = needed - desiredLeaders;
-      if (leadersPool.length >= desiredLeaders && satsPool.length >= satNeeded) {
-        const pickedLeaders = rouletteDrawWithoutReplacement(
-          leadersPool,
-          desiredLeaders,
-          usage,
-          scoreMap,
-          rng
-        );
-        const pickedSats = rouletteDrawWithoutReplacement(
-          satsPool,
-          satNeeded,
-          usage,
-          scoreMap,
-          rng
-        );
-        if (pickedLeaders && pickedSats) {
-          return [...fixed, ...pickedLeaders, ...pickedSats].sort((a, b) => a - b);
-        }
+  function scoreCandidateCoverage(ticket: number[]): number {
+    const varsInTicket = ticket.filter((n) => !fixedSet.has(n));
+    let pairScore = 0;
+    for (let i = 0; i < varsInTicket.length; i++) {
+      for (let j = i + 1; j < varsInTicket.length; j++) {
+        const pairKey = `${varsInTicket[i]}-${varsInTicket[j]}`;
+        const timesCovered = pairCoverage.get(pairKey) || 0;
+        pairScore += 1 / (1 + timesCovered);
       }
     }
 
-    const picked = rouletteDrawWithoutReplacement(eligibleVars, needed, usage, scoreMap, rng);
-    if (!picked) return null;
-    return [...fixed, ...picked].sort((a, b) => a - b);
+    let balanceBonus = 0;
+    for (const v of varsInTicket) {
+      const used = usage.get(v) || 0;
+      balanceBonus += 1 / (1 + used);
+    }
+
+    return pairScore + balanceBonus * 1.8;
   }
 
-  for (let attempt = 0; attempt < 6000 && selected.length < ticketCount; attempt++) {
-    const desiredLeaders = targetLeadersPerTicket?.[selected.length];
-    const eligibleVars = variables.filter((n) => (usage.get(n) || 0) < baseVarCap);
-    const full = sampleCandidate(eligibleVars, desiredLeaders);
-    if (!full) break;
+  for (let i = 0; i < ticketCount; i++) {
+    const desiredLeaders = targetLeadersPerTicket?.[i];
+    let bestCandidate: number[] | null = null;
+    let bestScore = -1;
 
-    const key = full.join(',');
-    if (seenKeys.has(key)) continue;
-    if (selected.some((prev) => hammingDistance(prev, full) < 3)) continue;
-    if (!passesTopologyStage(full, lastSet, state, 1)) continue;
-
-    seenKeys.add(key);
-    selected.push(full);
-    for (const n of full) usage.set(n, (usage.get(n) || 0) + 1);
-  }
-
-  const stage2Cap = Math.max(baseVarCap, Math.min(ticketCount - 1, baseVarCap + 1));
-  for (let attempt = 0; attempt < 5000 && selected.length < ticketCount; attempt++) {
-    const eligibleVars = variables.filter((n) => (usage.get(n) || 0) < stage2Cap);
-    const full = sampleCandidate(eligibleVars.length >= needed ? eligibleVars : variables);
-    if (!full) break;
-
-    const key = full.join(',');
-    if (seenKeys.has(key)) continue;
-    if (selected.some((prev) => hammingDistance(prev, full) < 2)) continue;
-    if (!passesTopologyStage(full, lastSet, state, 2)) continue;
-
-    seenKeys.add(key);
-    selected.push(full);
-    for (const n of full) usage.set(n, (usage.get(n) || 0) + 1);
-  }
-
-  for (let attempt = 0; attempt < 3000 && selected.length < ticketCount; attempt++) {
-    const sortedByLowestUsage = [...variables].sort(
-      (a, b) => (usage.get(a) || 0) - (usage.get(b) || 0) || rng() - 0.5
+    const deltaSteps = Array.of(preferredDelta, 2, 1).filter(
+      (d, idx, arr) => arr.indexOf(d) === idx
     );
-    const full = [...fixed, ...sortedByLowestUsage.slice(0, needed)].sort((a, b) => a - b);
-    const key = full.join(',');
-    if (seenKeys.has(key)) continue;
 
-    seenKeys.add(key);
-    selected.push(full);
-    for (const n of full) usage.set(n, (usage.get(n) || 0) + 1);
+    for (const minDelta of deltaSteps) {
+      const cap = minDelta === preferredDelta ? baseVarCap : Math.min(ticketCount - 1, baseVarCap + 1);
+
+      for (const cand of universe) {
+        const key = cand.join(',');
+        if (selectedKeys.has(key)) continue;
+
+        if (minDelta >= 2) {
+          const exceedsCap = cand.some(
+            (n) => !fixedSet.has(n) && (usage.get(n) || 0) >= cap
+          );
+          if (exceedsCap) continue;
+        }
+
+        if (selected.some((prev) => hammingDistance(prev, cand) < minDelta)) continue;
+
+        let leaderBonus = 0;
+        if (leaderSet && typeof desiredLeaders === 'number' && ticketSize === 15) {
+          const leadersCount = cand.filter((n) => leaderSet.has(n)).length;
+          if (leadersCount === desiredLeaders) leaderBonus = 3.5;
+        }
+
+        const totalCovScore = scoreCandidateCoverage(cand) + leaderBonus;
+        if (totalCovScore > bestScore) {
+          bestScore = totalCovScore;
+          bestCandidate = cand;
+        }
+      }
+
+      if (bestCandidate) break;
+    }
+
+    if (bestCandidate) {
+      selectedKeys.add(bestCandidate.join(','));
+      selected.push(bestCandidate);
+
+      for (const n of bestCandidate) {
+        usage.set(n, (usage.get(n) || 0) + 1);
+      }
+
+      const varsInBest = bestCandidate.filter((n) => !fixedSet.has(n));
+      for (let a = 0; a < varsInBest.length; a++) {
+        for (let b = a + 1; b < varsInBest.length; b++) {
+          const pairKey = `${varsInBest[a]}-${varsInBest[b]}`;
+          pairCoverage.set(pairKey, (pairCoverage.get(pairKey) || 0) + 1);
+        }
+      }
+    }
   }
 
   const variableFrequency: Record<string, number> = {};
@@ -518,21 +559,27 @@ export function runV41Engine(
   }
 
   const rng = createStochasticRng();
-  const info = analyzeHistoricalState(chronological, rng);
+  const info = analyzeControlledPools(chronological, rng);
   const K = Math.max(1, Math.min(100, ticketCount));
   const size = Math.max(15, Math.min(20, ticketSize));
 
   if (mode === 'v4_1_pure') {
     const eiSet = new Set(info.eiNumbers);
-    const nonEiPool = [...info.matrix19].filter((n) => !eiSet.has(n));
-    const extraLeaders = weightedPickFromItems(
-      nonEiPool,
-      6,
+    const nonEiRanked = [...info.matrix19]
+      .filter((n) => !eiSet.has(n))
+      .sort((a, b) => (info.scoreMap.get(b) || 0) - (info.scoreMap.get(a) || 0) || a - b);
+
+    // 4 Líderes Âncoras + 2 Líderes rotacionados dentre as próximas 4 melhores
+    const leaderAnchors = nonEiRanked.slice(0, 4);
+    const leaderRotationPool = nonEiRanked.slice(4, 8);
+    const pickedExtraLeaders = weightedPickFromItems(
+      leaderRotationPool,
+      2,
       (n) => Math.max(0.5, (info.scoreMap.get(n) || 0) + 2.5),
       rng
     );
 
-    const leaders = [...info.eiNumbers, ...extraLeaders].sort((a, b) => a - b);
+    const leaders = [...info.eiNumbers, ...leaderAnchors, ...pickedExtraLeaders].sort((a, b) => a - b);
     const leaderSet = new Set(leaders);
     const satellites = info.matrix19.filter((n) => !leaderSet.has(n)).sort((a, b) => a - b);
 
@@ -541,7 +588,7 @@ export function runV41Engine(
       idx < attackTarget ? 8 : 6
     );
 
-    const { tickets, variableFrequency } = buildStochasticTickets({
+    const { tickets, variableFrequency } = buildGreedySetCoverTickets({
       pool: info.matrix19,
       fixed: [],
       ticketCount: K,
@@ -579,43 +626,45 @@ export function runV41Engine(
   const passesRhythm8 = (n: number) =>
     (info.freq8.get(n) || 0) >= 4 && (info.streakAbsent.get(n) || 0) <= 2;
 
-  // 4. RODÍZIO ORGÂNICO DAS FIXAS RITMO 8:
-  // Mantém a base térmica ei aprovada no Ritmo 8 e sorteia as demais fixas por roleta ponderada
-  // dentre TODAS as dezenas aprovadas no Ritmo 8 dentro da Matriz de 19
-  const isBolaoRotationActive = diversifyBolao && batchNumber > 1;
-  const coreEi = isBolaoRotationActive
+  // Todas as candidatas aprovadas no Filtro de Ritmo de 8 Jogos ordenadas por score Psi DESC
+  const approvedRhythm8 = [...info.matrix19]
+    .filter(passesRhythm8)
+    .sort((a, b) => {
+      const eiDiff = (info.eiNumbers.includes(b) ? 1 : 0) - (info.eiNumbers.includes(a) ? 1 : 0);
+      if (eiDiff !== 0) return eiDiff;
+      const absDiff = (!info.lastSet.has(b) ? 1 : 0) - (!info.lastSet.has(a) ? 1 : 0);
+      if (absDiff !== 0) return absDiff;
+      return (info.scoreMap.get(b) || 0) - (info.scoreMap.get(a) || 0) || a - b;
+    });
+
+  // Se Diversificar Bolão ativo a partir do Lote #2, ancora apenas as 2 térmicas ei e rotaciona o restante
+  const isBolaoRotation = diversifyBolao && batchNumber > 1;
+  const anchorCount = isBolaoRotation ? 2 : Math.min(3, approvedRhythm8.length);
+  const fixedAnchors = isBolaoRotation
     ? info.eiOrderedByHeat.slice(0, 2).filter(passesRhythm8)
-    : info.eiNumbers.filter(passesRhythm8);
+    : approvedRhythm8.slice(0, anchorCount);
 
-  const fixedSet = new Set(coreEi);
+  const remainingApproved = approvedRhythm8.filter((n) => !fixedAnchors.includes(n));
+  const rotationPool = isBolaoRotation
+    ? remainingApproved.slice(2, 7)
+    : remainingApproved.slice(0, 5);
 
-  const approvedPool = [...info.matrix19].filter(
-    (n) => !fixedSet.has(n) && passesRhythm8(n)
-  );
-
-  const neededFixed = Math.max(0, targetFixedCount - fixedSet.size);
+  const neededExtraFixed = Math.max(0, targetFixedCount - fixedAnchors.length);
   const pickedExtraFixed = weightedPickFromItems(
-    approvedPool,
-    neededFixed,
-    (n) => {
-      const absentBonus = !info.lastSet.has(n) ? 2.5 : 1.0;
-      const psi = Math.max(0.5, (info.scoreMap.get(n) || 0) + 2.0);
-      return absentBonus * psi;
-    },
+    rotationPool.length >= neededExtraFixed ? rotationPool : remainingApproved,
+    neededExtraFixed,
+    (n) => Math.max(0.5, (info.scoreMap.get(n) || 0) + 2.5),
     rng
   );
 
-  for (const n of pickedExtraFixed) {
-    fixedSet.add(n);
-  }
+  const fixedNumbers = [...fixedAnchors, ...pickedExtraFixed].sort((a, b) => a - b);
 
-  const fixedNumbers = Array.from(fixedSet).sort((a, b) => a - b);
   const variaveisCount = info.matrix19.length - fixedNumbers.length;
   const vagasPorBilhete = size - fixedNumbers.length;
   const mediaExata = Math.ceil((K * vagasPorBilhete) / Math.max(1, variaveisCount));
   const maxAparicoesVariavel = K > 1 ? Math.min(K - 1, mediaExata + 1) : 1;
 
-  const { tickets, variableFrequency } = buildStochasticTickets({
+  const { tickets, variableFrequency } = buildGreedySetCoverTickets({
     pool: info.matrix19,
     fixed: fixedNumbers,
     ticketCount: K,
@@ -655,7 +704,7 @@ export function runCustomLabEngine(
   }
 
   const rng = createStochasticRng();
-  const info = analyzeHistoricalState(chronological, rng);
+  const info = analyzeControlledPools(chronological, rng);
   const matrixSize = Math.max(17, Math.min(25, options.matrixSize || 19));
   const fixedCount = Math.max(0, Math.min(10, options.fixedCount || 0));
   const K = Math.max(1, Math.min(100, options.ticketCount || 5));
@@ -665,31 +714,33 @@ export function runCustomLabEngine(
 
   const all25 = Array.from({ length: 25 }, (_, i) => i + 1);
   const eiSet = new Set(info.eiNumbers);
-  const othersPool = all25.filter((n) => !eiSet.has(n));
-  const pickedMatrixOthers = weightedPickFromItems(
-    othersPool,
-    matrixSize - 3,
-    (n) => Math.max(0.5, (info.scoreMap.get(n) || 0) + 3.0),
-    rng
-  );
+  const othersRanked = all25
+    .filter((n) => !eiSet.has(n))
+    .sort((a, b) => (info.scoreMap.get(b) || 0) - (info.scoreMap.get(a) || 0) || a - b);
 
-  const matrix = [...info.eiNumbers, ...pickedMatrixOthers].sort((a, b) => a - b);
+  const matrix = [...info.eiNumbers, ...othersRanked.slice(0, matrixSize - 3)].sort((a, b) => a - b);
   const matrixSet = new Set(matrix);
   const excluded = all25.filter((n) => !matrixSet.has(n));
 
-  const fixedNumbers = weightedPickFromItems(
-    matrix,
-    fixedCount,
-    (n) => Math.max(0.5, (info.scoreMap.get(n) || 0) + 3.0),
+  const rankedMatrix = [...matrix].sort(
+    (a, b) => (info.scoreMap.get(b) || 0) - (info.scoreMap.get(a) || 0) || a - b
+  );
+  const anchorFixed = rankedMatrix.slice(0, Math.min(3, fixedCount));
+  const rotationPool = rankedMatrix.slice(anchorFixed.length, anchorFixed.length + 5);
+  const extraFixed = weightedPickFromItems(
+    rotationPool,
+    Math.max(0, fixedCount - anchorFixed.length),
+    (n) => Math.max(0.5, (info.scoreMap.get(n) || 0) + 2.5),
     rng
-  ).sort((a, b) => a - b);
+  );
+  const fixedNumbers = [...anchorFixed, ...extraFixed].sort((a, b) => a - b);
 
   const variaveisCount = matrix.length - fixedNumbers.length;
   const vagasPorBilhete = size - fixedNumbers.length;
   const mediaExata = Math.ceil((K * vagasPorBilhete) / Math.max(1, variaveisCount));
   const maxAparicoesVariavel = K > 1 ? Math.min(K - 1, mediaExata + 1) : 1;
 
-  const { tickets, variableFrequency } = buildStochasticTickets({
+  const { tickets, variableFrequency } = buildGreedySetCoverTickets({
     pool: matrix,
     fixed: fixedNumbers,
     ticketCount: K,

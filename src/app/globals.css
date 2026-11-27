@@ -1,0 +1,124 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #f7f4fb !important;
+  color: #18181b !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+div[style*='background-color: rgb(7, 5, 10)'],
+div[style*='background-color: #07050a'] {
+  background-color: #f7f4fb !important;
+  background-image: radial-gradient(circle at top, #f3e8ff 0%, #f7f4fb 55%) !important;
+  color: #18181b !important;
+}
+
+div[style*='background-color: rgb(18, 13, 24)'],
+header[style*='background-color: rgb(18, 13, 24)'],
+nav[style*='background-color: rgb(18, 13, 24)'],
+div[style*='background-color: #120d18'],
+header[style*='background-color: #120d18'],
+nav[style*='background-color: #120d18'] {
+  background-color: #ffffff !important;
+  border-color: #e9d5ff !important;
+  color: #18181b !important;
+  box-shadow: 0 4px 16px rgba(147, 0, 137, 0.06) !important;
+}
+
+div[style*='background-color: rgb(9, 6, 13)'],
+input[style*='background-color: rgb(9, 6, 13)'],
+select[style*='background-color: rgb(9, 6, 13)'],
+textarea[style*='background-color: rgb(9, 6, 13)'],
+div[style*='background-color: #09060d'],
+input[style*='background-color: #09060d'],
+select[style*='background-color: #09060d'],
+textarea[style*='background-color: #09060d'] {
+  background-color: #faf5ff !important;
+  border-color: #d8b4fe !important;
+  color: #18181b !important;
+}
+
+div[style*='background-color: rgb(29, 17, 41)'],
+button[style*='background-color: rgb(29, 17, 41)'],
+div[style*='background-color: #1d1129'],
+button[style*='background-color: #1d1129'] {
+  background-color: #f3e8ff !important;
+  border-color: #d8b4fe !important;
+  color: #6b21a8 !important;
+}
+
+span[style*='color: rgb(161, 161, 170)'],
+p[style*='color: rgb(161, 161, 170)'],
+label[style*='color: rgb(161, 161, 170)'] {
+  color: #52525b !important;
+}
+
+span[style*='color: rgb(228, 228, 231)'],
+div[style*='color: rgb(228, 228, 231)'],
+p[style*='color: rgb(212, 212, 216)'],
+span[style*='color: rgb(212, 212, 216)'] {
+  color: #27272a !important;
+}
+
+strong[style*='color: rgb(240, 171, 252)'],
+span[style*='color: rgb(240, 171, 252)'],
+div[style*='color: rgb(240, 171, 252)'],
+h2[style*='color: rgb(240, 171, 252)'],
+strong[style*='color: rgb(232, 121, 249)'],
+span[style*='color: rgb(232, 121, 249)'] {
+  color: #86198f !important;
+}
+
+span[style*='background-color: rgb(30, 27, 75)'],
+span[style*='background-color: #1e1b4b'] {
+  background-color: #7e22ce !important;
+  border-color: #6b21a8 !important;
+  color: #ffffff !important;
+}
+
+span[style*='background-color: rgb(147, 0, 137)'],
+span[style*='background-color: #930089'] {
+  background-color: #930089 !important;
+  border-color: #facc15 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(147, 0, 137, 0.35);
+}
+
+span[style*='background-color: rgb(20, 83, 45)'],
+div[style*='background-color: rgb(20, 83, 45)'] {
+  background-color: #dcfce7 !important;
+  color: #15803d !important;
+  border: 1px solid #86efac !important;
+}
+
+span[style*='color: rgb(134, 239, 172)'],
+strong[style*='color: rgb(134, 239, 172)'],
+div[style*='color: rgb(74, 222, 128)'] {
+  color: #15803d !important;
+}
+
+span[style*='background-color: rgb(9, 6, 13)'] {
+  background-color: #f3e8ff !important;
+  color: #3b0764 !important;
+  border-color: #d8b4fe !important;
+}
+
+span[style*='background-color: rgb(22, 163, 74)'] {
+  background-color: #16a34a !important;
+  color: #ffffff !important;
+  border-color: #15803d !important;
+}
+
+button[style*='background: linear-gradient'],
+button[style*='background-color: rgb(147, 0, 137)'],
+button[style*='background-color: rgb(126, 34, 206)'],
+button[style*='background-color: rgb(107, 33, 168)'],
+button[style*='background-color: rgb(22, 163, 74)'] {
+  color: #ffffff !important;
+}

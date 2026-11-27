@@ -120,7 +120,6 @@ export async function POST(request: Request) {
         fixedCount: Number(body.customOptions?.fixedCount || 5),
         ticketCount: requestedCount,
         ticketSize: requestedSize,
-        batchIndex,
       };
       output = runCustomLabEngine(draws, customOpts);
     } else {

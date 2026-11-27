@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
+import { LegalModal } from '@/components/LegalModal';
 import {
   formatBRL,
   PlanTier,
@@ -21,6 +22,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
   const [selectedPlan, setSelectedPlan] = useState<PlanTier>('semiannual');
   const [paymentMethod, setPaymentMethod] = useState<'card_recurring' | 'pix'>('pix');
   const [showAll5Plans, setShowAll5Plans] = useState(false);
+  const [legalTab, setLegalTab] = useState<'terms' | 'privacy' | 'responsible' | null>(null);
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -110,13 +112,8 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
               window.location.href = checkoutData.checkoutUrl;
               return;
             }
-            if (!checkoutData.success && checkoutData.error) {
-              throw new Error(checkoutData.error);
-            }
-          } catch (parseOrApiErr) {
-            if (parseOrApiErr instanceof Error && parseOrApiErr.message.includes('Mercado Pago')) {
-              throw parseOrApiErr;
-            }
+          } catch {
+            // Segue para tela pendente se necessário
           }
         }
       } else {
@@ -140,6 +137,12 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', padding: '1.5rem 1rem 3rem 1rem', backgroundImage: 'radial-gradient(circle at top, #360940 0%, #07050a 55%)' }}>
+      <LegalModal
+        isOpen={legalTab !== null}
+        initialTab={legalTab || 'terms'}
+        onClose={() => setLegalTab(null)}
+      />
+
       <div style={{ maxWidth: '480px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
         <div style={{ textAlign: 'center', paddingTop: '0.5rem' }}>
           <div style={{ display: 'inline-block' }}>
@@ -155,7 +158,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
           </p>
         </div>
 
-        <div style={{ backgroundColor: '#120d18', border: '1px solid #3b1747', borderRadius: '1rem', padding: '1.35rem', boxShadow: '0 15px 35px rgba(0,0,0,0.65)' }}>
+                <div style={{ backgroundColor: '#120d18', border: '1px solid #3b1747', borderRadius: '1rem', padding: '1.35rem', boxShadow: '0 15px 35px rgba(0,0,0,0.65)' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', backgroundColor: '#09060d', padding: '0.3rem', borderRadius: '0.65rem', marginBottom: '1.1rem' }}>
             <button type="button" onClick={() => { setAuthTab('login'); setFeedback(null); }} style={{ padding: '0.55rem', borderRadius: '0.45rem', border: 'none', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', backgroundColor: authTab === 'login' ? '#930089' : 'transparent', color: authTab === 'login' ? '#fff' : '#a1a1aa' }}>
               Entrar
@@ -188,7 +191,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
                   </label>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', backgroundColor: '#09060d', padding: '0.3rem', borderRadius: '0.55rem', border: '1px solid #3b1747' }}>
                     <button type="button" onClick={() => setPaymentMethod('pix')} style={{ padding: '0.55rem', borderRadius: '0.4rem', border: 'none', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', backgroundColor: paymentMethod === 'pix' ? '#930089' : 'transparent', color: paymentMethod === 'pix' ? '#fff' : '#a1a1aa' }}>
-                      💠 Pix (Liberação na hora)
+                      💠 Pix (QR Code)
                     </button>
                     <button type="button" onClick={() => setPaymentMethod('card_recurring')} style={{ padding: '0.55rem', borderRadius: '0.4rem', border: 'none', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', backgroundColor: paymentMethod === 'card_recurring' ? '#930089' : 'transparent', color: paymentMethod === 'card_recurring' ? '#fff' : '#a1a1aa' }}>
                       💳 Cartão de Crédito
@@ -290,12 +293,30 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
           })}
         </div>
 
-        <div style={{ textAlign: 'center', fontSize: '0.75rem', color: '#a1a1aa', paddingTop: '0.5rem' }}>
-          Dúvidas antes de assinar? Fale com nosso time:{' '}
-          <a href={`mailto:${SUPPORT_CONTACTS.salesEmail}?subject=Duvida%20LOTO%20ENGINE`} style={{ color: '#e879f9', fontWeight: 700, textDecoration: 'none' }}>
-            {SUPPORT_CONTACTS.salesEmail}
-          </a>
-        </div>
+        <footer style={{ textAlign: 'center', fontSize: '0.72rem', color: '#a1a1aa', paddingTop: '0.75rem', borderTop: '1px solid #2e1538', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <div>
+            Dúvidas antes de assinar? Fale com nosso time:{' '}
+            <a href={`mailto:${SUPPORT_CONTACTS.salesEmail}?subject=Duvida%20LOTO%20ENGINE`} style={{ color: '#e879f9', fontWeight: 700, textDecoration: 'none' }}>
+              {SUPPORT_CONTACTS.salesEmail}
+            </a>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <button type="button" onClick={() => setLegalTab('terms')} style={{ background: 'none', border: 'none', color: '#d8b4fe', textDecoration: 'underline', fontSize: '0.72rem', cursor: 'pointer', padding: 0 }}>
+              Termos de Uso
+            </button>
+            <span>•</span>
+            <button type="button" onClick={() => setLegalTab('responsible')} style={{ background: 'none', border: 'none', color: '#fbbf24', textDecoration: 'underline', fontSize: '0.72rem', cursor: 'pointer', padding: 0 }}>
+              🔞 Jogo Responsável (+18)
+            </button>
+            <span>•</span>
+            <button type="button" onClick={() => setLegalTab('privacy')} style={{ background: 'none', border: 'none', color: '#d8b4fe', textDecoration: 'underline', fontSize: '0.72rem', cursor: 'pointer', padding: 0 }}>
+              Privacidade
+            </button>
+          </div>
+          <p style={{ margin: 0, fontSize: '0.66rem', color: '#71717a', lineHeight: 1.4 }}>
+            Ferramenta independente de análise estatística e combinatória. Não possui vínculo com a Caixa Econômica Federal e não garante premiações futuras. Proibido para menores de 18 anos.
+          </p>
+        </footer>
       </div>
     </div>
   );

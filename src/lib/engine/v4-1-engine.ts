@@ -31,7 +31,7 @@ export interface EngineOutput {
     leaders?: number[];
     satellites?: number[];
     batchNumber?: number;
-    totalValidUniverse?: number;
+    variableFrequency?: Record<string, number>;
   };
   tickets: number[][];
 }
@@ -69,23 +69,6 @@ function hammingDistance(a: number[], b: number[]): number {
     if (!setB.has(x)) diff++;
   }
   return diff;
-}
-
-function computeStructuralScore(ticket: number[], scoreMap: Map<number, number>): number {
-  const rowCounts: number[] = Array(5).fill(0);
-  const colCounts: number[] = Array(5).fill(0);
-  let psiSum = 0;
-  for (const n of ticket) {
-    rowCounts[getRow(n)]++;
-    colCounts[getCol(n)]++;
-    psiSum += scoreMap.get(n) || 0;
-  }
-  const ideal = ticket.length / 5;
-  let variance = 0;
-  for (let i = 0; i < 5; i++) {
-    variance += Math.abs(rowCounts[i] - ideal) + Math.abs(colCounts[i] - ideal);
-  }
-  return Number((psiSum - variance * 2.5).toFixed(4));
 }
 
 function sortChronological(rawDraws: HistoricalDraw[]): HistoricalDraw[] {
@@ -238,7 +221,6 @@ function analyzeHistoricalState(chronological: HistoricalDraw[]) {
   const excludedSet = new Set(excluded6);
 
   const matrix19 = all25.filter((n) => !excludedSet.has(n));
-  const hasVacuumCorridor = rowHitsLast.some((h) => h === 0) || colHitsLast.some((h) => h === 0);
 
   return {
     state,
@@ -251,149 +233,203 @@ function analyzeHistoricalState(chronological: HistoricalDraw[]) {
     scoreMap,
     freq8,
     streakAbsent,
-    hasVacuumCorridor,
   };
 }
 
-function generateFullRankedUniverse(
-  pool: number[],
-  fixed: number[],
-  ticketSize: number,
+interface TicketBuilderRules {
+  pool: number[];
+  fixed: number[];
+  ticketCount: number;
+  ticketSize: number;
+  maxVarRatio: number; // 0.75 para Elástico, 0.85 para Puro
+  lastSet: Set<number>;
+  state: 'CACA' | 'CRUZEIRO' | 'CUSTOM';
+  scoreMap: Map<number, number>;
+  leaderSet?: Set<number>;
+  targetLeadersPerTicket?: number[];
+}
+
+function passesHardTopology(
+  ticket: number[],
   lastSet: Set<number>,
   state: 'CACA' | 'CRUZEIRO' | 'CUSTOM',
-  allowFiveConsec: boolean,
-  scoreMap: Map<number, number>,
-  maxUniverse = 25000
-): number[][] {
+  strictPhaseAndGrid: boolean
+): boolean {
+  // TRAVA 3: Máximo 4 dezenas consecutivas (rejeita 5 ou mais seguidas)
+  if (countConsecutivesMax(ticket) > 4) return false;
+
+  const size = ticket.length;
+  const scale = size / 15;
+
+  // Paridade
+  const odd = ticket.filter((n) => n % 2 !== 0).length;
+  if (size === 15 && (odd < 7 || odd > 9)) return false;
+
+  // Moldura
+  const frame = ticket.filter((n) => FRAME_SET.has(n)).length;
+  const minFrame = Math.round(9 * scale);
+  const maxFrame = Math.min(16, Math.round(11 * scale));
+  if (frame < minFrame || frame > maxFrame) return false;
+
+  // Soma
+  const sum = ticket.reduce((acc, n) => acc + n, 0);
+  const minSum = Math.round(166 * scale);
+  const maxSum = Math.round(228 * scale);
+  if (sum < minSum || sum > maxSum) return false;
+
+  if (strictPhaseAndGrid && size === 15) {
+    // Acoplamento de Fase (Phi)
+    const rep = ticket.filter((n) => lastSet.has(n)).length;
+    if (state === 'CACA' && rep !== 7 && rep !== 8) return false;
+    if (state === 'CRUZEIRO' && rep !== 8 && rep !== 9) return false;
+
+    // Distribuição por Linhas e Colunas (2 a 4)
+    const r: number[] = Array(5).fill(0);
+    const c: number[] = Array(5).fill(0);
+    for (const n of ticket) {
+      r[getRow(n)]++;
+      c[getCol(n)]++;
+    }
+    if (r.some((v) => v < 2 || v > 4) || c.some((v) => v < 2 || v > 4)) return false;
+  }
+
+  return true;
+}
+
+function buildBalancedTickets(rules: TicketBuilderRules): {
+  tickets: number[][];
+  variableFrequency: Record<string, number>;
+} {
+  const {
+    pool,
+    fixed,
+    ticketCount,
+    ticketSize,
+    maxVarRatio,
+    lastSet,
+    state,
+    scoreMap,
+    leaderSet,
+    targetLeadersPerTicket,
+  } = rules;
+
   const fixedSet = new Set(fixed);
   const variables = pool.filter((n) => !fixedSet.has(n));
   const needed = ticketSize - fixed.length;
-  if (needed < 0 || variables.length < needed) return [];
+  if (needed < 0 || variables.length < needed) {
+    return { tickets: [], variableFrequency: {} };
+  }
 
-  const scale = ticketSize / 15;
-  const minSum = Math.round(166 * scale);
-  const maxSum = Math.round(228 * scale);
-  const minFrame = Math.round(9 * scale);
-  const maxFrame = Math.min(16, Math.round(11 * scale));
-  const maxRunAllowed = allowFiveConsec ? 5 : 4;
+  // TRAVA 1: Teto máximo de aparições para impedir fixas ocultas
+  const hardVarCap = Math.max(1, Math.ceil(maxVarRatio * ticketCount));
+  const usage = new Map<number, number>();
+  for (const n of pool) usage.set(n, 0);
 
-  const candidates: Array<{ ticket: number[]; balance: number }> = [];
-  const current: number[] = [];
+  const selected: number[][] = [];
+  const seenKeys = new Set<string>();
 
-  function backtrack(startIdx: number) {
-    if (candidates.length >= maxUniverse) return;
-    if (current.length === needed) {
-      const full = [...fixed, ...current].sort((a, b) => a - b);
+  function weightedPickVariables(
+    eligibleVars: number[],
+    pickCount: number,
+    desiredLeaders?: number
+  ): number[] | null {
+    if (eligibleVars.length < pickCount) return null;
 
-      if (ticketSize === 15) {
-        const rep = full.filter((n) => lastSet.has(n)).length;
-        if (state === 'CACA' && rep !== 7 && rep !== 8) return;
-        if (state === 'CRUZEIRO' && rep !== 8 && rep !== 9) return;
+    // Embaralhamento ponderado inversamente ao número de aparições atuais (usage)
+    const scored = eligibleVars.map((n) => {
+      const used = usage.get(n) || 0;
+      const psi = scoreMap.get(n) || 0;
+      const inverseUsageWeight = 1 / Math.pow(used + 1, 2.4);
+      const priorityKey = Math.random() * inverseUsageWeight * (1 + Math.max(0, psi) * 0.08);
+      return { n, priorityKey };
+    });
+
+    scored.sort((a, b) => b.priorityKey - a.priorityKey);
+
+    if (leaderSet && typeof desiredLeaders === 'number' && ticketSize === 15) {
+      const leadersPool = scored.filter((x) => leaderSet.has(x.n)).map((x) => x.n);
+      const satsPool = scored.filter((x) => !leaderSet.has(x.n)).map((x) => x.n);
+      const satCount = pickCount - desiredLeaders;
+      if (leadersPool.length < desiredLeaders || satsPool.length < satCount) {
+        return scored.slice(0, pickCount).map((x) => x.n);
       }
-
-      const odd = full.filter((n) => n % 2 !== 0).length;
-      if (ticketSize === 15 && (odd < 7 || odd > 9)) return;
-
-      const frame = full.filter((n) => FRAME_SET.has(n)).length;
-      if (frame < minFrame || frame > maxFrame) return;
-
-      const sum = full.reduce((acc, n) => acc + n, 0);
-      if (sum < minSum || sum > maxSum) return;
-
-      if (countConsecutivesMax(full) > maxRunAllowed) return;
-
-      if (ticketSize === 15) {
-        const r: number[] = Array(5).fill(0);
-        const c: number[] = Array(5).fill(0);
-        for (const n of full) {
-          r[getRow(n)]++;
-          c[getCol(n)]++;
-        }
-        if (r.some((v) => v < 2 || v > 4) || c.some((v) => v < 2 || v > 4)) return;
-      }
-
-      candidates.push({
-        ticket: full,
-        balance: computeStructuralScore(full, scoreMap),
-      });
-      return;
+      return [...leadersPool.slice(0, desiredLeaders), ...satsPool.slice(0, satCount)];
     }
 
-    for (let i = startIdx; i <= variables.length - (needed - current.length); i++) {
-      current.push(variables[i]);
-      backtrack(i + 1);
-      current.pop();
+    return scored.slice(0, pickCount).map((x) => x.n);
+  }
+
+  for (let idx = 0; idx < ticketCount; idx++) {
+    const desiredLeaders = targetLeadersPerTicket?.[idx];
+    let acceptedTicket: number[] | null = null;
+
+    // Tenta até 4000 amostras ponderadas respeitando TODAS as 4 travas rígidas
+    for (let attempt = 0; attempt < 4000; attempt++) {
+      const strictTopo = attempt < 2800;
+      const eligibleVars = variables.filter((n) => (usage.get(n) || 0) < hardVarCap);
+      const picked = weightedPickVariables(eligibleVars, needed, desiredLeaders);
+      if (!picked) break;
+
+      const full = [...fixed, ...picked].sort((a, b) => a - b);
+      const key = full.join(',');
+      if (seenKeys.has(key)) continue;
+
+      // TRAVA 2: Anti-Colisão rígida Δ >= 3 (interseção <= 12 em 15 dez.)
+      const hasCollision = selected.some((prev) => hammingDistance(prev, full) < 3);
+      if (hasCollision) continue;
+
+      // TRAVA 3 + Topologia
+      if (!passesHardTopology(full, lastSet, state, strictTopo)) continue;
+
+      acceptedTicket = full;
+      break;
+    }
+
+    // Fallback determinístico balanceado apenas se o espaço estrito esgotar antes de K
+    if (!acceptedTicket) {
+      const sortedByLowestUsage = [...variables]
+        .filter((n) => (usage.get(n) || 0) < hardVarCap)
+        .sort((a, b) => (usage.get(a) || 0) - (usage.get(b) || 0) || Math.random() - 0.5);
+
+      if (sortedByLowestUsage.length >= needed) {
+        const candidate = [...fixed, ...sortedByLowestUsage.slice(0, needed)].sort((a, b) => a - b);
+        const key = candidate.join(',');
+        const hasCollision = selected.some((prev) => hammingDistance(prev, candidate) < 3);
+        if (!seenKeys.has(key) && !hasCollision && countConsecutivesMax(candidate) <= 4) {
+          acceptedTicket = candidate;
+        }
+      }
+    }
+
+    if (acceptedTicket) {
+      seenKeys.add(acceptedTicket.join(','));
+      selected.push(acceptedTicket);
+      for (const n of acceptedTicket) {
+        usage.set(n, (usage.get(n) || 0) + 1);
+      }
     }
   }
 
-  backtrack(0);
-
-  return candidates
-    .sort((a, b) => b.balance - a.balance)
-    .map((c) => c.ticket);
-}
-
-// Extrai o lote sequencial determinístico (Lote 0 = topo do ranking, Lote 1 = próximos melhores não repetidos, etc.)
-function extractBatchFromRankedUniverse(
-  rankedUniverse: number[][],
-  count: number,
-  batchIndex: number,
-  fixedSet: Set<number>,
-  maxAppearances: number,
-  strictDelta = 3
-): number[][] {
-  if (rankedUniverse.length === 0) return [];
-  const totalBatches = Math.max(1, Math.floor(rankedUniverse.length / count));
-  const targetBatch = Math.max(0, batchIndex) % totalBatches;
-
-  const globallyConsumed = new Set<string>();
-  let currentBatchResult: number[][] = [];
-
-  for (let b = 0; b <= targetBatch; b++) {
-    const batch: number[][] = [];
-    const usage = new Map<number, number>();
-    const deltaLevels = Array.of(strictDelta, 2, 1);
-
-    for (const minDelta of deltaLevels) {
-      if (batch.length >= count) break;
-      const enforceCap = minDelta >= 2;
-
-      for (const cand of rankedUniverse) {
-        if (batch.length >= count) break;
-        const key = cand.join(',');
-        if (globallyConsumed.has(key)) continue;
-
-        if (enforceCap) {
-          const exceedsCap = cand.some(
-            (n) => !fixedSet.has(n) && (usage.get(n) || 0) >= maxAppearances
-          );
-          if (exceedsCap) continue;
-        }
-
-        const tooClose = batch.some((s) => hammingDistance(s, cand) < minDelta);
-        if (tooClose) continue;
-
-        globallyConsumed.add(key);
-        batch.push(cand);
-        for (const n of cand) {
-          usage.set(n, (usage.get(n) || 0) + 1);
-        }
-      }
-    }
-
-    currentBatchResult = batch;
-    if (globallyConsumed.size >= rankedUniverse.length) break;
+  // Log de auditoria comprovando distribuição das 19 dezenas sem fixas ocultas
+  const variableFrequency: Record<string, number> = {};
+  for (const n of pool) {
+    const label = String(n).padStart(2, '0');
+    variableFrequency[label] = usage.get(n) || 0;
   }
+  console.log(
+    `[LOTO ENGINE AUDIT] Modo=${state} | Bilhetes=${selected.length}/${ticketCount} | TetoVariavel=${hardVarCap} | Frequencia19:`,
+    JSON.stringify(variableFrequency)
+  );
 
-  return currentBatchResult;
+  return { tickets: selected, variableFrequency };
 }
+
 
 export function runV41Engine(
   rawDraws: HistoricalDraw[],
   mode: 'v4_1_elastic_full' | 'v4_1_pure',
   ticketCount = 10,
-  ticketSize = 15,
-  batchIndex = 0
+  ticketSize = 15
 ): EngineOutput {
   const chronological = sortChronological(rawDraws);
   if (chronological.length < 2) {
@@ -414,55 +450,23 @@ export function runV41Engine(
     const leaderSet = new Set(leaders);
     const satellites = info.matrix19.filter((n) => !leaderSet.has(n)).sort((a, b) => a - b);
 
-    const allCandidates = generateFullRankedUniverse(
-      info.matrix19,
-      [],
-      size,
-      info.lastSet,
-      info.state,
-      false,
-      info.scoreMap,
-      25000
-    );
-
     const attackTarget = Math.round(K * 0.7);
-    const defenseTarget = K - attackTarget;
-
-    const attackCandidates =
-      size === 15
-        ? allCandidates.filter((t) => t.filter((n) => leaderSet.has(n)).length === 8)
-        : allCandidates;
-    const defenseCandidates =
-      size === 15
-        ? allCandidates.filter((t) => t.filter((n) => leaderSet.has(n)).length === 6)
-        : allCandidates;
-
-    const maxCap = Math.max(1, Math.ceil(0.85 * K));
-    const attackTickets = extractBatchFromRankedUniverse(
-      attackCandidates.length > 0 ? attackCandidates : allCandidates,
-      attackTarget,
-      batchIndex,
-      new Set(),
-      maxCap,
-      3
-    );
-    const defenseTickets = extractBatchFromRankedUniverse(
-      defenseCandidates.length > 0 ? defenseCandidates : allCandidates,
-      defenseTarget,
-      batchIndex,
-      new Set(),
-      maxCap,
-      3
+    const targetLeadersPerTicket: number[] = Array.from({ length: K }, (_, idx) =>
+      idx < attackTarget ? 8 : 6
     );
 
-    const combined = [...attackTickets, ...defenseTickets];
-    if (combined.length < K) {
-      const extra = extractBatchFromRankedUniverse(allCandidates, K, batchIndex, new Set(), maxCap, 3);
-      for (const t of extra) {
-        if (combined.length >= K) break;
-        if (!combined.some((c) => c.join(',') === t.join(','))) combined.push(t);
-      }
-    }
+    const { tickets, variableFrequency } = buildBalancedTickets({
+      pool: info.matrix19,
+      fixed: [],
+      ticketCount: K,
+      ticketSize: size,
+      maxVarRatio: 0.85,
+      lastSet: info.lastSet,
+      state: info.state,
+      scoreMap: info.scoreMap,
+      leaderSet,
+      targetLeadersPerTicket,
+    });
 
     return {
       analysis: {
@@ -475,10 +479,9 @@ export function runV41Engine(
         fixedNumbers: [],
         leaders,
         satellites,
-        batchNumber: batchIndex + 1,
-        totalValidUniverse: allCandidates.length,
+        variableFrequency,
       },
-      tickets: combined.slice(0, K),
+      tickets,
     };
   }
 
@@ -509,19 +512,17 @@ export function runV41Engine(
   }
 
   const fixedNumbers = Array.from(fixedSet).sort((a, b) => a - b);
-  const candidates = generateFullRankedUniverse(
-    info.matrix19,
-    fixedNumbers,
-    size,
-    info.lastSet,
-    info.state,
-    info.hasVacuumCorridor,
-    info.scoreMap,
-    25000
-  );
 
-  const maxCap = Math.max(1, Math.ceil(0.8 * K));
-  const tickets = extractBatchFromRankedUniverse(candidates, K, batchIndex, fixedSet, maxCap, 3);
+  const { tickets, variableFrequency } = buildBalancedTickets({
+    pool: info.matrix19,
+    fixed: fixedNumbers,
+    ticketCount: K,
+    ticketSize: size,
+    maxVarRatio: 0.75,
+    lastSet: info.lastSet,
+    state: info.state,
+    scoreMap: info.scoreMap,
+  });
 
   return {
     analysis: {
@@ -532,8 +533,7 @@ export function runV41Engine(
       excluded6: info.excluded6,
       matrix19: info.matrix19,
       fixedNumbers,
-      batchNumber: batchIndex + 1,
-      totalValidUniverse: candidates.length,
+      variableFrequency,
     },
     tickets,
   };
@@ -553,7 +553,6 @@ export function runCustomLabEngine(
   const fixedCount = Math.max(0, Math.min(10, options.fixedCount || 0));
   const K = Math.max(1, Math.min(100, options.ticketCount || 5));
   const size = Math.max(15, Math.min(20, options.ticketSize || 15));
-  const batchIndex = Number(options.batchIndex || 0);
 
   const all25 = Array.from({ length: 25 }, (_, i) => i + 1);
   const eiSet = new Set(info.eiNumbers);
@@ -570,19 +569,16 @@ export function runCustomLabEngine(
   );
   const fixedNumbers = fixedCandidates.slice(0, fixedCount).sort((a, b) => a - b);
 
-  const candidates = generateFullRankedUniverse(
-    matrix,
-    fixedNumbers,
-    size,
-    info.lastSet,
-    'CUSTOM',
-    false,
-    info.scoreMap,
-    25000
-  );
-
-  const maxCap = Math.max(1, Math.ceil(0.85 * K));
-  const tickets = extractBatchFromRankedUniverse(candidates, K, batchIndex, new Set(fixedNumbers), maxCap, 3);
+  const { tickets, variableFrequency } = buildBalancedTickets({
+    pool: matrix,
+    fixed: fixedNumbers,
+    ticketCount: K,
+    ticketSize: size,
+    maxVarRatio: 0.8,
+    lastSet: info.lastSet,
+    state: 'CUSTOM',
+    scoreMap: info.scoreMap,
+  });
 
   return {
     analysis: {
@@ -593,8 +589,7 @@ export function runCustomLabEngine(
       excluded6: excluded,
       matrix19: matrix,
       fixedNumbers,
-      batchNumber: batchIndex + 1,
-      totalValidUniverse: candidates.length,
+      variableFrequency,
     },
     tickets,
   };

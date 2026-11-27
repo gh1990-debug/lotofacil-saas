@@ -64,10 +64,11 @@ export interface EngineOutput {
 const MOLDURA = new Set([1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25]);
 const PRIMOS = new Set([2, 3, 5, 7, 11, 13, 17, 19, 23]);
 const FIBONACCI = new Set([1, 2, 3, 5, 8, 13, 21]);
-const Q1 =;
-const Q2 =;
-const Q3 =;
-const Q4 =;
+const Q1 = Array.of(1, 2, 6, 7);
+const Q2 = Array.of(4, 5, 9, 10);
+const Q3 = Array.of(16, 17, 21, 22);
+const Q4 = Array.of(19, 20, 24, 25);
+
 
 function getRow(n: number): number {
   return Math.floor((n - 1) / 5);

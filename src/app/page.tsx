@@ -36,7 +36,6 @@ function pad2(n: number): string {
 }
 
 
-
 export default function LotoEngineApp() {
   const [authLoading, setAuthLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
@@ -73,7 +72,6 @@ export default function LotoEngineApp() {
 
   const [labMatrixSize, setLabMatrixSize] = useState(19);
   const [labFixedCount, setLabFixedCount] = useState(5);
-
 
   useEffect(() => {
     supabaseBrowser.auth.getSession().then(({ data }) => {
@@ -243,9 +241,6 @@ export default function LotoEngineApp() {
     setCopiedMsg('✅ Jogos copiados!');
     setTimeout(() => setCopiedMsg(''), 3000);
   }
-
-
-
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', paddingBottom: '5.5rem' }}>
       <PlanModal
@@ -309,7 +304,7 @@ export default function LotoEngineApp() {
           </div>
         )}
 
-        {tab === 'gerador' && (
+                {tab === 'gerador' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem', backgroundColor: '#120d18', padding: '0.35rem', borderRadius: '0.75rem', border: '1px solid #3b1747' }}>
               <button type="button" onClick={() => { setMode('v4_1_elastic_full'); setGenError(''); }} style={{ padding: '0.6rem 0.3rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.75rem', fontWeight: 700, backgroundColor: mode === 'v4_1_elastic_full' ? '#930089' : 'transparent', color: mode === 'v4_1_elastic_full' ? '#fff' : '#a1a1aa' }}>
@@ -323,8 +318,7 @@ export default function LotoEngineApp() {
               </button>
             </div>
 
-
-                        <div style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+            <div style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
               {mode === 'v4_1_elastic_full' && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -413,7 +407,7 @@ export default function LotoEngineApp() {
               </div>
             </div>
 
-            <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                        <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem' }}>
                 <span>Cartões neste clique (Máx: {maxPerClick}):</span>
                 <input type="number" min={1} max={maxPerClick} value={ticketCount} onChange={(e) => setTicketCount(Math.max(1, Number(e.target.value)))} style={{ width: '3.5rem', padding: '0.3rem', borderRadius: '0.35rem', border: '1px solid #930089', backgroundColor: '#09060d', color: '#fff', textAlign: 'center', fontSize: '0.85rem', fontWeight: 700 }} />
@@ -455,3 +449,81 @@ export default function LotoEngineApp() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ color: '#a1a1aa' }}>Alvo #{currentResult.analysis.targetContestNumber}</span>
                     <strong style={{ color: '#e879f9' }}>
+                      {currentResult.analysis.state === 'CACA' ? '🔥 MODO CAÇA' : currentResult.analysis.state === 'CRUZEIRO' ? '🧭 MODO CRUZEIRO' : '🧪 LABORATÓRIO'}
+                    </strong>
+                  </div>
+                  {currentResult.analysis.stateReason && (
+                    <span style={{ color: '#a1a1aa', fontSize: '0.72rem' }}>{currentResult.analysis.stateReason}</span>
+                  )}
+                  {currentResult.analysis.eiNumbers && currentResult.analysis.eiNumbers.length > 0 && (
+                    <div><strong style={{ color: '#38bdf8' }}>Termo ei (3): </strong>{currentResult.analysis.eiNumbers.map(pad2).join(' - ')}</div>
+                  )}
+                  {currentResult.analysis.fixedNumbers.length > 0 && (
+                    <div><strong style={{ color: '#facc15' }}>Fixas Ritmo 8 ({currentResult.analysis.fixedNumbers.length}): </strong>{currentResult.analysis.fixedNumbers.map(pad2).join(' - ')}</div>
+                  )}
+                  {currentResult.analysis.leaders && currentResult.analysis.leaders.length > 0 && (
+                    <div><strong style={{ color: '#c084fc' }}>9 Líderes: </strong>{currentResult.analysis.leaders.map(pad2).join(' - ')}</div>
+                  )}
+                  {currentResult.analysis.satellites && currentResult.analysis.satellites.length > 0 && (
+                    <div><strong style={{ color: '#94a3b8' }}>10 Satélites: </strong>{currentResult.analysis.satellites.map(pad2).join(' - ')}</div>
+                  )}
+                  <div><strong style={{ color: '#f87171' }}>6 Excluídas: </strong>{currentResult.analysis.excluded6.map(pad2).join(' - ')}</div>
+                </div>
+
+                {currentResult.tickets.length > 0 && (
+                  <>
+                    <button type="button" onClick={copyAllTickets} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.65rem', border: '1px solid #3b1747', backgroundColor: '#1d1129', color: '#fff', fontSize: '0.85rem', fontWeight: 700 }}>
+                      📋 Copiar Todos os {currentResult.tickets.length} Jogos
+                    </button>
+                    {copiedMsg && <div style={{ textAlign: 'center', fontSize: '0.8rem', color: '#4ade80' }}>{copiedMsg}</div>}
+                    {currentResult.tickets.map((t, idx) => (
+                      <TicketCard key={idx} index={idx} ticket={t} fixedNumbers={currentResult.analysis.fixedNumbers} />
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === 'caixa' && (
+          <LedgerTab
+            activeCycle={activeCycle}
+            recentTickets={recentTickets}
+            drawnNumbersMap={drawnNumbersMap}
+            cycleGoalInput={cycleGoalInput}
+            setCycleGoalInput={setCycleGoalInput}
+            updatingCycle={updatingCycle}
+            onCycleAction={(act) => handleDashboardAction({ action: act, cycleId: activeCycle?.id, targetContests: cycleGoalInput })}
+            onDeleteTicket={(tid) => handleDashboardAction({ action: 'delete_ticket', ticketId: tid })}
+          />
+        )}
+
+        {tab === 'sorteios' && (
+          isAdmin ? (
+            <DrawsTab draws={draws} onRefresh={() => loadDashboard(userId)} />
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+              <h2 style={{ fontSize: '1rem', margin: 0, color: '#e879f9' }}>📊 Últimos Resultados Oficiais</h2>
+              {draws.map((d) => (
+                <div key={d.contest_number} style={{ padding: '0.8rem', borderRadius: '0.65rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.3rem' }}>
+                    <strong style={{ color: '#e879f9' }}>Concurso #{d.contest_number}</strong>
+                    <span style={{ color: '#a1a1aa' }}>{d.odd_count}I/{d.even_count}P • Soma {d.sum_total}</span>
+                  </div>
+                  <div style={{ color: '#e4e4e7' }}>{d.numbers.map(pad2).join(' ')}</div>
+                </div>
+              ))}
+            </div>
+          )
+        )}
+      </main>
+
+      <nav style={{ position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: '#120d18', borderTop: '1px solid #3b1747', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', padding: '0.55rem 0', zIndex: 20 }}>
+        <button type="button" onClick={() => setTab('gerador')} style={{ background: 'none', border: 'none', color: tab === 'gerador' ? '#e879f9' : '#a1a1aa', fontSize: '0.8rem', fontWeight: 700 }}>🎯 Gerador</button>
+        <button type="button" onClick={() => setTab('caixa')} style={{ background: 'none', border: 'none', color: tab === 'caixa' ? '#e879f9' : '#a1a1aa', fontSize: '0.8rem', fontWeight: 700 }}>💰 Livro-Caixa</button>
+        <button type="button" onClick={() => setTab('sorteios')} style={{ background: 'none', border: 'none', color: tab === 'sorteios' ? '#e879f9' : '#a1a1aa', fontSize: '0.8rem', fontWeight: 700 }}>📊 Sorteios</button>
+      </nav>
+    </div>
+  );
+}

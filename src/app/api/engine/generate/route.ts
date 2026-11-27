@@ -15,6 +15,7 @@ export async function POST(request: Request) {
       body.mode || 'v4_1_pure';
     const requestedCount = Math.max(1, Math.min(100, Number(body.ticketCount || 10)));
     const requestedSize = Math.max(15, Math.min(20, Number(body.ticketSize || 15)));
+    const batchIndex = Math.max(0, Number(body.batchIndex || 0));
     const saveToLedger = Boolean(body.saveToLedger);
     const cycleTargetContests = Math.max(
       1,
@@ -97,7 +98,6 @@ export async function POST(request: Request) {
       );
     }
 
-
       const { data: draws, error: drawsError } = await supabase
       .from('draws')
       .select('contest_number, numbers')
@@ -120,10 +120,11 @@ export async function POST(request: Request) {
         fixedCount: Number(body.customOptions?.fixedCount || 5),
         ticketCount: requestedCount,
         ticketSize: requestedSize,
+        batchIndex,
       };
       output = runCustomLabEngine(draws, customOpts);
     } else {
-      output = runV41Engine(draws, mode, requestedCount, requestedSize);
+      output = runV41Engine(draws, mode, requestedCount, requestedSize, batchIndex);
     }
 
     if (saveToLedger && output.tickets.length > 0) {
@@ -183,7 +184,7 @@ export async function POST(request: Request) {
           user_id: userId,
           cycle_id: activeCycle!.id,
           target_contest: output.analysis.targetContestNumber,
-          strategy_mode: mode,
+          mode,
           numbers: nums,
           bet_cost: singleTicketCost,
           is_checked: false,

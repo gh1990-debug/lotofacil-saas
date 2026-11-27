@@ -156,6 +156,7 @@ export async function POST(request: Request) {
           .insert({
             user_id: userId,
             cycle_number: nextCycleNum,
+            start_contest: output.analysis.targetContestNumber,
             target_contests: cycleTargetContests,
             contests_played: 0,
             total_invested: 0,

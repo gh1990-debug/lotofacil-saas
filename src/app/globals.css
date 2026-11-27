@@ -33,18 +33,29 @@ nav[style*='background-color: #120d18'] {
   box-shadow: 0 4px 16px rgba(107, 33, 168, 0.08) !important;
 }
 
-/* Caixas internas e Inputs -> Lilás Suave */
+/* Caixas internas -> Lilás Suave */
 div[style*='background-color: rgb(9, 6, 13)'],
-input[style*='background-color: rgb(9, 6, 13)'],
-select[style*='background-color: rgb(9, 6, 13)'],
-textarea[style*='background-color: rgb(9, 6, 13)'],
-div[style*='background-color: #09060d'],
-input[style*='background-color: #09060d'],
-select[style*='background-color: #09060d'],
-textarea[style*='background-color: #09060d'] {
+div[style*='background-color: #09060d'] {
   background-color: #faf5ff !important;
   border-color: #c084fc !important;
   color: #18181b !important;
+}
+
+/* Botões não selecionados (15..20 dezenas) e Inputs de números (Cartões / Meta de Concursos) -> Branco Puro + Roxo Vibrante */
+button[style*='background-color: rgb(9, 6, 13)'],
+button[style*='background-color: #09060d'],
+input[style*='background-color: rgb(9, 6, 13)'],
+input[style*='background-color: rgb(18, 13, 24)'],
+select[style*='background-color: rgb(9, 6, 13)'],
+textarea[style*='background-color: rgb(9, 6, 13)'],
+input[style*='background-color: #09060d'],
+input[style*='background-color: #120d18'],
+select[style*='background-color: #09060d'],
+textarea[style*='background-color: #09060d'] {
+  background-color: #ffffff !important;
+  border-color: #930089 !important;
+  color: #581c87 !important;
+  font-weight: 800 !important;
 }
 
 /* Cards secundários e botões de ação -> Lavanda Pastel */
@@ -57,7 +68,7 @@ button[style*='background-color: #1d1129'] {
   color: #581c87 !important;
 }
 
-/* PENTE FINO DE TEXTOS: Todos os cinzas claros -> Grafite Escuro Nítido */
+/* Todos os cinzas claros -> Grafite Escuro Nítido */
 *[style*='color: rgb(161, 161, 170)'],
 *[style*='color: rgb(113, 113, 122)'],
 *[style*='color: rgb(148, 163, 184)'] {
@@ -89,7 +100,7 @@ button[style*='background-color: #1d1129'] {
   color: #0369a1 !important;
 }
 
-/* Vermelho claro -> Vermelho Escuro Nítido (preserva os badges vermelhos que já criamos) */
+/* Vermelho claro -> Vermelho Escuro Nítido */
 *[style*='color: rgb(248, 113, 113)'],
 *[style*='color: rgb(252, 165, 165)'] {
   color: #b91c1c !important;
@@ -126,9 +137,9 @@ div[style*='background-color: rgb(20, 83, 45)'] {
 
 /* Números no Livro-Caixa */
 span[style*='background-color: rgb(9, 6, 13)'] {
-  background-color: #f3e8ff !important;
-  color: #3b0764 !important;
-  border-color: #c084fc !important;
+  background-color: #ffffff !important;
+  color: #6b21a8 !important;
+  border-color: #d8b4fe !important;
 }
 
 span[style*='background-color: rgb(22, 163, 74)'] {

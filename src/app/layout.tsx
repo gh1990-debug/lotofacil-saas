@@ -1,8 +1,27 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Lotofácil Engine V4.1',
-  description: 'Engenharia Estatística e Combinatória aplicada à Lotofácil',
+  title: 'LOTO ENGINE v4.1 — Inteligência Estatística & Combinatória',
+  description:
+    'Plataforma de análise estatística, desdobramento combinatório de alta performance e Livro-Caixa.',
+  manifest: '/manifest.webmanifest',
+  icons: {
+    icon: '/icon.svg',
+    apple: '/icon.svg',
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'LOTO ENGINE',
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#930089',
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
 };
 
 export default function RootLayout({
@@ -12,9 +31,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR">
-      <body style={{ margin: 0, backgroundColor: '#09090b', color: '#fafafa' }}>
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

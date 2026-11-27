@@ -124,7 +124,8 @@ export async function POST(request: Request) {
       };
       output = runCustomLabEngine(draws, customOpts);
     } else {
-      output = runV41Engine(draws, mode, requestedCount, requestedSize, batchIndex);
+            output = runV41Engine(draws, mode, requestedCount, requestedSize);
+
     }
 
     if (saveToLedger && output.tickets.length > 0) {

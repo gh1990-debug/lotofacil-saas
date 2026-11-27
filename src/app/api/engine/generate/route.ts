@@ -15,7 +15,8 @@ export async function POST(request: Request) {
       body.mode || 'v4_1_pure';
     const requestedCount = Math.max(1, Math.min(100, Number(body.ticketCount || 10)));
     const requestedSize = Math.max(15, Math.min(20, Number(body.ticketSize || 15)));
-    const batchIndex = Math.max(0, Number(body.batchIndex || 0));
+    const diversifyBolao = Boolean(body.diversifyBolao);
+    const batchNumber = Math.max(1, Number(body.batchNumber || 1));
     const saveToLedger = Boolean(body.saveToLedger);
     const cycleTargetContests = Math.max(
       1,
@@ -98,6 +99,7 @@ export async function POST(request: Request) {
       );
     }
 
+
       const { data: draws, error: drawsError } = await supabase
       .from('draws')
       .select('contest_number, numbers')
@@ -120,11 +122,19 @@ export async function POST(request: Request) {
         fixedCount: Number(body.customOptions?.fixedCount || 5),
         ticketCount: requestedCount,
         ticketSize: requestedSize,
+        diversifyBolao,
+        batchNumber,
       };
       output = runCustomLabEngine(draws, customOpts);
     } else {
-            output = runV41Engine(draws, mode, requestedCount, requestedSize);
-
+      output = runV41Engine(
+        draws,
+        mode,
+        requestedCount,
+        requestedSize,
+        diversifyBolao,
+        batchNumber
+      );
     }
 
     if (saveToLedger && output.tickets.length > 0) {

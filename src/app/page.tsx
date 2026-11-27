@@ -723,6 +723,7 @@ export default function LotoEngineApp() {
               </div>
             )}
   </div>
+      )}
 
         {tab === 'caixa' && (
           <LedgerTab

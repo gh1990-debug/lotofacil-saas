@@ -88,6 +88,34 @@ function createStochasticRng(): () => number {
   };
 }
 
+function weightedPickFromItems<T>(
+  items: T[],
+  count: number,
+  getWeight: (item: T) => number,
+  rng: () => number
+): T[] {
+  const pool = [...items];
+  const chosen: T[] = [];
+  const limit = Math.min(count, pool.length);
+
+  for (let k = 0; k < limit; k++) {
+    const weights = pool.map((it) => Math.max(0.05, getWeight(it)));
+    const total = weights.reduce((acc, w) => acc + w, 0);
+    let r = rng() * total;
+    let idx = pool.length - 1;
+    for (let i = 0; i < pool.length; i++) {
+      r -= weights[i];
+      if (r <= 0) {
+        idx = i;
+        break;
+      }
+    }
+    chosen.push(pool[idx]);
+    pool.splice(idx, 1);
+  }
+  return chosen;
+}
+
 function sortChronological(rawDraws: HistoricalDraw[]): HistoricalDraw[] {
   return [...rawDraws]
     .filter((d) => Array.isArray(d.numbers) && d.numbers.length === 15)
@@ -135,12 +163,10 @@ function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => numb
   const freq4 = new Map<number, number>();
   const freq8 = new Map<number, number>();
   const streakAbsent = new Map<number, number>();
-  const tieJitter = new Map<number, number>();
 
   for (let n = 1; n <= 25; n++) {
     freq4.set(n, last4.filter((d) => d.numbers.includes(n)).length);
     freq8.set(n, last8.filter((d) => d.numbers.includes(n)).length);
-    tieJitter.set(n, (rng() - 0.5) * 2.3);
 
     let jejum = 0;
     for (let i = chronological.length - 1; i >= 0; i--) {
@@ -151,57 +177,36 @@ function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => numb
   }
 
   const all25 = Array.from({ length: 25 }, (_, i) => i + 1);
-  let eiNumbers: number[] = [];
 
-  if (state === 'CACA') {
-    eiNumbers = [...all25]
-      .sort((a, b) => {
-        const thermalA =
-          (freq4.get(a) || 0) * 3.0 +
-          (lastSet.has(a) ? 1.2 : 0) +
-          (freq8.get(a) || 0) * 0.45 +
-          (tieJitter.get(a) || 0);
-        const thermalB =
-          (freq4.get(b) || 0) * 3.0 +
-          (lastSet.has(b) ? 1.2 : 0) +
-          (freq8.get(b) || 0) * 0.45 +
-          (tieJitter.get(b) || 0);
-        return thermalB - thermalA;
-      })
-      .slice(0, 3);
-  } else {
-    const top2 = [...all25]
-      .sort((a, b) => {
-        const thermalA =
-          (freq4.get(a) || 0) * 3.0 +
-          (freq8.get(a) || 0) * 0.5 +
-          (tieJitter.get(a) || 0);
-        const thermalB =
-          (freq4.get(b) || 0) * 3.0 +
-          (freq8.get(b) || 0) * 0.5 +
-          (tieJitter.get(b) || 0);
-        return thermalB - thermalA;
-      })
-      .slice(0, 2);
+  // 1. RODÍZIO ORGÂNICO DO TERMO ei:
+  // Ordena todas as 25 por calor térmico e aplica Roleta Ponderada no Top 7 (35 combinações orgânicas possíveis)
+  const thermalScored = [...all25]
+    .map((n) => {
+      const f4 = freq4.get(n) || 0;
+      const f8 = freq8.get(n) || 0;
+      const inertia = lastSet.has(n) ? 1.1 : 0;
+      const heat =
+        state === 'CACA'
+          ? f4 * 2.5 + inertia + f8 * 0.5
+          : f4 * 2.2 + (f4 === 2 && lastSet.has(n) ? 1.3 : 0) + f8 * 0.55;
+      return { n, heat };
+    })
+    .sort((a, b) => b.heat - a.heat);
 
-    const inertiaCandidates = all25.filter(
-      (n) => !top2.includes(n) && (freq4.get(n) || 0) === 2 && lastSet.has(n)
-    );
-    const fallbackCandidates = all25.filter((n) => !top2.includes(n));
-    const sortedThird = (inertiaCandidates.length > 0 ? inertiaCandidates : fallbackCandidates).sort(
-      (a, b) =>
-        (freq8.get(b) || 0) * 0.6 +
-        (tieJitter.get(b) || 0) -
-        ((freq8.get(a) || 0) * 0.6 + (tieJitter.get(a) || 0))
-    );
-    const thirdEi = sortedThird.at(0)!;
-
-    eiNumbers = [...top2, thirdEi];
-  }
-  const eiOrderedByHeat = [...eiNumbers];
-  eiNumbers.sort((a, b) => a - b);
+  const eliteThermalPool = thermalScored.slice(0, 7);
+  const pickedEiItems = weightedPickFromItems(
+    eliteThermalPool,
+    3,
+    (item) => Math.pow(item.heat, 1.35),
+    rng
+  );
+  const eiOrderedByHeat = [...pickedEiItems]
+    .sort((a, b) => b.heat - a.heat)
+    .map((x) => x.n);
+  const eiNumbers = [...eiOrderedByHeat].sort((a, b) => a - b);
   const eiSet = new Set(eiNumbers);
 
+  // 2. ENTROPIA ESPACIAL (Psi)
   const rowHitsLast: number[] = Array(5).fill(0);
   const colHitsLast: number[] = Array(5).fill(0);
   for (const n of lastDraw.numbers) {
@@ -232,29 +237,25 @@ function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => numb
     scoreMap.set(n, Number(score.toFixed(2)));
   }
 
-  const effectiveScore = (n: number) =>
-    (scoreMap.get(n) || 0) + (tieJitter.get(n) || 0);
+  // 3. RODÍZIO ORGÂNICO DAS 6 EXCLUÍDAS:
+  // Seleciona as 10 piores candidatas elegíveis (respeitando Trava Soberana ei e ausentes no Modo Caça)
+  // e sorteia 6 por roleta ponderada inversa (210 combinações orgânicas)
+  const eligibleToExclude = [...all25]
+    .filter((n) => !eiSet.has(n) && (state === 'CACA' ? lastSet.has(n) : true))
+    .sort((a, b) => (scoreMap.get(a) || 0) - (scoreMap.get(b) || 0));
 
-  const rankedDesc = [...all25].sort(
-    (a, b) => effectiveScore(b) - effectiveScore(a)
-  );
+  const worstPool = eligibleToExclude.slice(0, 10);
+  const maxWorstScore = Math.max(...worstPool.map((n) => scoreMap.get(n) || 0), 1);
+  const excluded6 = weightedPickFromItems(
+    worstPool,
+    6,
+    (n) => Math.pow(maxWorstScore - (scoreMap.get(n) || 0) + 1.5, 1.4),
+    rng
+  ).sort((a, b) => a - b);
 
-  let excluded6: number[] = [];
-  if (state === 'CACA') {
-    const presentNonEiAsc = rankedDesc
-      .filter((n) => lastSet.has(n) && !eiSet.has(n))
-      .reverse();
-    excluded6 = presentNonEiAsc.slice(0, 6);
-  } else {
-    const nonEiAsc = rankedDesc.filter((n) => !eiSet.has(n)).reverse();
-    excluded6 = nonEiAsc.slice(0, 6);
-  }
-  excluded6.sort((a, b) => a - b);
   const excludedSet = new Set(excluded6);
-
   const matrix19 = all25.filter((n) => !excludedSet.has(n));
 
-  // Índice de Convergência da Matriz (%) baseado na pontuação espacial Psi média das 19 dezenas
   const avgPsi =
     matrix19.reduce((acc, n) => acc + Math.max(0, scoreMap.get(n) || 0), 0) /
     Math.max(1, matrix19.length);
@@ -271,7 +272,6 @@ function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => numb
     excluded6,
     matrix19,
     scoreMap,
-    effectiveScore,
     freq8,
     streakAbsent,
     convergenceIndex,
@@ -299,13 +299,11 @@ function passesTopologyStage(
   state: 'CACA' | 'CRUZEIRO' | 'CUSTOM',
   stage: 1 | 2
 ): boolean {
-  // Máximo 4 consecutivas
   if (countConsecutivesMax(ticket) > 4) return false;
 
   const size = ticket.length;
   const scale = size / 15;
 
-  // ENTREGA 2: Trava de Equilíbrio das 5 Linhas Horizontais (L1 a L5: min 2 e max 4 em 15 dez.)
   const rowCounts: number[] = Array(5).fill(0);
   const colCounts: number[] = Array(5).fill(0);
   for (const n of ticket) {
@@ -316,11 +314,9 @@ function passesTopologyStage(
   const maxRow = size === 15 ? 4 : Math.ceil(4 * scale);
   if (rowCounts.some((v) => v < minRow || v > maxRow)) return false;
 
-  // Paridade
   const odd = ticket.filter((n) => n % 2 !== 0).length;
   if (size === 15 && (odd < 7 || odd > 9)) return false;
 
-  // Soma
   const sum = ticket.reduce((acc, n) => acc + n, 0);
   const minSum = Math.round(166 * scale);
   const maxSum = Math.round(228 * scale);
@@ -454,8 +450,7 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
     return [...fixed, ...picked].sort((a, b) => a - b);
   }
 
-  // Estágio 1 (25.000 tentativas)
-  for (let attempt = 0; attempt < 25000 && selected.length < ticketCount; attempt++) {
+  for (let attempt = 0; attempt < 6000 && selected.length < ticketCount; attempt++) {
     const desiredLeaders = targetLeadersPerTicket?.[selected.length];
     const eligibleVars = variables.filter((n) => (usage.get(n) || 0) < baseVarCap);
     const full = sampleCandidate(eligibleVars, desiredLeaders);
@@ -471,9 +466,8 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
     for (const n of full) usage.set(n, (usage.get(n) || 0) + 1);
   }
 
-  // Estágio 2 (25.000 tentativas)
   const stage2Cap = Math.max(baseVarCap, Math.min(ticketCount - 1, baseVarCap + 1));
-  for (let attempt = 0; attempt < 25000 && selected.length < ticketCount; attempt++) {
+  for (let attempt = 0; attempt < 5000 && selected.length < ticketCount; attempt++) {
     const eligibleVars = variables.filter((n) => (usage.get(n) || 0) < stage2Cap);
     const full = sampleCandidate(eligibleVars.length >= needed ? eligibleVars : variables);
     if (!full) break;
@@ -488,8 +482,7 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
     for (const n of full) usage.set(n, (usage.get(n) || 0) + 1);
   }
 
-  // Estágio 3 (Fechamento Absoluto)
-  for (let attempt = 0; attempt < 15000 && selected.length < ticketCount; attempt++) {
+  for (let attempt = 0; attempt < 3000 && selected.length < ticketCount; attempt++) {
     const sortedByLowestUsage = [...variables].sort(
       (a, b) => (usage.get(a) || 0) - (usage.get(b) || 0) || rng() - 0.5
     );
@@ -531,11 +524,15 @@ export function runV41Engine(
 
   if (mode === 'v4_1_pure') {
     const eiSet = new Set(info.eiNumbers);
-    const nonEiRanked = [...info.matrix19]
-      .filter((n) => !eiSet.has(n))
-      .sort((a, b) => info.effectiveScore(b) - info.effectiveScore(a));
+    const nonEiPool = [...info.matrix19].filter((n) => !eiSet.has(n));
+    const extraLeaders = weightedPickFromItems(
+      nonEiPool,
+      6,
+      (n) => Math.max(0.5, (info.scoreMap.get(n) || 0) + 2.5),
+      rng
+    );
 
-    const leaders = [...info.eiNumbers, ...nonEiRanked.slice(0, 6)].sort((a, b) => a - b);
+    const leaders = [...info.eiNumbers, ...extraLeaders].sort((a, b) => a - b);
     const leaderSet = new Set(leaders);
     const satellites = info.matrix19.filter((n) => !leaderSet.has(n)).sort((a, b) => a - b);
 
@@ -582,8 +579,9 @@ export function runV41Engine(
   const passesRhythm8 = (n: number) =>
     (info.freq8.get(n) || 0) >= 4 && (info.streakAbsent.get(n) || 0) <= 2;
 
-  // ENTREGA 1: Diversificar Lotes Múltiplos (Bolão)
-  // A partir do 2º lote no mesmo concurso, mantém apenas as 2 térmicas principais do termo ei e rotaciona pelo menos 2 das demais fixas
+  // 4. RODÍZIO ORGÂNICO DAS FIXAS RITMO 8:
+  // Mantém a base térmica ei aprovada no Ritmo 8 e sorteia as demais fixas por roleta ponderada
+  // dentre TODAS as dezenas aprovadas no Ritmo 8 dentro da Matriz de 19
   const isBolaoRotationActive = diversifyBolao && batchNumber > 1;
   const coreEi = isBolaoRotationActive
     ? info.eiOrderedByHeat.slice(0, 2).filter(passesRhythm8)
@@ -591,32 +589,24 @@ export function runV41Engine(
 
   const fixedSet = new Set(coreEi);
 
-  const absentRanked = [...info.matrix19]
-    .filter((n) => !fixedSet.has(n) && !info.lastSet.has(n) && passesRhythm8(n))
-    .sort((a, b) => info.effectiveScore(b) - info.effectiveScore(a));
+  const approvedPool = [...info.matrix19].filter(
+    (n) => !fixedSet.has(n) && passesRhythm8(n)
+  );
 
-  const remainingApproved = [...info.matrix19]
-    .filter((n) => !fixedSet.has(n) && passesRhythm8(n))
-    .sort((a, b) => info.effectiveScore(b) - info.effectiveScore(a));
+  const neededFixed = Math.max(0, targetFixedCount - fixedSet.size);
+  const pickedExtraFixed = weightedPickFromItems(
+    approvedPool,
+    neededFixed,
+    (n) => {
+      const absentBonus = !info.lastSet.has(n) ? 2.5 : 1.0;
+      const psi = Math.max(0.5, (info.scoreMap.get(n) || 0) + 2.0);
+      return absentBonus * psi;
+    },
+    rng
+  );
 
-  const candidatePool = Array.from(new Set([...absentRanked, ...remainingApproved]));
-
-  if (isBolaoRotationActive && candidatePool.length > targetFixedCount - fixedSet.size) {
-    // Desloca as 2 primeiras candidatas padrão para rotacionar obrigatoriamente pelo menos 2 fixas
-    const shift = Math.min(2, candidatePool.length - (targetFixedCount - fixedSet.size));
-    const rotatedCandidates = [
-      ...candidatePool.slice(shift),
-      ...candidatePool.slice(0, shift),
-    ];
-    for (const n of rotatedCandidates) {
-      if (fixedSet.size >= targetFixedCount) break;
-      fixedSet.add(n);
-    }
-  } else {
-    for (const n of candidatePool) {
-      if (fixedSet.size >= targetFixedCount) break;
-      fixedSet.add(n);
-    }
+  for (const n of pickedExtraFixed) {
+    fixedSet.add(n);
   }
 
   const fixedNumbers = Array.from(fixedSet).sort((a, b) => a - b);
@@ -675,18 +665,24 @@ export function runCustomLabEngine(
 
   const all25 = Array.from({ length: 25 }, (_, i) => i + 1);
   const eiSet = new Set(info.eiNumbers);
-  const othersDesc = all25
-    .filter((n) => !eiSet.has(n))
-    .sort((a, b) => info.effectiveScore(b) - info.effectiveScore(a));
+  const othersPool = all25.filter((n) => !eiSet.has(n));
+  const pickedMatrixOthers = weightedPickFromItems(
+    othersPool,
+    matrixSize - 3,
+    (n) => Math.max(0.5, (info.scoreMap.get(n) || 0) + 3.0),
+    rng
+  );
 
-  const matrix = [...info.eiNumbers, ...othersDesc.slice(0, matrixSize - 3)].sort((a, b) => a - b);
+  const matrix = [...info.eiNumbers, ...pickedMatrixOthers].sort((a, b) => a - b);
   const matrixSet = new Set(matrix);
   const excluded = all25.filter((n) => !matrixSet.has(n));
 
-  const fixedCandidates = [...matrix].sort(
-    (a, b) => info.effectiveScore(b) - info.effectiveScore(a)
-  );
-  const fixedNumbers = fixedCandidates.slice(0, fixedCount).sort((a, b) => a - b);
+  const fixedNumbers = weightedPickFromItems(
+    matrix,
+    fixedCount,
+    (n) => Math.max(0.5, (info.scoreMap.get(n) || 0) + 3.0),
+    rng
+  ).sort((a, b) => a - b);
 
   const variaveisCount = matrix.length - fixedNumbers.length;
   const vagasPorBilhete = size - fixedNumbers.length;

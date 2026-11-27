@@ -151,7 +151,7 @@ export async function POST(request: Request) {
           .maybeSingle();
 
         const nextCycleNum = (lastCycle?.cycle_number || 0) + 1;
-        const { data: createdCycle } = await supabase
+        const { data: createdCycle, error: cycleErr } = await supabase
           .from('user_cycles')
           .insert({
             user_id: userId,
@@ -165,6 +165,9 @@ export async function POST(request: Request) {
           .select('id, contests_played, total_invested')
           .single();
 
+        if (cycleErr) {
+          throw new Error(`Erro ao abrir ciclo no Livro-Caixa: ${cycleErr.message}`);
+        }
         activeCycle = createdCycle;
       }
 
@@ -185,9 +188,15 @@ export async function POST(request: Request) {
           is_checked: false,
         }));
 
-        await supabase.from('generated_tickets').insert(rowsToInsert);
+        const { error: ticketsErr } = await supabase
+          .from('generated_tickets')
+          .insert(rowsToInsert);
 
-        await supabase
+        if (ticketsErr) {
+          throw new Error(`Erro ao salvar cartões no Livro-Caixa: ${ticketsErr.message}`);
+        }
+
+        const { error: updateCycleErr } = await supabase
           .from('user_cycles')
           .update({
             contests_played:
@@ -198,6 +207,10 @@ export async function POST(request: Request) {
             ),
           })
           .eq('id', activeCycle.id);
+
+        if (updateCycleErr) {
+          throw new Error(`Erro ao atualizar saldo do ciclo: ${updateCycleErr.message}`);
+        }
       }
     }
 

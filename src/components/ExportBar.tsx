@@ -52,7 +52,8 @@ export function ExportBar({
   }
 
   // 2. Compartilhar no WhatsApp
-  function handleWhatsAppShare() {
+  // 2. Compartilhar no WhatsApp (Compatível com PWA Mobile, iOS, Android e Desktop)
+  async function handleWhatsAppShare() {
     const header = [
       `🎯 *LOTO ENGINE v4.1 — Concurso #${targetContest}*`,
       `⚙️ Estratégia: *${modeLabel}* (${stateLabel})`,
@@ -65,10 +66,32 @@ export function ExportBar({
       .join('\n');
 
     const fullMsg = `${header}\n${lines}`;
+
+    try {
+      await navigator.clipboard.writeText(fullMsg);
+    } catch {
+      // Ignora se bloqueado
+    }
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `LOTO ENGINE #${targetContest}`,
+          text: fullMsg,
+        });
+        showToast('📲 Compartilhado com sucesso!');
+        return;
+      } catch {
+        // Se o usuário cancelar ou o navegador não suportar texto direto, segue para o link WhatsApp
+      }
+    }
+
     const encoded = encodeURIComponent(fullMsg);
-    window.open(`https://wa.me{encoded}`, '_blank', 'noopener,noreferrer');
-    showToast('📲 Abrindo WhatsApp com os jogos formatados...');
+    const waUrl = `https://whatsapp.com{encoded}`;
+    window.location.href = waUrl;
+    showToast('📲 Abrindo WhatsApp (mensagem também copiada)...');
   }
+
 
   // 3. Baixar Arquivo .TXT
   function handleDownloadTxt() {

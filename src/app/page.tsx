@@ -27,6 +27,8 @@ interface ModeResult {
     fixedNumbers: number[];
     leaders?: number[];
     satellites?: number[];
+    batchNumber?: number;
+    totalValidUniverse?: number;
   };
   tickets: number[][];
 }
@@ -34,7 +36,6 @@ interface ModeResult {
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
-
 
 export default function LotoEngineApp() {
   const [authLoading, setAuthLoading] = useState(true);
@@ -59,13 +60,14 @@ export default function LotoEngineApp() {
   const [mode, setMode] = useState<GenerationMode>('v4_1_pure');
   const [ticketCount, setTicketCount] = useState(10);
   const [ticketSize, setTicketSize] = useState(15);
-  const [saveToLedger, setSaveToLedger] = useState(true);
   const [cycleGoalInput, setCycleGoalInput] = useState(24);
   const [updatingCycle, setUpdatingCycle] = useState(false);
 
   const [generating, setGenerating] = useState(false);
+  const [savingSelected, setSavingSelected] = useState(false);
   const [genError, setGenError] = useState('');
   const [resultsByMode, setResultsByMode] = useState<Partial<Record<GenerationMode, ModeResult>>>({});
+  const [batchByMode, setBatchByMode] = useState<Record<string, number>>({});
   const [copiedMsg, setCopiedMsg] = useState('');
   const [showSupport, setShowSupport] = useState(false);
   const [showPlanModal, setShowPlanModal] = useState(false);
@@ -131,12 +133,17 @@ export default function LotoEngineApp() {
     setGenError('');
     setCopiedMsg('');
     try {
+      const latestContest = draws.at(0)?.contest_number || 0;
+      const batchKey = `${mode}_${latestContest}_${ticketSize}_${ticketCount}`;
+      const currentBatch = batchByMode[batchKey] || 0;
+
       const payload: Record<string, unknown> = {
         userId,
         mode,
         ticketCount,
         ticketSize,
-        saveToLedger,
+        batchIndex: currentBatch,
+        saveToLedger: false,
         cycleTargetContests: cycleGoalInput,
       };
       if (mode === 'custom_lab') {
@@ -145,7 +152,7 @@ export default function LotoEngineApp() {
           fixedCount: labFixedCount,
           ticketCount,
           ticketSize,
-          filters: { parity: true, frame: true, sum: true, consecutives: true, repeatedFromPrev: true, minDistanceDelta: 3 },
+          batchIndex: currentBatch,
         };
       }
       const res = await fetch('/api/engine/generate', {
@@ -159,11 +166,57 @@ export default function LotoEngineApp() {
         ...prev,
         [mode]: { analysis: data.analysis, tickets: data.tickets || [] },
       }));
-      await loadDashboard(userId);
+      setBatchByMode((prev) => ({
+        ...prev,
+        [batchKey]: currentBatch + 1,
+      }));
     } catch (err) {
       setGenError(err instanceof Error ? err.message : 'Erro ao gerar.');
     } finally {
       setGenerating(false);
+    }
+  }
+
+  function handleRemoveGeneratedTicket(idxToRemove: number) {
+    setResultsByMode((prev) => {
+      const existing = prev[mode];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        [mode]: {
+          ...existing,
+          tickets: existing.tickets.filter((_, idx) => idx !== idxToRemove),
+        },
+      };
+    });
+  }
+
+  async function handleSaveSelectedToLedger() {
+    if (!userId || !currentResult || currentResult.tickets.length === 0) return;
+    setSavingSelected(true);
+    setGenError('');
+    setCopiedMsg('');
+    try {
+      const ticketsText = currentResult.tickets.map((t) => t.map(pad2).join(' ')).join('\n');
+      const res = await fetch('/api/tickets/external', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId,
+          targetContest: currentResult.analysis.targetContestNumber,
+          strategyMode: mode,
+          ticketsText,
+          cycleTargetContests: cycleGoalInput,
+        }),
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || 'Erro ao salvar jogos.');
+      setCopiedMsg(`✅ ${data.savedCount} jogo(s) salvo(s) no Livro-Caixa!`);
+      await loadDashboard(userId);
+    } catch (err) {
+      setGenError(err instanceof Error ? err.message : 'Erro ao salvar jogos selecionados.');
+    } finally {
+      setSavingSelected(false);
     }
   }
 
@@ -241,6 +294,7 @@ export default function LotoEngineApp() {
     setCopiedMsg('✅ Jogos copiados!');
     setTimeout(() => setCopiedMsg(''), 3000);
   }
+
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', paddingBottom: '5.5rem' }}>
       <PlanModal
@@ -407,28 +461,15 @@ export default function LotoEngineApp() {
               </div>
             </div>
 
-                        <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+            <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem' }}>
                 <span>Cartões neste clique (Máx: {maxPerClick}):</span>
                 <input type="number" min={1} max={maxPerClick} value={ticketCount} onChange={(e) => setTicketCount(Math.max(1, Number(e.target.value)))} style={{ width: '3.5rem', padding: '0.3rem', borderRadius: '0.35rem', border: '1px solid #930089', backgroundColor: '#09060d', color: '#fff', textAlign: 'center', fontSize: '0.85rem', fontWeight: 700 }} />
               </div>
-              <span style={{ fontSize: '0.7rem', color: '#a1a1aa' }}>✅ Gerações ilimitadas! Quer mais jogos? Basta clicar novamente.</span>
+              <span style={{ fontSize: '0.7rem', color: '#a1a1aa' }}>✅ Gerações ilimitadas em ordem determinística de performance!</span>
             </div>
 
-            <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem' }}>
-                <span>Salvar no meu Livro-Caixa</span>
-                <input type="checkbox" checked={saveToLedger} onChange={(e) => setSaveToLedger(e.target.checked)} style={{ width: '1.1rem', height: '1.1rem', accentColor: '#930089' }} />
-              </label>
-              {saveToLedger && !activeCycle && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '0.5rem', borderTop: '1px solid #2e1538', fontSize: '0.78rem' }}>
-                  <span style={{ color: '#a1a1aa' }}>Meta de concursos:</span>
-                  <input type="number" min={1} max={200} value={cycleGoalInput} onChange={(e) => setCycleGoalInput(Math.max(1, Number(e.target.value)))} style={{ width: '3.5rem', padding: '0.25rem', borderRadius: '0.35rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', textAlign: 'center', fontSize: '0.8rem' }} />
-                </div>
-              )}
-            </div>
-
-            <ExternalTicketBox
+                        <ExternalTicketBox
               key={mode}
               mode={mode}
               defaultContest={nextContestNum}
@@ -447,7 +488,9 @@ export default function LotoEngineApp() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
                 <div style={{ padding: '0.95rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem', fontSize: '0.78rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: '#a1a1aa' }}>Alvo #{currentResult.analysis.targetContestNumber}</span>
+                    <span style={{ color: '#a1a1aa' }}>
+                      Alvo #{currentResult.analysis.targetContestNumber} {currentResult.analysis.batchNumber ? `• Lote #${currentResult.analysis.batchNumber}` : ''}
+                    </span>
                     <strong style={{ color: '#e879f9' }}>
                       {currentResult.analysis.state === 'CACA' ? '🔥 MODO CAÇA' : currentResult.analysis.state === 'CRUZEIRO' ? '🧭 MODO CRUZEIRO' : '🧪 LABORATÓRIO'}
                     </strong>
@@ -472,12 +515,23 @@ export default function LotoEngineApp() {
 
                 {currentResult.tickets.length > 0 && (
                   <>
-                    <button type="button" onClick={copyAllTickets} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.65rem', border: '1px solid #3b1747', backgroundColor: '#1d1129', color: '#fff', fontSize: '0.85rem', fontWeight: 700 }}>
-                      📋 Copiar Todos os {currentResult.tickets.length} Jogos
-                    </button>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                      <button type="button" onClick={copyAllTickets} style={{ padding: '0.75rem 0.5rem', borderRadius: '0.65rem', border: '1px solid #3b1747', backgroundColor: '#1d1129', color: '#fff', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
+                        📋 Copiar ({currentResult.tickets.length})
+                      </button>
+                      <button type="button" disabled={savingSelected} onClick={handleSaveSelectedToLedger} style={{ padding: '0.75rem 0.5rem', borderRadius: '0.65rem', border: 'none', backgroundColor: '#16a34a', color: '#fff', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer' }}>
+                        {savingSelected ? 'Salvando...' : `💾 Salvar (${currentResult.tickets.length}) no Caixa`}
+                      </button>
+                    </div>
                     {copiedMsg && <div style={{ textAlign: 'center', fontSize: '0.8rem', color: '#4ade80' }}>{copiedMsg}</div>}
                     {currentResult.tickets.map((t, idx) => (
-                      <TicketCard key={idx} index={idx} ticket={t} fixedNumbers={currentResult.analysis.fixedNumbers} />
+                      <TicketCard
+                        key={`${idx}-${t.join('-')}`}
+                        index={idx}
+                        ticket={t}
+                        fixedNumbers={currentResult.analysis.fixedNumbers}
+                        onRemove={() => handleRemoveGeneratedTicket(idx)}
+                      />
                     ))}
                   </>
                 )}

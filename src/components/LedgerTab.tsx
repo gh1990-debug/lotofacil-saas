@@ -59,7 +59,8 @@ export function LedgerTab({
     list.push(t);
     groupedMap.set(t.target_contest, list);
   }
-  const contestGroups = Array.from(groupedMap.entries()).sort((a, b) => b - a);
+  const contestGroups = Array.from(groupedMap.entries()).sort(([contestA], [contestB]) => contestB - contestA);
+
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>

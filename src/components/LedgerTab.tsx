@@ -317,19 +317,21 @@ export function LedgerTab({
                             Cartão #{pad2(idx + 1)} ({t.numbers.length} dez.)
                           </strong>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                            {t.is_checked ? (
+                                                        {t.is_checked ? (
                               <span
                                 style={{
-                                  padding: '0.15rem 0.45rem',
-                                  borderRadius: '0.3rem',
+                                  padding: '0.2rem 0.5rem',
+                                  borderRadius: '0.35rem',
                                   fontWeight: 800,
-                                  fontSize: '0.7rem',
-                                  backgroundColor: (t.hits || 0) >= 11 ? '#14532d' : '#27272a',
-                                  color: (t.hits || 0) >= 11 ? '#86efac' : '#d4d4d8',
+                                  fontSize: '0.72rem',
+                                  backgroundColor: (t.hits || 0) >= 11 ? '#dcfce7' : '#fee2e2',
+                                  border: (t.hits || 0) >= 11 ? '1px solid #16a34a' : '1px solid #fca5a5',
+                                  color: (t.hits || 0) >= 11 ? '#15803d' : '#b91c1c',
                                 }}
                               >
-                                {t.hits} pts • {formatBRL(Number(t.prize_won || 0))}
+                                {t.hits ?? 0} pts • {formatBRL(Number(t.prize_won || 0))}
                               </span>
+
                             ) : (
                               <span style={{ color: '#a1a1aa', fontSize: '0.7rem' }}>Pendente</span>
                             )}

@@ -4,76 +4,96 @@ interface TicketCardProps {
   index: number;
   ticket: number[];
   fixedNumbers: number[];
+  onRemove?: () => void;
 }
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-export function TicketCard({ index, ticket, fixedNumbers }: TicketCardProps) {
-  const ticketSet = new Set(ticket);
+export function TicketCard({
+  index,
+  ticket,
+  fixedNumbers,
+  onRemove,
+}: TicketCardProps) {
   const fixedSet = new Set(fixedNumbers);
-  const even = ticket.filter((n) => n % 2 === 0).length;
-  const sum = ticket.reduce((a, b) => a + b, 0);
+  const oddCount = ticket.filter((n) => n % 2 !== 0).length;
+  const evenCount = ticket.length - oddCount;
+  const sum = ticket.reduce((acc, n) => acc + n, 0);
 
   return (
     <div
       style={{
-        padding: '0.9rem',
+        padding: '0.85rem',
         borderRadius: '0.75rem',
-        backgroundColor: '#18181b',
-        border: '1px solid #27272a',
+        backgroundColor: '#120d18',
+        border: '1px solid #3b1747',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '0.55rem',
       }}
     >
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
-          marginBottom: '0.6rem',
-          fontSize: '0.8rem',
+          alignItems: 'center',
+          fontSize: '0.75rem',
         }}
       >
-        <strong style={{ color: '#4ade80' }}>Cartão #{pad2(index + 1)}</strong>
-        <span style={{ color: '#a1a1aa' }}>
-          {15 - even}I / {even}P • Soma {sum}
-        </span>
+        <strong style={{ color: '#e879f9' }}>
+          Cartão #{pad2(index + 1)} ({ticket.length} dez.)
+        </strong>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <span style={{ color: '#a1a1aa' }}>
+            {oddCount}I/{evenCount}P • Soma {sum}
+          </span>
+          {onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              title="Descartar este cartão"
+              style={{
+                background: 'none',
+                border: '1px solid #52525b',
+                borderRadius: '0.35rem',
+                padding: '0.15rem 0.45rem',
+                color: '#fca5a5',
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              ✕ Excluir
+            </button>
+          )}
+        </div>
       </div>
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(5, 1fr)',
-          gap: '0.35rem',
-        }}
-      >
-        {Array.from({ length: 25 }, (_, i) => i + 1).map((num) => {
-          const isSelected = ticketSet.has(num);
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.32rem' }}>
+        {ticket.map((num) => {
           const isFixed = fixedSet.has(num);
-
           return (
-            <div
+            <span
               key={num}
               style={{
-                textAlign: 'center',
-                padding: '0.4rem 0',
-                borderRadius: '0.4rem',
-                fontSize: '0.85rem',
-                fontWeight: isSelected ? 800 : 400,
-                backgroundColor: isFixed
-                  ? '#ca8a04'
-                  : isSelected
-                  ? '#16a34a'
-                  : '#09090b',
-                color: isSelected ? '#ffffff' : '#52525b',
-                border: isFixed
-                  ? '1px solid #fef08a'
-                  : isSelected
-                  ? '1px solid #4ade80'
-                  : '1px solid #1f1f23',
+                width: '2rem',
+                height: '2rem',
+                borderRadius: '999px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                backgroundColor: isFixed ? '#930089' : '#1e1b4b',
+                border: isFixed ? '1.5px solid #f0abfc' : '1px solid #4c1d95',
+                color: '#fff',
               }}
             >
               {pad2(num)}
-            </div>
+            </span>
           );
         })}
       </div>

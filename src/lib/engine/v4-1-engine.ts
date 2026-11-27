@@ -1,3 +1,5 @@
+import crypto from 'crypto';
+
 export interface HistoricalDraw {
   contest_number: number;
   numbers: number[];
@@ -69,6 +71,18 @@ function hammingDistance(a: number[], b: number[]): number {
   return diff;
 }
 
+function createStochasticRng(): () => number {
+  const uuid = crypto.randomUUID().replace(/-/g, '');
+  let seed = (parseInt(uuid.slice(0, 8), 16) ^ Date.now()) >>> 0;
+  return () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    const mixed = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    return (mixed + Math.random()) * 0.5;
+  };
+}
+
 function sortChronological(rawDraws: HistoricalDraw[]): HistoricalDraw[] {
   return [...rawDraws]
     .filter((d) => Array.isArray(d.numbers) && d.numbers.length === 15)
@@ -78,6 +92,7 @@ function sortChronological(rawDraws: HistoricalDraw[]): HistoricalDraw[] {
     }))
     .sort((a, b) => a.contest_number - b.contest_number);
 }
+
 
 function analyzeHistoricalState(chronological: HistoricalDraw[]) {
   const lastDraw = chronological.at(-1)!;
@@ -234,7 +249,6 @@ function analyzeHistoricalState(chronological: HistoricalDraw[]) {
   };
 }
 
-
 interface TicketBuilderRules {
   pool: number[];
   fixed: number[];
@@ -242,7 +256,6 @@ interface TicketBuilderRules {
   ticketSize: number;
   explicitMaxVarCap?: number;
   maxVarRatio?: number;
-  maxAttempts?: number;
   lastSet: Set<number>;
   state: 'CACA' | 'CRUZEIRO' | 'CUSTOM';
   scoreMap: Map<number, number>;
@@ -250,48 +263,93 @@ interface TicketBuilderRules {
   targetLeadersPerTicket?: number[];
 }
 
-function passesHardTopology(
+function passesTopologyStage(
   ticket: number[],
   lastSet: Set<number>,
   state: 'CACA' | 'CRUZEIRO' | 'CUSTOM',
-  strictPhaseAndGrid: boolean
+  stage: 1 | 2
 ): boolean {
+  // Trava Rígida: Máximo 4 dezenas consecutivas em todos os estágios
   if (countConsecutivesMax(ticket) > 4) return false;
 
   const size = ticket.length;
   const scale = size / 15;
 
+  // Paridade
   const odd = ticket.filter((n) => n % 2 !== 0).length;
   if (size === 15 && (odd < 7 || odd > 9)) return false;
 
-  const frame = ticket.filter((n) => FRAME_SET.has(n)).length;
-  const minFrame = Math.round(9 * scale);
-  const maxFrame = Math.min(16, Math.round(11 * scale));
-  if (frame < minFrame || frame > maxFrame) return false;
-
+  // Soma
   const sum = ticket.reduce((acc, n) => acc + n, 0);
   const minSum = Math.round(166 * scale);
   const maxSum = Math.round(228 * scale);
   if (sum < minSum || sum > maxSum) return false;
 
-  if (strictPhaseAndGrid && size === 15) {
-    const rep = ticket.filter((n) => lastSet.has(n)).length;
-    if (state === 'CACA' && rep !== 7 && rep !== 8) return false;
-    if (state === 'CRUZEIRO' && rep !== 8 && rep !== 9) return false;
+  if (stage === 1) {
+    // Moldura
+    const frame = ticket.filter((n) => FRAME_SET.has(n)).length;
+    const minFrame = Math.round(9 * scale);
+    const maxFrame = Math.min(16, Math.round(11 * scale));
+    if (frame < minFrame || frame > maxFrame) return false;
 
-    const r: number[] = Array(5).fill(0);
-    const c: number[] = Array(5).fill(0);
-    for (const n of ticket) {
-      r[getRow(n)]++;
-      c[getCol(n)]++;
+    if (size === 15) {
+      // Acoplamento de Fase (Phi)
+      const rep = ticket.filter((n) => lastSet.has(n)).length;
+      if (state === 'CACA' && rep !== 7 && rep !== 8) return false;
+      if (state === 'CRUZEIRO' && rep !== 8 && rep !== 9) return false;
+
+      // Linhas e Colunas (2 a 4)
+      const r: number[] = Array(5).fill(0);
+      const c: number[] = Array(5).fill(0);
+      for (const n of ticket) {
+        r[getRow(n)]++;
+        c[getCol(n)]++;
+      }
+      if (r.some((v) => v < 2 || v > 4) || c.some((v) => v < 2 || v > 4)) return false;
     }
-    if (r.some((v) => v < 2 || v > 4) || c.some((v) => v < 2 || v > 4)) return false;
   }
 
   return true;
 }
 
-function buildBalancedTickets(rules: TicketBuilderRules): {
+function rouletteDrawWithoutReplacement(
+  candidates: number[],
+  pickCount: number,
+  usage: Map<number, number>,
+  scoreMap: Map<number, number>,
+  rng: () => number
+): number[] | null {
+  if (candidates.length < pickCount) return null;
+  const remaining = [...candidates];
+  const chosen: number[] = [];
+
+  for (let k = 0; k < pickCount; k++) {
+    const weights = remaining.map((n) => {
+      const baseScore = Math.max(0.5, (scoreMap.get(n) || 0) + 3.0);
+      const usedCount = usage.get(n) || 0;
+      return baseScore / (1 + usedCount * 1.5);
+    });
+
+    const totalWeight = weights.reduce((acc, w) => acc + w, 0);
+    let r = rng() * totalWeight;
+    let pickedIndex = remaining.length - 1;
+
+    for (let i = 0; i < remaining.length; i++) {
+      r -= weights[i];
+      if (r <= 0) {
+        pickedIndex = i;
+        break;
+      }
+    }
+
+    chosen.push(remaining[pickedIndex]);
+    remaining.splice(pickedIndex, 1);
+  }
+
+  return chosen;
+}
+
+function buildStochasticTickets(rules: TicketBuilderRules): {
   tickets: number[][];
   variableFrequency: Record<string, number>;
 } {
@@ -302,7 +360,6 @@ function buildBalancedTickets(rules: TicketBuilderRules): {
     ticketSize,
     explicitMaxVarCap,
     maxVarRatio = 0.85,
-    maxAttempts = 4000,
     lastSet,
     state,
     scoreMap,
@@ -310,6 +367,7 @@ function buildBalancedTickets(rules: TicketBuilderRules): {
     targetLeadersPerTicket,
   } = rules;
 
+  const rng = createStochasticRng();
   const fixedSet = new Set(fixed);
   const variables = pool.filter((n) => !fixedSet.has(n));
   const needed = ticketSize - fixed.length;
@@ -317,7 +375,7 @@ function buildBalancedTickets(rules: TicketBuilderRules): {
     return { tickets: [], variableFrequency: {} };
   }
 
-  const hardVarCap =
+  const baseVarCap =
     typeof explicitMaxVarCap === 'number'
       ? explicitMaxVarCap
       : Math.max(1, Math.ceil(maxVarRatio * ticketCount));
@@ -328,82 +386,88 @@ function buildBalancedTickets(rules: TicketBuilderRules): {
   const selected: number[][] = [];
   const seenKeys = new Set<string>();
 
-  function weightedPickVariables(
+  function sampleCandidate(
     eligibleVars: number[],
-    pickCount: number,
     desiredLeaders?: number
   ): number[] | null {
-    if (eligibleVars.length < pickCount) return null;
-
-    const scored = eligibleVars.map((n) => {
-      const used = usage.get(n) || 0;
-      const psi = scoreMap.get(n) || 0;
-      const inverseUsageWeight = 1 / Math.pow(used + 1, 2.4);
-      const priorityKey = Math.random() * inverseUsageWeight * (1 + Math.max(0, psi) * 0.08);
-      return { n, priorityKey };
-    });
-
-    scored.sort((a, b) => b.priorityKey - a.priorityKey);
+    if (eligibleVars.length < needed) return null;
 
     if (leaderSet && typeof desiredLeaders === 'number' && ticketSize === 15) {
-      const leadersPool = scored.filter((x) => leaderSet.has(x.n)).map((x) => x.n);
-      const satsPool = scored.filter((x) => !leaderSet.has(x.n)).map((x) => x.n);
-      const satCount = pickCount - desiredLeaders;
-      if (leadersPool.length < desiredLeaders || satsPool.length < satCount) {
-        return scored.slice(0, pickCount).map((x) => x.n);
-      }
-      return [...leadersPool.slice(0, desiredLeaders), ...satsPool.slice(0, satCount)];
-    }
-
-    return scored.slice(0, pickCount).map((x) => x.n);
-  }
-
-  for (let idx = 0; idx < ticketCount; idx++) {
-    const desiredLeaders = targetLeadersPerTicket?.[idx];
-    let acceptedTicket: number[] | null = null;
-    const strictCutoff = Math.floor(maxAttempts * 0.7);
-
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const strictTopo = attempt < strictCutoff;
-      const eligibleVars = variables.filter((n) => (usage.get(n) || 0) < hardVarCap);
-      const picked = weightedPickVariables(eligibleVars, needed, desiredLeaders);
-      if (!picked) break;
-
-      const full = [...fixed, ...picked].sort((a, b) => a - b);
-      const key = full.join(',');
-      if (seenKeys.has(key)) continue;
-
-      const hasCollision = selected.some((prev) => hammingDistance(prev, full) < 3);
-      if (hasCollision) continue;
-
-      if (!passesHardTopology(full, lastSet, state, strictTopo)) continue;
-
-      acceptedTicket = full;
-      break;
-    }
-
-    if (!acceptedTicket) {
-      const sortedByLowestUsage = [...variables]
-        .filter((n) => (usage.get(n) || 0) < hardVarCap)
-        .sort((a, b) => (usage.get(a) || 0) - (usage.get(b) || 0) || Math.random() - 0.5);
-
-      if (sortedByLowestUsage.length >= needed) {
-        const candidate = [...fixed, ...sortedByLowestUsage.slice(0, needed)].sort((a, b) => a - b);
-        const key = candidate.join(',');
-        const hasCollision = selected.some((prev) => hammingDistance(prev, candidate) < 3);
-        if (!seenKeys.has(key) && !hasCollision && countConsecutivesMax(candidate) <= 4) {
-          acceptedTicket = candidate;
+      const leadersPool = eligibleVars.filter((n) => leaderSet.has(n));
+      const satsPool = eligibleVars.filter((n) => !leaderSet.has(n));
+      const satNeeded = needed - desiredLeaders;
+      if (leadersPool.length >= desiredLeaders && satsPool.length >= satNeeded) {
+        const pickedLeaders = rouletteDrawWithoutReplacement(
+          leadersPool,
+          desiredLeaders,
+          usage,
+          scoreMap,
+          rng
+        );
+        const pickedSats = rouletteDrawWithoutReplacement(
+          satsPool,
+          satNeeded,
+          usage,
+          scoreMap,
+          rng
+        );
+        if (pickedLeaders && pickedSats) {
+          return [...fixed, ...pickedLeaders, ...pickedSats].sort((a, b) => a - b);
         }
       }
     }
 
-    if (acceptedTicket) {
-      seenKeys.add(acceptedTicket.join(','));
-      selected.push(acceptedTicket);
-      for (const n of acceptedTicket) {
-        usage.set(n, (usage.get(n) || 0) + 1);
-      }
-    }
+    const picked = rouletteDrawWithoutReplacement(eligibleVars, needed, usage, scoreMap, rng);
+    if (!picked) return null;
+    return [...fixed, ...picked].sort((a, b) => a - b);
+  }
+
+  // ESTÁGIO 1 (Rigor Máximo — até 25.000 tentativas)
+  for (let attempt = 0; attempt < 25000 && selected.length < ticketCount; attempt++) {
+    const desiredLeaders = targetLeadersPerTicket?.[selected.length];
+    const eligibleVars = variables.filter((n) => (usage.get(n) || 0) < baseVarCap);
+    const full = sampleCandidate(eligibleVars, desiredLeaders);
+    if (!full) break;
+
+    const key = full.join(',');
+    if (seenKeys.has(key)) continue;
+    if (selected.some((prev) => hammingDistance(prev, full) < 3)) continue;
+    if (!passesTopologyStage(full, lastSet, state, 1)) continue;
+
+    seenKeys.add(key);
+    selected.push(full);
+    for (const n of full) usage.set(n, (usage.get(n) || 0) + 1);
+  }
+
+  // ESTÁGIO 2 (Flexibilização Controlada — até 25.000 tentativas)
+  const stage2Cap = Math.max(baseVarCap, Math.min(ticketCount - 1, baseVarCap + 1));
+  for (let attempt = 0; attempt < 25000 && selected.length < ticketCount; attempt++) {
+    const eligibleVars = variables.filter((n) => (usage.get(n) || 0) < stage2Cap);
+    const full = sampleCandidate(eligibleVars.length >= needed ? eligibleVars : variables);
+    if (!full) break;
+
+    const key = full.join(',');
+    if (seenKeys.has(key)) continue;
+    if (selected.some((prev) => hammingDistance(prev, full) < 2)) continue;
+    if (!passesTopologyStage(full, lastSet, state, 2)) continue;
+
+    seenKeys.add(key);
+    selected.push(full);
+    for (const n of full) usage.set(n, (usage.get(n) || 0) + 1);
+  }
+
+  // ESTÁGIO 3 (Fechamento Absoluto — garante exatamente K bilhetes únicos)
+  for (let attempt = 0; attempt < 15000 && selected.length < ticketCount; attempt++) {
+    const sortedByLowestUsage = [...variables].sort(
+      (a, b) => (usage.get(a) || 0) - (usage.get(b) || 0) || rng() - 0.5
+    );
+    const full = [...fixed, ...sortedByLowestUsage.slice(0, needed)].sort((a, b) => a - b);
+    const key = full.join(',');
+    if (seenKeys.has(key)) continue;
+
+    seenKeys.add(key);
+    selected.push(full);
+    for (const n of full) usage.set(n, (usage.get(n) || 0) + 1);
   }
 
   const variableFrequency: Record<string, number> = {};
@@ -414,7 +478,6 @@ function buildBalancedTickets(rules: TicketBuilderRules): {
 
   return { tickets: selected, variableFrequency };
 }
-
 
 export function runV41Engine(
   rawDraws: HistoricalDraw[],
@@ -446,13 +509,12 @@ export function runV41Engine(
       idx < attackTarget ? 8 : 6
     );
 
-    const { tickets, variableFrequency } = buildBalancedTickets({
+    const { tickets, variableFrequency } = buildStochasticTickets({
       pool: info.matrix19,
       fixed: [],
       ticketCount: K,
       ticketSize: size,
       maxVarRatio: 0.85,
-      maxAttempts: 4000,
       lastSet: info.lastSet,
       state: info.state,
       scoreMap: info.scoreMap,
@@ -509,13 +571,12 @@ export function runV41Engine(
   const mediaExata = Math.ceil((K * vagasPorBilhete) / Math.max(1, variaveisCount));
   const maxAparicoesVariavel = K > 1 ? Math.min(K - 1, mediaExata + 1) : 1;
 
-  const { tickets, variableFrequency } = buildBalancedTickets({
+  const { tickets, variableFrequency } = buildStochasticTickets({
     pool: info.matrix19,
     fixed: fixedNumbers,
     ticketCount: K,
     ticketSize: size,
     explicitMaxVarCap: maxAparicoesVariavel,
-    maxAttempts: 50000,
     lastSet: info.lastSet,
     state: info.state,
     scoreMap: info.scoreMap,
@@ -571,13 +632,12 @@ export function runCustomLabEngine(
   const mediaExata = Math.ceil((K * vagasPorBilhete) / Math.max(1, variaveisCount));
   const maxAparicoesVariavel = K > 1 ? Math.min(K - 1, mediaExata + 1) : 1;
 
-  const { tickets, variableFrequency } = buildBalancedTickets({
+  const { tickets, variableFrequency } = buildStochasticTickets({
     pool: matrix,
     fixed: fixedNumbers,
     ticketCount: K,
     ticketSize: size,
     explicitMaxVarCap: maxAparicoesVariavel,
-    maxAttempts: 50000,
     lastSet: info.lastSet,
     state: 'CUSTOM',
     scoreMap: info.scoreMap,
@@ -597,4 +657,3 @@ export function runCustomLabEngine(
     tickets,
   };
 }
-

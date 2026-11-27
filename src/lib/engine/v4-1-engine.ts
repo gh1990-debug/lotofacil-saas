@@ -8,7 +8,6 @@ export interface CustomLabOptions {
   fixedCount: number;
   ticketCount: number;
   ticketSize?: number;
-  batchIndex?: number;
   filters?: {
     parity?: boolean;
     frame?: boolean;
@@ -30,7 +29,6 @@ export interface EngineOutput {
     fixedNumbers: number[];
     leaders?: number[];
     satellites?: number[];
-    batchNumber?: number;
     variableFrequency?: Record<string, number>;
   };
   tickets: number[][];
@@ -236,12 +234,15 @@ function analyzeHistoricalState(chronological: HistoricalDraw[]) {
   };
 }
 
+
 interface TicketBuilderRules {
   pool: number[];
   fixed: number[];
   ticketCount: number;
   ticketSize: number;
-  maxVarRatio: number; // 0.75 para Elástico, 0.85 para Puro
+  explicitMaxVarCap?: number;
+  maxVarRatio?: number;
+  maxAttempts?: number;
   lastSet: Set<number>;
   state: 'CACA' | 'CRUZEIRO' | 'CUSTOM';
   scoreMap: Map<number, number>;
@@ -255,35 +256,29 @@ function passesHardTopology(
   state: 'CACA' | 'CRUZEIRO' | 'CUSTOM',
   strictPhaseAndGrid: boolean
 ): boolean {
-  // TRAVA 3: Máximo 4 dezenas consecutivas (rejeita 5 ou mais seguidas)
   if (countConsecutivesMax(ticket) > 4) return false;
 
   const size = ticket.length;
   const scale = size / 15;
 
-  // Paridade
   const odd = ticket.filter((n) => n % 2 !== 0).length;
   if (size === 15 && (odd < 7 || odd > 9)) return false;
 
-  // Moldura
   const frame = ticket.filter((n) => FRAME_SET.has(n)).length;
   const minFrame = Math.round(9 * scale);
   const maxFrame = Math.min(16, Math.round(11 * scale));
   if (frame < minFrame || frame > maxFrame) return false;
 
-  // Soma
   const sum = ticket.reduce((acc, n) => acc + n, 0);
   const minSum = Math.round(166 * scale);
   const maxSum = Math.round(228 * scale);
   if (sum < minSum || sum > maxSum) return false;
 
   if (strictPhaseAndGrid && size === 15) {
-    // Acoplamento de Fase (Phi)
     const rep = ticket.filter((n) => lastSet.has(n)).length;
     if (state === 'CACA' && rep !== 7 && rep !== 8) return false;
     if (state === 'CRUZEIRO' && rep !== 8 && rep !== 9) return false;
 
-    // Distribuição por Linhas e Colunas (2 a 4)
     const r: number[] = Array(5).fill(0);
     const c: number[] = Array(5).fill(0);
     for (const n of ticket) {
@@ -305,7 +300,9 @@ function buildBalancedTickets(rules: TicketBuilderRules): {
     fixed,
     ticketCount,
     ticketSize,
-    maxVarRatio,
+    explicitMaxVarCap,
+    maxVarRatio = 0.85,
+    maxAttempts = 4000,
     lastSet,
     state,
     scoreMap,
@@ -320,8 +317,11 @@ function buildBalancedTickets(rules: TicketBuilderRules): {
     return { tickets: [], variableFrequency: {} };
   }
 
-  // TRAVA 1: Teto máximo de aparições para impedir fixas ocultas
-  const hardVarCap = Math.max(1, Math.ceil(maxVarRatio * ticketCount));
+  const hardVarCap =
+    typeof explicitMaxVarCap === 'number'
+      ? explicitMaxVarCap
+      : Math.max(1, Math.ceil(maxVarRatio * ticketCount));
+
   const usage = new Map<number, number>();
   for (const n of pool) usage.set(n, 0);
 
@@ -335,7 +335,6 @@ function buildBalancedTickets(rules: TicketBuilderRules): {
   ): number[] | null {
     if (eligibleVars.length < pickCount) return null;
 
-    // Embaralhamento ponderado inversamente ao número de aparições atuais (usage)
     const scored = eligibleVars.map((n) => {
       const used = usage.get(n) || 0;
       const psi = scoreMap.get(n) || 0;
@@ -362,10 +361,10 @@ function buildBalancedTickets(rules: TicketBuilderRules): {
   for (let idx = 0; idx < ticketCount; idx++) {
     const desiredLeaders = targetLeadersPerTicket?.[idx];
     let acceptedTicket: number[] | null = null;
+    const strictCutoff = Math.floor(maxAttempts * 0.7);
 
-    // Tenta até 4000 amostras ponderadas respeitando TODAS as 4 travas rígidas
-    for (let attempt = 0; attempt < 4000; attempt++) {
-      const strictTopo = attempt < 2800;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const strictTopo = attempt < strictCutoff;
       const eligibleVars = variables.filter((n) => (usage.get(n) || 0) < hardVarCap);
       const picked = weightedPickVariables(eligibleVars, needed, desiredLeaders);
       if (!picked) break;
@@ -374,18 +373,15 @@ function buildBalancedTickets(rules: TicketBuilderRules): {
       const key = full.join(',');
       if (seenKeys.has(key)) continue;
 
-      // TRAVA 2: Anti-Colisão rígida Δ >= 3 (interseção <= 12 em 15 dez.)
       const hasCollision = selected.some((prev) => hammingDistance(prev, full) < 3);
       if (hasCollision) continue;
 
-      // TRAVA 3 + Topologia
       if (!passesHardTopology(full, lastSet, state, strictTopo)) continue;
 
       acceptedTicket = full;
       break;
     }
 
-    // Fallback determinístico balanceado apenas se o espaço estrito esgotar antes de K
     if (!acceptedTicket) {
       const sortedByLowestUsage = [...variables]
         .filter((n) => (usage.get(n) || 0) < hardVarCap)
@@ -410,16 +406,11 @@ function buildBalancedTickets(rules: TicketBuilderRules): {
     }
   }
 
-  // Log de auditoria comprovando distribuição das 19 dezenas sem fixas ocultas
   const variableFrequency: Record<string, number> = {};
   for (const n of pool) {
     const label = String(n).padStart(2, '0');
     variableFrequency[label] = usage.get(n) || 0;
   }
-  console.log(
-    `[LOTO ENGINE AUDIT] Modo=${state} | Bilhetes=${selected.length}/${ticketCount} | TetoVariavel=${hardVarCap} | Frequencia19:`,
-    JSON.stringify(variableFrequency)
-  );
 
   return { tickets: selected, variableFrequency };
 }
@@ -461,6 +452,7 @@ export function runV41Engine(
       ticketCount: K,
       ticketSize: size,
       maxVarRatio: 0.85,
+      maxAttempts: 4000,
       lastSet: info.lastSet,
       state: info.state,
       scoreMap: info.scoreMap,
@@ -512,13 +504,18 @@ export function runV41Engine(
   }
 
   const fixedNumbers = Array.from(fixedSet).sort((a, b) => a - b);
+  const variaveisCount = info.matrix19.length - fixedNumbers.length;
+  const vagasPorBilhete = size - fixedNumbers.length;
+  const mediaExata = Math.ceil((K * vagasPorBilhete) / Math.max(1, variaveisCount));
+  const maxAparicoesVariavel = K > 1 ? Math.min(K - 1, mediaExata + 1) : 1;
 
   const { tickets, variableFrequency } = buildBalancedTickets({
     pool: info.matrix19,
     fixed: fixedNumbers,
     ticketCount: K,
     ticketSize: size,
-    maxVarRatio: 0.75,
+    explicitMaxVarCap: maxAparicoesVariavel,
+    maxAttempts: 50000,
     lastSet: info.lastSet,
     state: info.state,
     scoreMap: info.scoreMap,
@@ -569,12 +566,18 @@ export function runCustomLabEngine(
   );
   const fixedNumbers = fixedCandidates.slice(0, fixedCount).sort((a, b) => a - b);
 
+  const variaveisCount = matrix.length - fixedNumbers.length;
+  const vagasPorBilhete = size - fixedNumbers.length;
+  const mediaExata = Math.ceil((K * vagasPorBilhete) / Math.max(1, variaveisCount));
+  const maxAparicoesVariavel = K > 1 ? Math.min(K - 1, mediaExata + 1) : 1;
+
   const { tickets, variableFrequency } = buildBalancedTickets({
     pool: matrix,
     fixed: fixedNumbers,
     ticketCount: K,
     ticketSize: size,
-    maxVarRatio: 0.8,
+    explicitMaxVarCap: maxAparicoesVariavel,
+    maxAttempts: 50000,
     lastSet: info.lastSet,
     state: 'CUSTOM',
     scoreMap: info.scoreMap,
@@ -594,3 +597,4 @@ export function runCustomLabEngine(
     tickets,
   };
 }
+

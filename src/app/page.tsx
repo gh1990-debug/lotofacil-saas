@@ -8,6 +8,8 @@ import { TicketCard } from '@/components/TicketCard';
 import { LedgerTab } from '@/components/LedgerTab';
 import { DrawsTab } from '@/components/DrawsTab';
 import { ExternalTicketBox } from '@/components/ExternalTicketBox';
+import { AdminUsersPanel } from '@/components/AdminUsersPanel';
+
 import {
   getPlanById,
   SUPPORT_CONTACTS,
@@ -356,6 +358,7 @@ export default function LotoEngineApp() {
               {paywallEnabled ? 'ATIVADO' : 'DESLIGADO (Livre)'}
             </button>
           </div>
+      <AdminUsersPanel adminId={userId} />
         )}
 
                 {tab === 'gerador' && (

@@ -52,19 +52,17 @@ export function LedgerTab({
   const contestsPlayed = Number(activeCycle?.contests_played || 0);
   const targetContests = Number(activeCycle?.target_contests || cycleGoalInput || 24);
 
-  // Agrupa os bilhetes por concurso (do mais recente para o mais antigo)
   const groupedMap = new Map<number, TicketItem[]>();
   for (const t of recentTickets) {
     const list = groupedMap.get(t.target_contest) || [];
     list.push(t);
     groupedMap.set(t.target_contest, list);
   }
-  const contestGroups = Array.from(groupedMap.entries()).sort(([contestA], [contestB]) => contestB - contestA);
-
-
+  const contestGroups = Array.from(groupedMap.entries()).sort(
+    ([contestA], [contestB]) => contestB - contestA
+  );
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
-      {/* Planejamento de Ciclo Sempre Visível e Editável */}
       <div
         style={{
           padding: '0.95rem',
@@ -155,27 +153,16 @@ export function LedgerTab({
             textAlign: 'center',
           }}
         >
-                  <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr 1fr',
-            gap: '0.45rem',
-            textAlign: 'center',
-          }}
-        >
-          {/* Investido -> Vermelho */}
           <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#fef2f2', border: '1px solid #fca5a5' }}>
             <span style={{ display: 'block', fontSize: '0.68rem', color: '#991b1b', fontWeight: 700 }}>Investido</span>
             <strong style={{ fontSize: '0.86rem', color: '#dc2626' }}>{formatBRL(invested)}</strong>
           </div>
 
-          {/* Prêmios -> Verde */}
           <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#f0fdf4', border: '1px solid #86efac' }}>
             <span style={{ display: 'block', fontSize: '0.68rem', color: '#166534', fontWeight: 700 }}>Prêmios</span>
             <strong style={{ fontSize: '0.86rem', color: '#16a34a' }}>{formatBRL(won)}</strong>
           </div>
 
-          {/* Saldo Líquido -> Dourado se positivo / Vermelho claro se negativo */}
           <div
             style={{
               padding: '0.55rem',
@@ -205,7 +192,6 @@ export function LedgerTab({
           </div>
         </div>
 
-
         {activeCycle && (
           <button
             type="button"
@@ -228,9 +214,8 @@ export function LedgerTab({
         )}
       </div>
 
-            {/* Agrupamento Clicável por Concurso */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-        <h3 style={{ fontSize: '0.92rem', margin: 0, color: '#e879f9' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+        <h3 style={{ fontSize: '0.92rem', margin: 0, color: '#6b21a8' }}>
           🗂️ Jogos Agrupados por Concurso ({contestGroups.length})
         </h3>
 
@@ -242,7 +227,7 @@ export function LedgerTab({
               backgroundColor: '#120d18',
               border: '1px solid #3b1747',
               fontSize: '0.8rem',
-              color: '#a1a1aa',
+              color: '#3f3f46',
               textAlign: 'center',
             }}
           >
@@ -269,11 +254,10 @@ export function LedgerTab({
                 style={{
                   borderRadius: '0.75rem',
                   backgroundColor: '#120d18',
-                  border: isOpen ? '1.5px solid #e879f9' : '1px solid #3b1747',
+                  border: isOpen ? '1.5px solid #930089' : '1px solid #d8b4fe',
                   overflow: 'hidden',
                 }}
               >
-                {/* Cabeçalho Clicável do Concurso */}
                 <button
                   type="button"
                   onClick={() => setExpandedContest(isOpen ? null : contestNum)}
@@ -282,7 +266,7 @@ export function LedgerTab({
                     padding: '0.85rem',
                     background: 'none',
                     border: 'none',
-                    color: '#fff',
+                    color: '#18181b',
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
@@ -291,26 +275,31 @@ export function LedgerTab({
                   }}
                 >
                   <div>
-                    <strong style={{ fontSize: '0.92rem', color: '#f0abfc', display: 'block' }}>
+                    <strong style={{ fontSize: '0.92rem', color: '#6b21a8', display: 'block' }}>
                       Concurso #{contestNum} • {ticketsInContest.length} bilhete(s)
                     </strong>
-                    <span style={{ fontSize: '0.74rem', color: anyChecked ? '#86efac' : '#fbbf24' }}>
+                    <span
+                      style={{
+                        fontSize: '0.74rem',
+                        fontWeight: 700,
+                        color: anyChecked ? '#15803d' : '#b45309',
+                      }}
+                    >
                       {anyChecked
                         ? `✅ Conferido • Melhor: ${maxHits} pts • Prêmio: ${formatBRL(totalPrizeContest)}`
                         : '⏳ Aguardando resultado oficial'}
                     </span>
                   </div>
-                  <span style={{ fontSize: '0.78rem', color: '#d8b4fe', fontWeight: 700 }}>
+                  <span style={{ fontSize: '0.78rem', color: '#6b21a8', fontWeight: 800 }}>
                     {isOpen ? '▲ Fechar' : '▼ Abrir'}
                   </span>
                 </button>
 
-                {/* Detalhes dos Bilhetes ao Clicar */}
                 {isOpen && (
                   <div
                     style={{
                       padding: '0 0.85rem 0.85rem 0.85rem',
-                      borderTop: '1px solid #2e1538',
+                      borderTop: '1px solid #e9d5ff',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '0.55rem',
@@ -322,10 +311,10 @@ export function LedgerTab({
                         style={{
                           padding: '0.55rem',
                           borderRadius: '0.5rem',
-                          backgroundColor: '#09060d',
+                          backgroundColor: '#dcfce7',
                           border: '1px solid #16a34a',
                           fontSize: '0.74rem',
-                          color: '#86efac',
+                          color: '#15803d',
                         }}
                       >
                         <strong>Resultado Oficial #{contestNum}: </strong>
@@ -340,7 +329,7 @@ export function LedgerTab({
                           padding: '0.65rem',
                           borderRadius: '0.55rem',
                           backgroundColor: '#09060d',
-                          border: '1px solid #2e1538',
+                          border: '1px solid #d8b4fe',
                           fontSize: '0.76rem',
                           display: 'flex',
                           flexDirection: 'column',
@@ -348,11 +337,11 @@ export function LedgerTab({
                         }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <strong style={{ color: '#e4e4e7' }}>
-                            Cartão #{pad2(idx + 1)} ({t.numbers.length} dez.)
+                          <strong style={{ color: '#6b21a8', fontSize: '0.82rem', fontWeight: 800 }}>
+                            🎟️ Cartão #{pad2(idx + 1)} ({t.numbers.length} dez.)
                           </strong>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                                                        {t.is_checked ? (
+                            {t.is_checked ? (
                               <span
                                 style={{
                                   padding: '0.2rem 0.5rem',
@@ -366,9 +355,10 @@ export function LedgerTab({
                               >
                                 {t.hits ?? 0} pts • {formatBRL(Number(t.prize_won || 0))}
                               </span>
-
                             ) : (
-                              <span style={{ color: '#a1a1aa', fontSize: '0.7rem' }}>Pendente</span>
+                              <span style={{ color: '#b45309', fontSize: '0.72rem', fontWeight: 700 }}>
+                                ⏳ Pendente
+                              </span>
                             )}
                             <button
                               type="button"
@@ -376,11 +366,12 @@ export function LedgerTab({
                               title="Excluir este bilhete"
                               style={{
                                 background: 'none',
-                                border: '1px solid #3f3f46',
+                                border: '1px solid #fca5a5',
                                 borderRadius: '0.3rem',
                                 padding: '0.12rem 0.4rem',
-                                color: '#fca5a5',
+                                color: '#b91c1c',
                                 fontSize: '0.68rem',
+                                fontWeight: 700,
                                 cursor: 'pointer',
                               }}
                             >
@@ -401,8 +392,8 @@ export function LedgerTab({
                                   fontSize: '0.72rem',
                                   fontWeight: 700,
                                   backgroundColor: hit ? '#16a34a' : '#120d18',
-                                  border: hit ? '1px solid #86efac' : '1px solid #2e1538',
-                                  color: '#fff',
+                                  border: hit ? '1px solid #15803d' : '1px solid #c084fc',
+                                  color: hit ? '#ffffff' : '#3b0764',
                                 }}
                               >
                                 {pad2(num)}

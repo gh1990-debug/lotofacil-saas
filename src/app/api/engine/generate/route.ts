@@ -38,13 +38,14 @@ export async function POST(request: Request) {
         .maybeSingle(),
       supabase
         .from('system_settings')
-        .select('paywall_enabled')
+        .select('paywall_enabled, base_bet_cost')
         .eq('id', 1)
         .maybeSingle(),
     ]);
 
     const isAdmin = Boolean(profile?.is_admin);
     const paywallEnabled = Boolean(settings?.paywall_enabled);
+    const baseBetCost = Number(settings?.base_bet_cost ?? 3.5);
     const currentPlan = getPlanById(profile?.plan_tier || 'weekly');
 
     if (!isAdmin && paywallEnabled) {
@@ -126,11 +127,10 @@ export async function POST(request: Request) {
     }
 
     if (saveToLedger && output.tickets.length > 0) {
-      const sizeMetric =
-        TICKET_SIZE_METRICS[requestedSize] || TICKET_SIZE_METRICS;
-      const totalCost = Number(
-        (output.tickets.length * sizeMetric.betCost).toFixed(2)
-      );
+      const defaultMetric = TICKET_SIZE_METRICS;
+      const sizeMetric = TICKET_SIZE_METRICS[requestedSize] || defaultMetric;
+      const singleTicketCost = Number((sizeMetric.combos * baseBetCost).toFixed(2));
+      const totalCost = Number((output.tickets.length * singleTicketCost).toFixed(2));
 
       let { data: activeCycle } = await supabase
         .from('user_cycles')
@@ -181,7 +181,7 @@ export async function POST(request: Request) {
           target_contest: output.analysis.targetContestNumber,
           strategy_mode: mode,
           numbers: nums,
-          bet_cost: sizeMetric.betCost,
+          bet_cost: singleTicketCost,
           is_checked: false,
         }));
 

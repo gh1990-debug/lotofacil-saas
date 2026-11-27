@@ -12,6 +12,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Fundo Geral -> Lavanda Luminosa */
 div[style*='background-color: rgb(7, 5, 10)'],
 div[style*='background-color: #07050a'] {
   background-color: #f7f4fb !important;
@@ -19,6 +20,7 @@ div[style*='background-color: #07050a'] {
   color: #18181b !important;
 }
 
+/* Cards, Cabeçalhos e Barra Inferior -> Branco Puro com sombra suave */
 div[style*='background-color: rgb(18, 13, 24)'],
 header[style*='background-color: rgb(18, 13, 24)'],
 nav[style*='background-color: rgb(18, 13, 24)'],
@@ -26,11 +28,12 @@ div[style*='background-color: #120d18'],
 header[style*='background-color: #120d18'],
 nav[style*='background-color: #120d18'] {
   background-color: #ffffff !important;
-  border-color: #e9d5ff !important;
+  border-color: #d8b4fe !important;
   color: #18181b !important;
-  box-shadow: 0 4px 16px rgba(147, 0, 137, 0.06) !important;
+  box-shadow: 0 4px 16px rgba(107, 33, 168, 0.08) !important;
 }
 
+/* Caixas internas e Inputs -> Lilás Suave */
 div[style*='background-color: rgb(9, 6, 13)'],
 input[style*='background-color: rgb(9, 6, 13)'],
 select[style*='background-color: rgb(9, 6, 13)'],
@@ -40,45 +43,63 @@ input[style*='background-color: #09060d'],
 select[style*='background-color: #09060d'],
 textarea[style*='background-color: #09060d'] {
   background-color: #faf5ff !important;
-  border-color: #d8b4fe !important;
+  border-color: #c084fc !important;
   color: #18181b !important;
 }
 
+/* Cards secundários e botões de ação -> Lavanda Pastel */
 div[style*='background-color: rgb(29, 17, 41)'],
 button[style*='background-color: rgb(29, 17, 41)'],
 div[style*='background-color: #1d1129'],
 button[style*='background-color: #1d1129'] {
   background-color: #f3e8ff !important;
-  border-color: #d8b4fe !important;
+  border-color: #c084fc !important;
+  color: #581c87 !important;
+}
+
+/* PENTE FINO DE TEXTOS: Todos os cinzas claros -> Grafite Escuro Nítido */
+*[style*='color: rgb(161, 161, 170)'],
+*[style*='color: rgb(113, 113, 122)'],
+*[style*='color: rgb(148, 163, 184)'] {
+  color: #3f3f46 !important;
+}
+
+*[style*='color: rgb(228, 228, 231)'],
+*[style*='color: rgb(212, 212, 216)'] {
+  color: #18181b !important;
+}
+
+/* Todos os lilás/rosas claros -> Roxo Lotofácil Profundo (#6b21a8) */
+*[style*='color: rgb(240, 171, 252)'],
+*[style*='color: rgb(232, 121, 249)'],
+*[style*='color: rgb(216, 180, 254)'],
+*[style*='color: rgb(192, 132, 252)'],
+*[style*='color: rgb(107, 33, 168)'] {
   color: #6b21a8 !important;
 }
 
-span[style*='color: rgb(161, 161, 170)'],
-p[style*='color: rgb(161, 161, 170)'],
-label[style*='color: rgb(161, 161, 170)'] {
-  color: #52525b !important;
+/* Amarelo claro -> Âmbar Dourado Escuro Nítido */
+*[style*='color: rgb(250, 204, 21)'],
+*[style*='color: rgb(251, 191, 36)'] {
+  color: #b45309 !important;
 }
 
-span[style*='color: rgb(228, 228, 231)'],
-div[style*='color: rgb(228, 228, 231)'],
-p[style*='color: rgb(212, 212, 216)'],
-span[style*='color: rgb(212, 212, 216)'] {
-  color: #27272a !important;
+/* Azul claro -> Azul Royal Profundo */
+*[style*='color: rgb(56, 189, 248)'] {
+  color: #0369a1 !important;
 }
 
-strong[style*='color: rgb(240, 171, 252)'],
-span[style*='color: rgb(240, 171, 252)'],
-div[style*='color: rgb(240, 171, 252)'],
-h2[style*='color: rgb(240, 171, 252)'],
-strong[style*='color: rgb(232, 121, 249)'],
-span[style*='color: rgb(232, 121, 249)'] {
-  color: #86198f !important;
+/* Vermelho claro -> Vermelho Escuro Nítido (preserva os badges vermelhos que já criamos) */
+*[style*='color: rgb(248, 113, 113)'],
+*[style*='color: rgb(252, 165, 165)'] {
+  color: #b91c1c !important;
 }
 
+/* Bolinhas das Dezenas: Fixas em Roxo Lotofácil (#930089) e Variáveis em Roxo Royal (#6b21a8) */
 span[style*='background-color: rgb(30, 27, 75)'],
 span[style*='background-color: #1e1b4b'] {
-  background-color: #7e22ce !important;
-  border-color: #6b21a8 !important;
+  background-color: #6b21a8 !important;
+  border-color: #581c87 !important;
   color: #ffffff !important;
 }
 
@@ -90,6 +111,7 @@ span[style*='background-color: #930089'] {
   box-shadow: 0 2px 6px rgba(147, 0, 137, 0.35);
 }
 
+/* Badges de Lucro e Convergência -> Verde Esmeralda Nítido */
 span[style*='background-color: rgb(20, 83, 45)'],
 div[style*='background-color: rgb(20, 83, 45)'] {
   background-color: #dcfce7 !important;
@@ -97,16 +119,16 @@ div[style*='background-color: rgb(20, 83, 45)'] {
   border: 1px solid #86efac !important;
 }
 
-span[style*='color: rgb(134, 239, 172)'],
-strong[style*='color: rgb(134, 239, 172)'],
-div[style*='color: rgb(74, 222, 128)'] {
+*[style*='color: rgb(134, 239, 172)'],
+*[style*='color: rgb(74, 222, 128)'] {
   color: #15803d !important;
 }
 
+/* Números no Livro-Caixa */
 span[style*='background-color: rgb(9, 6, 13)'] {
   background-color: #f3e8ff !important;
   color: #3b0764 !important;
-  border-color: #d8b4fe !important;
+  border-color: #c084fc !important;
 }
 
 span[style*='background-color: rgb(22, 163, 74)'] {
@@ -115,10 +137,12 @@ span[style*='background-color: rgb(22, 163, 74)'] {
   border-color: #15803d !important;
 }
 
+/* Botões principais mantém texto branco */
 button[style*='background: linear-gradient'],
 button[style*='background-color: rgb(147, 0, 137)'],
 button[style*='background-color: rgb(126, 34, 206)'],
 button[style*='background-color: rgb(107, 33, 168)'],
-button[style*='background-color: rgb(22, 163, 74)'] {
+button[style*='background-color: rgb(22, 163, 74)'],
+button[style*='background-color: rgb(30, 27, 75)'] {
   color: #ffffff !important;
 }

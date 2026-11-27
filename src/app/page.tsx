@@ -677,11 +677,10 @@ export default function LotoEngineApp() {
                     <div><strong style={{ color: '#c084fc' }}>9 Líderes: </strong>{currentResult.analysis.leaders.map(pad2).join(' - ')}</div>
                   )}
                   {currentResult.analysis.satellites && currentResult.analysis.satellites.length > 0 && (
-<strong style={{ color: '#94a3b8' }}>10 Satélites: {currentResult.analysis.satellites.map(pad2).join(' - ')}
-)}
-<strong style={{ color: '#f87171' }}>6 Excluídas: {currentResult.analysis.excluded6.map(pad2).join(' - ')}
-
-
+                 <div><strong style={{ color: '#94a3b8' }}>10 Satélites: </strong>{currentResult.analysis.satellites.map(pad2).join(' - ')}</div>
+               )}
+               <div><strong style={{ color: '#f87171' }}>6 Excluídas: </strong>{currentResult.analysis.excluded6.map(pad2).join(' - ')}</div>
+             </div>
   {currentResult.tickets.length > 0 && (
                   <>
                     <ExportBar

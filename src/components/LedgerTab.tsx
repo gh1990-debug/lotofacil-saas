@@ -391,9 +391,11 @@ export function LedgerTab({
                                   borderRadius: '0.32rem',
                                   fontSize: '0.72rem',
                                   fontWeight: 700,
-                                  backgroundColor: hit ? '#16a34a' : '#120d18',
-                                  border: hit ? '1px solid #15803d' : '1px solid #c084fc',
-                                  color: hit ? '#ffffff' : '#3b0764',
+                               
+                               backgroundColor: hit ? '#16a34a' : '#ffffff',
+                               border: hit ? '1px solid #15803d' : '1px solid #d8b4fe',
+                               color: hit ? '#ffffff' : '#6b21a8',
+
                                 }}
                               >
                                 {pad2(num)}

@@ -93,8 +93,7 @@ function sortChronological(rawDraws: HistoricalDraw[]): HistoricalDraw[] {
     .sort((a, b) => a.contest_number - b.contest_number);
 }
 
-
-function analyzeHistoricalState(chronological: HistoricalDraw[]) {
+function analyzeHistoricalState(chronological: HistoricalDraw[], rng: () => number) {
   const lastDraw = chronological.at(-1)!;
   const prevDraw = chronological.at(-2)!;
   const lastSet = new Set(lastDraw.numbers);
@@ -131,10 +130,13 @@ function analyzeHistoricalState(chronological: HistoricalDraw[]) {
   const freq4 = new Map<number, number>();
   const freq8 = new Map<number, number>();
   const streakAbsent = new Map<number, number>();
+  const tieJitter = new Map<number, number>();
 
   for (let n = 1; n <= 25; n++) {
     freq4.set(n, last4.filter((d) => d.numbers.includes(n)).length);
     freq8.set(n, last8.filter((d) => d.numbers.includes(n)).length);
+    // Perturbação controlada de banda elite (±1.15 pts): alterna empates e vizinhos de pontuação sem degradar qualidade
+    tieJitter.set(n, (rng() - 0.5) * 2.3);
 
     let jejum = 0;
     for (let i = chronological.length - 1; i >= 0; i--) {
@@ -150,23 +152,31 @@ function analyzeHistoricalState(chronological: HistoricalDraw[]) {
   if (state === 'CACA') {
     eiNumbers = [...all25]
       .sort((a, b) => {
-        const diff4 = (freq4.get(b) || 0) - (freq4.get(a) || 0);
-        if (diff4 !== 0) return diff4;
-        const inLastDiff = (lastSet.has(b) ? 1 : 0) - (lastSet.has(a) ? 1 : 0);
-        if (inLastDiff !== 0) return inLastDiff;
-        const diff8 = (freq8.get(b) || 0) - (freq8.get(a) || 0);
-        if (diff8 !== 0) return diff8;
-        return a - b;
+        const thermalA =
+          (freq4.get(a) || 0) * 3.0 +
+          (lastSet.has(a) ? 1.2 : 0) +
+          (freq8.get(a) || 0) * 0.45 +
+          (tieJitter.get(a) || 0);
+        const thermalB =
+          (freq4.get(b) || 0) * 3.0 +
+          (lastSet.has(b) ? 1.2 : 0) +
+          (freq8.get(b) || 0) * 0.45 +
+          (tieJitter.get(b) || 0);
+        return thermalB - thermalA;
       })
       .slice(0, 3);
   } else {
     const top2 = [...all25]
       .sort((a, b) => {
-        const diff4 = (freq4.get(b) || 0) - (freq4.get(a) || 0);
-        if (diff4 !== 0) return diff4;
-        const diff8 = (freq8.get(b) || 0) - (freq8.get(a) || 0);
-        if (diff8 !== 0) return diff8;
-        return a - b;
+        const thermalA =
+          (freq4.get(a) || 0) * 3.0 +
+          (freq8.get(a) || 0) * 0.5 +
+          (tieJitter.get(a) || 0);
+        const thermalB =
+          (freq4.get(b) || 0) * 3.0 +
+          (freq8.get(b) || 0) * 0.5 +
+          (tieJitter.get(b) || 0);
+        return thermalB - thermalA;
       })
       .slice(0, 2);
 
@@ -175,7 +185,10 @@ function analyzeHistoricalState(chronological: HistoricalDraw[]) {
     );
     const fallbackCandidates = all25.filter((n) => !top2.includes(n));
     const sortedThird = (inertiaCandidates.length > 0 ? inertiaCandidates : fallbackCandidates).sort(
-      (a, b) => (freq8.get(b) || 0) - (freq8.get(a) || 0) || a - b
+      (a, b) =>
+        (freq8.get(b) || 0) * 0.6 +
+        (tieJitter.get(b) || 0) -
+        ((freq8.get(a) || 0) * 0.6 + (tieJitter.get(a) || 0))
     );
     const thirdEi = sortedThird.at(0)!;
 
@@ -214,11 +227,13 @@ function analyzeHistoricalState(chronological: HistoricalDraw[]) {
     scoreMap.set(n, Number(score.toFixed(2)));
   }
 
-  const rankedDesc = [...all25].sort((a, b) => {
-    const diff = (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0);
-    if (diff !== 0) return diff;
-    return a - b;
-  });
+  // Ranking efetivo com micro-rotação na banda de empate (±1.15 pts)
+  const effectiveScore = (n: number) =>
+    (scoreMap.get(n) || 0) + (tieJitter.get(n) || 0);
+
+  const rankedDesc = [...all25].sort(
+    (a, b) => effectiveScore(b) - effectiveScore(a)
+  );
 
   let excluded6: number[] = [];
   if (state === 'CACA') {
@@ -244,11 +259,11 @@ function analyzeHistoricalState(chronological: HistoricalDraw[]) {
     excluded6,
     matrix19,
     scoreMap,
+    effectiveScore,
     freq8,
     streakAbsent,
   };
 }
-
 interface TicketBuilderRules {
   pool: number[];
   fixed: number[];
@@ -261,6 +276,7 @@ interface TicketBuilderRules {
   scoreMap: Map<number, number>;
   leaderSet?: Set<number>;
   targetLeadersPerTicket?: number[];
+  rng: () => number;
 }
 
 function passesTopologyStage(
@@ -269,36 +285,30 @@ function passesTopologyStage(
   state: 'CACA' | 'CRUZEIRO' | 'CUSTOM',
   stage: 1 | 2
 ): boolean {
-  // Trava Rígida: Máximo 4 dezenas consecutivas em todos os estágios
   if (countConsecutivesMax(ticket) > 4) return false;
 
   const size = ticket.length;
   const scale = size / 15;
 
-  // Paridade
   const odd = ticket.filter((n) => n % 2 !== 0).length;
   if (size === 15 && (odd < 7 || odd > 9)) return false;
 
-  // Soma
   const sum = ticket.reduce((acc, n) => acc + n, 0);
   const minSum = Math.round(166 * scale);
   const maxSum = Math.round(228 * scale);
   if (sum < minSum || sum > maxSum) return false;
 
   if (stage === 1) {
-    // Moldura
     const frame = ticket.filter((n) => FRAME_SET.has(n)).length;
     const minFrame = Math.round(9 * scale);
     const maxFrame = Math.min(16, Math.round(11 * scale));
     if (frame < minFrame || frame > maxFrame) return false;
 
     if (size === 15) {
-      // Acoplamento de Fase (Phi)
       const rep = ticket.filter((n) => lastSet.has(n)).length;
       if (state === 'CACA' && rep !== 7 && rep !== 8) return false;
       if (state === 'CRUZEIRO' && rep !== 8 && rep !== 9) return false;
 
-      // Linhas e Colunas (2 a 4)
       const r: number[] = Array(5).fill(0);
       const c: number[] = Array(5).fill(0);
       for (const n of ticket) {
@@ -365,9 +375,9 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
     scoreMap,
     leaderSet,
     targetLeadersPerTicket,
+    rng,
   } = rules;
 
-  const rng = createStochasticRng();
   const fixedSet = new Set(fixed);
   const variables = pool.filter((n) => !fixedSet.has(n));
   const needed = ticketSize - fixed.length;
@@ -422,7 +432,6 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
     return [...fixed, ...picked].sort((a, b) => a - b);
   }
 
-  // ESTÁGIO 1 (Rigor Máximo — até 25.000 tentativas)
   for (let attempt = 0; attempt < 25000 && selected.length < ticketCount; attempt++) {
     const desiredLeaders = targetLeadersPerTicket?.[selected.length];
     const eligibleVars = variables.filter((n) => (usage.get(n) || 0) < baseVarCap);
@@ -439,7 +448,6 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
     for (const n of full) usage.set(n, (usage.get(n) || 0) + 1);
   }
 
-  // ESTÁGIO 2 (Flexibilização Controlada — até 25.000 tentativas)
   const stage2Cap = Math.max(baseVarCap, Math.min(ticketCount - 1, baseVarCap + 1));
   for (let attempt = 0; attempt < 25000 && selected.length < ticketCount; attempt++) {
     const eligibleVars = variables.filter((n) => (usage.get(n) || 0) < stage2Cap);
@@ -456,7 +464,6 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
     for (const n of full) usage.set(n, (usage.get(n) || 0) + 1);
   }
 
-  // ESTÁGIO 3 (Fechamento Absoluto — garante exatamente K bilhetes únicos)
   for (let attempt = 0; attempt < 15000 && selected.length < ticketCount; attempt++) {
     const sortedByLowestUsage = [...variables].sort(
       (a, b) => (usage.get(a) || 0) - (usage.get(b) || 0) || rng() - 0.5
@@ -479,6 +486,7 @@ function buildStochasticTickets(rules: TicketBuilderRules): {
   return { tickets: selected, variableFrequency };
 }
 
+
 export function runV41Engine(
   rawDraws: HistoricalDraw[],
   mode: 'v4_1_elastic_full' | 'v4_1_pure',
@@ -490,7 +498,8 @@ export function runV41Engine(
     throw new Error('São necessários pelo menos 2 concursos cadastrados para rodar o motor.');
   }
 
-  const info = analyzeHistoricalState(chronological);
+  const rng = createStochasticRng();
+  const info = analyzeHistoricalState(chronological, rng);
   const K = Math.max(1, Math.min(100, ticketCount));
   const size = Math.max(15, Math.min(20, ticketSize));
 
@@ -498,7 +507,7 @@ export function runV41Engine(
     const eiSet = new Set(info.eiNumbers);
     const nonEiRanked = [...info.matrix19]
       .filter((n) => !eiSet.has(n))
-      .sort((a, b) => (info.scoreMap.get(b) || 0) - (info.scoreMap.get(a) || 0) || a - b);
+      .sort((a, b) => info.effectiveScore(b) - info.effectiveScore(a));
 
     const leaders = [...info.eiNumbers, ...nonEiRanked.slice(0, 6)].sort((a, b) => a - b);
     const leaderSet = new Set(leaders);
@@ -520,6 +529,7 @@ export function runV41Engine(
       scoreMap: info.scoreMap,
       leaderSet,
       targetLeadersPerTicket,
+      rng,
     });
 
     return {
@@ -548,7 +558,7 @@ export function runV41Engine(
 
   const absentRanked = [...info.matrix19]
     .filter((n) => !fixedSet.has(n) && !info.lastSet.has(n) && passesRhythm8(n))
-    .sort((a, b) => (info.scoreMap.get(b) || 0) - (info.scoreMap.get(a) || 0) || a - b);
+    .sort((a, b) => info.effectiveScore(b) - info.effectiveScore(a));
 
   for (const n of absentRanked) {
     if (fixedSet.size >= targetFixedCount) break;
@@ -558,7 +568,7 @@ export function runV41Engine(
   if (fixedSet.size < targetFixedCount) {
     const remainingApproved = [...info.matrix19]
       .filter((n) => !fixedSet.has(n) && passesRhythm8(n))
-      .sort((a, b) => (info.scoreMap.get(b) || 0) - (info.scoreMap.get(a) || 0) || a - b);
+      .sort((a, b) => info.effectiveScore(b) - info.effectiveScore(a));
     for (const n of remainingApproved) {
       if (fixedSet.size >= targetFixedCount) break;
       fixedSet.add(n);
@@ -580,6 +590,7 @@ export function runV41Engine(
     lastSet: info.lastSet,
     state: info.state,
     scoreMap: info.scoreMap,
+    rng,
   });
 
   return {
@@ -606,7 +617,8 @@ export function runCustomLabEngine(
     throw new Error('São necessários pelo menos 2 concursos cadastrados.');
   }
 
-  const info = analyzeHistoricalState(chronological);
+  const rng = createStochasticRng();
+  const info = analyzeHistoricalState(chronological, rng);
   const matrixSize = Math.max(17, Math.min(25, options.matrixSize || 19));
   const fixedCount = Math.max(0, Math.min(10, options.fixedCount || 0));
   const K = Math.max(1, Math.min(100, options.ticketCount || 5));
@@ -616,14 +628,14 @@ export function runCustomLabEngine(
   const eiSet = new Set(info.eiNumbers);
   const othersDesc = all25
     .filter((n) => !eiSet.has(n))
-    .sort((a, b) => (info.scoreMap.get(b) || 0) - (info.scoreMap.get(a) || 0) || a - b);
+    .sort((a, b) => info.effectiveScore(b) - info.effectiveScore(a));
 
   const matrix = [...info.eiNumbers, ...othersDesc.slice(0, matrixSize - 3)].sort((a, b) => a - b);
   const matrixSet = new Set(matrix);
   const excluded = all25.filter((n) => !matrixSet.has(n));
 
   const fixedCandidates = [...matrix].sort(
-    (a, b) => (info.scoreMap.get(b) || 0) - (info.scoreMap.get(a) || 0) || a - b
+    (a, b) => info.effectiveScore(b) - info.effectiveScore(a)
   );
   const fixedNumbers = fixedCandidates.slice(0, fixedCount).sort((a, b) => a - b);
 
@@ -641,6 +653,7 @@ export function runCustomLabEngine(
     lastSet: info.lastSet,
     state: 'CUSTOM',
     scoreMap: info.scoreMap,
+    rng,
   });
 
   return {

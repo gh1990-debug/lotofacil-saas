@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { LegalModal } from '@/components/LegalModal';
+import { InstallAppBanner } from '@/components/InstallAppBanner';
 import {
   formatBRL,
   PlanTier,
@@ -137,6 +138,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', padding: '1.5rem 1rem 3rem 1rem', backgroundImage: 'radial-gradient(circle at top, #360940 0%, #07050a 55%)' }}>
+        <InstallAppBanner />
       <LegalModal
         isOpen={legalTab !== null}
         initialTab={legalTab || 'terms'}

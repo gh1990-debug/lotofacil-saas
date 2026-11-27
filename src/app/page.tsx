@@ -10,6 +10,7 @@ import { DrawsTab } from '@/components/DrawsTab';
 import { ExternalTicketBox } from '@/components/ExternalTicketBox';
 import { AdminUsersPanel } from '@/components/AdminUsersPanel';
 import { ExportBar } from '@/components/ExportBar';
+import { InstallAppBanner } from '@/components/InstallAppBanner';
 import {
   getPlanById,
   SUPPORT_CONTACTS,
@@ -251,6 +252,7 @@ export default function LotoEngineApp() {
   if (authLoading) {
     return (
       <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#e879f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
+         <InstallAppBanner />
         Carregando LOTO ENGINE...
       </div>
     );

@@ -30,6 +30,8 @@ export interface AuditPerformanceSummary {
   fixedHitRate: number;
 }
 
+const MIN_AUDIT_CONTEST = 3839;
+
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
@@ -52,7 +54,6 @@ function buildStrategyDetail(
   const excludedLeaked = excluded6.filter((n) => actualSet.has(n));
   const mirrorRescued = excludedLeaked.slice(0, 2);
   const pct = Math.round((matrixHits / 15) * 100);
-
   const regimeTxt = state === 'CACA' ? 'Modo Caça (alta pressão)' : 'Modo Cruzeiro (fluxo regular)';
   const line1 = `1. Estratégia: Operou em ${regimeTxt}, ativando Matriz de ${matrix19.length} dezenas${
     fixedNumbers.length > 0 ? ` com ${fixedNumbers.length} fixas` : ' sem fixas (teto 80%)'
@@ -94,7 +95,7 @@ function buildStrategyDetail(
 
 export function buildHistoricalAuditReports(
   drawsDesc: Array<{ contest_number: number; numbers: number[] }>,
-  limit = 15
+  limit = 25
 ): {
   reports: ContestAuditReport[];
   matrixByContest: Record<number, number[]>;
@@ -111,15 +112,17 @@ export function buildHistoricalAuditReports(
     const pastSlice = chrono.slice(0, i);
     const current = chrono[i];
     const elastic = buildStrategyDetail(pastSlice, current.numbers, 'v4_1_elastic_full');
-    const pure = buildStrategyDetail(pastSlice, current.numbers, 'v4_1_pure');
     matrixByContest[current.contest_number] = elastic.matrix19;
 
-    reports.push({
-      contestNumber: current.contest_number,
-      actualNumbers: current.numbers,
-      elastic,
-      pure,
-    });
+    if (current.contest_number >= MIN_AUDIT_CONTEST) {
+      const pure = buildStrategyDetail(pastSlice, current.numbers, 'v4_1_pure');
+      reports.push({
+        contestNumber: current.contest_number,
+        actualNumbers: current.numbers,
+        elastic,
+        pure,
+      });
+    }
   }
 
   const recentReports = reports.reverse().slice(0, limit);

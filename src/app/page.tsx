@@ -25,6 +25,7 @@ import {
 
 type GenerationMode = 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab' | 'sniper_15';
 type ActiveTab = 'gerador' | 'caixa' | 'sorteios';
+
 interface ModeResult {
   analysis: {
     state: string;
@@ -53,7 +54,6 @@ const SESSION_STATE_KEY = 'loto_engine_v45_session_v2';
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
-
 export default function LotoEngineApp() {
   const [authLoading, setAuthLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
@@ -76,6 +76,7 @@ export default function LotoEngineApp() {
   const [auditSummary, setAuditSummary] = useState<AuditPerformanceSummary | null>(null);
   const [activeCycle, setActiveCycle] = useState<{ id: string; cycle_number: number; target_contests: number; contests_played: number; total_invested: number; total_won: number } | null>(null);
   const [recentTickets, setRecentTickets] = useState<Array<{ id: string; target_contest: number; numbers: number[]; is_checked: boolean; hits: number | null; prize_won: number }>>([]);
+
   const [mode, setMode] = useState<GenerationMode>('v4_1_pure');
   const [ticketCount, setTicketCount] = useState(6);
   const [ticketCountText, setTicketCountText] = useState('6');
@@ -97,7 +98,6 @@ export default function LotoEngineApp() {
   const [showMirrorInfo, setShowMirrorInfo] = useState(false);
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy' | 'responsible' | null>(null);
-
   const [labMatrixSize, setLabMatrixSize] = useState(19);
   const [labMatrixText, setLabMatrixText] = useState('19');
   const [labFixedCount, setLabFixedCount] = useState(5);
@@ -109,6 +109,7 @@ export default function LotoEngineApp() {
     summary: { testedContests: number; avgMatrixHits: number; totalPrizeTickets: number; tickets14Or15: number };
     rounds: Array<{ contestNumber: number; state: string; matrixHits: number; bestTicketHits: number; tickets11: number; tickets12: number; tickets13: number; tickets14: number; tickets15: number }>;
   } | null>(null);
+
   useEffect(() => {
     try {
       const savedRaw = sessionStorage.getItem(SESSION_STATE_KEY);
@@ -236,7 +237,6 @@ export default function LotoEngineApp() {
       loadDashboard(userId);
     }
   }, [userId]);
-
   async function handleGenerate() {
     if (!userId) return;
     if (!isAdmin && isFreePlan) {
@@ -379,7 +379,6 @@ export default function LotoEngineApp() {
       setSavingSelected(false);
     }
   }
-
   async function handleDashboardAction(extraPayload: Record<string, unknown>) {
     if (!userId) return;
     setUpdatingCycle(true);
@@ -498,7 +497,6 @@ export default function LotoEngineApp() {
       setTicketCountText('8');
     }
   }
-
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', paddingBottom: '5.5rem' }}>
       <InstallAppBanner />
@@ -618,6 +616,7 @@ export default function LotoEngineApp() {
             <AdminUsersPanel adminId={userId} />
           </>
         )}
+
         {tab === 'gerador' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
             {isFreePlan && (
@@ -658,7 +657,6 @@ export default function LotoEngineApp() {
                 {!isAdmin ? '🔒 Sniper15' : upcomingEngineState === 'CACA' ? '🎯 Sniper15' : '⏳ Sniper15'}
               </button>
             </div>
-
             {sniperAlert && (
               <div style={{ padding: '0.65rem 0.8rem', borderRadius: '0.6rem', backgroundColor: '#fefce8', border: '1px solid #facc15', color: '#854d0e', fontSize: '0.76rem', fontWeight: 700 }}>
                 {sniperAlert}
@@ -791,6 +789,68 @@ export default function LotoEngineApp() {
               </div>
             </div>
 
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem', margin: '0.15rem 0' }}>
+              {draws.length > 0 && (
+                <div
+                  style={{
+                    textAlign: 'center',
+                    fontSize: '0.68rem',
+                    fontWeight: 900,
+                    letterSpacing: '0.04em',
+                    padding: '0.22rem 0.75rem',
+                    borderRadius: '999px',
+                    backgroundColor: upcomingEngineState === 'CACA' ? '#fef3c7' : '#e0f2fe',
+                    border: upcomingEngineState === 'CACA' ? '1px solid #f59e0b' : '1px solid #38bdf8',
+                    color: upcomingEngineState === 'CACA' ? '#92400e' : '#075985',
+                  }}
+                >
+                  {upcomingEngineState === 'CACA'
+                    ? `🔥 MODO CAÇA ATIVO • ALVO #${nextContestNum}`
+                    : `🌊 MODO CRUZEIRO ATIVO • ALVO #${nextContestNum}`}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleGenerate}
+                disabled={generating || draws.length === 0}
+                className={
+                  generating || draws.length === 0
+                    ? undefined
+                    : upcomingEngineState === 'CACA'
+                    ? 'btn-aura-caca'
+                    : 'btn-aura-cruzeiro'
+                }
+                style={{
+                  width: 'auto',
+                  minWidth: '235px',
+                  maxWidth: '92%',
+                  padding: '0.58rem 1.35rem',
+                  borderRadius: '999px',
+                  border: 'none',
+                  borderBottom:
+                    generating || draws.length === 0
+                      ? '4px solid #27272a'
+                      : upcomingEngineState === 'CACA'
+                      ? '4px solid #78350f'
+                      : '4px solid #0c4a6e',
+                  background: generating || draws.length === 0 ? '#52525b' : undefined,
+                  color: '#ffffff',
+                  fontSize: '0.86rem',
+                  fontWeight: 900,
+                  letterSpacing: '0.02em',
+                  cursor: generating || draws.length === 0 ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {generating
+                  ? '⚙️ Processando Motor...'
+                  : draws.length === 0
+                  ? '⚠️ Aguardando sorteios'
+                  : isFreePlan
+                  ? '🔓 Liberar Geração (Ver Planos)'
+                  : `🚀 Gerar Bilhetes (${ticketCount}x • ${ticketSize} dez.)`}
+              </button>
+            </div>
             <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem' }}>
                 <span>Cartões neste clique ({isFreePlan ? 'Assine' : `Máx: ${maxPerClick}`}):</span>
@@ -860,6 +920,7 @@ export default function LotoEngineApp() {
                 />
               </label>
             </div>
+
             {canUseLedger && (
               <ExternalTicketBox
                 key={mode}
@@ -870,67 +931,6 @@ export default function LotoEngineApp() {
                 onSaved={() => loadDashboard(userId)}
               />
             )}
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-              {draws.length > 0 && (
-                <div
-                  style={{
-                    textAlign: 'center',
-                    fontSize: '0.72rem',
-                    fontWeight: 900,
-                    letterSpacing: '0.04em',
-                    padding: '0.28rem 0.65rem',
-                    borderRadius: '0.5rem',
-                    backgroundColor: upcomingEngineState === 'CACA' ? '#fef3c7' : '#e0f2fe',
-                    border: upcomingEngineState === 'CACA' ? '1px solid #f59e0b' : '1px solid #38bdf8',
-                    color: upcomingEngineState === 'CACA' ? '#92400e' : '#075985',
-                  }}
-                >
-                  {upcomingEngineState === 'CACA'
-                    ? `🔥 MODO CAÇA ATIVO • PRÓXIMO ALVO #${nextContestNum}`
-                    : `🌊 MODO CRUZEIRO ATIVO • PRÓXIMO ALVO #${nextContestNum}`}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={handleGenerate}
-                disabled={generating || draws.length === 0}
-                className={
-                  generating || draws.length === 0
-                    ? undefined
-                    : upcomingEngineState === 'CACA'
-                    ? 'btn-aura-caca'
-                    : 'btn-aura-cruzeiro'
-                }
-                style={{
-                  width: '100%',
-                  padding: '0.68rem 1rem',
-                  borderRadius: '0.65rem',
-                  border: 'none',
-                  borderBottom:
-                    generating || draws.length === 0
-                      ? '4px solid #27272a'
-                      : upcomingEngineState === 'CACA'
-                      ? '4px solid #78350f'
-                      : '4px solid #0c4a6e',
-                  background: generating || draws.length === 0 ? '#52525b' : undefined,
-                  color: '#ffffff',
-                  fontSize: '0.94rem',
-                  fontWeight: 900,
-                  cursor: generating || draws.length === 0 ? 'not-allowed' : 'pointer',
-                  boxShadow: '0 6px 14px rgba(0, 0, 0, 0.28)',
-                }}
-              >
-                {generating
-                  ? '⚙️ Processando Motor...'
-                  : draws.length === 0
-                  ? '⚠️ Aguardando sorteios'
-                  : isFreePlan
-                  ? '🔓 Liberar Geração de Bilhetes (Ver Planos)'
-                  : `🚀 Gerar Bilhetes (${ticketCount}x • ${ticketSize} dez.)`}
-              </button>
-            </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
               <button
@@ -949,7 +949,6 @@ export default function LotoEngineApp() {
                 ✅ Conferir Bilhetes
               </button>
             </div>
-
             {backtestData && (
               <div style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#ffffff', border: '1.5px solid #930089', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -982,6 +981,7 @@ export default function LotoEngineApp() {
             )}
 
             {genError && <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#fee2e2', border: '1px solid #fca5a5', color: '#b91c1c', fontSize: '0.85rem', fontWeight: 700 }}>❌ {genError}</div>}
+
             {currentResult && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
                 <div style={{ padding: '0.95rem', borderRadius: '0.85rem', backgroundColor: '#120d18', border: '1.5px solid #930089', display: 'flex', flexDirection: 'column', gap: '0.6rem', fontSize: '0.78rem' }}>
@@ -1034,6 +1034,7 @@ export default function LotoEngineApp() {
                       </span>
                     </div>
                   )}
+
                   {currentResult.analysis.eiNumbers && currentResult.analysis.eiNumbers.length > 0 && (
                     <div><strong style={{ color: '#38bdf8' }}>Termo ei (3): </strong>{currentResult.analysis.eiNumbers.map(pad2).join(' - ')}</div>
                   )}
@@ -1051,7 +1052,6 @@ export default function LotoEngineApp() {
                   )}
                   <div><strong style={{ color: '#f87171' }}>Excluídas ({currentResult.analysis.excluded6.length}): </strong>{currentResult.analysis.excluded6.map(pad2).join(' - ')}</div>
                 </div>
-
                 {currentResult.tickets.length > 0 && (() => {
                   const totalT = currentResult.tickets.length;
                   const mirrorSliceCount =
@@ -1106,6 +1106,7 @@ export default function LotoEngineApp() {
             )}
           </div>
         )}
+
         {tab === 'caixa' && (
           <LedgerTab
             canUseLedger={canUseLedger}

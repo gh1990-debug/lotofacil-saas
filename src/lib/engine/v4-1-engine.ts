@@ -40,6 +40,15 @@ export interface BacktestContestResult {
   tickets15: number;
 }
 
+export interface AuditSummary {
+  regime: 'CACA' | 'CRUZEIRO' | 'CUSTOM';
+  matrizAtiva: number[];
+  excluidas: number[];
+  fixasAplicadas: number[];
+  exauridasBloqueadas: number[];
+  minDeltaEncontrado: number;
+}
+
 export interface EngineOutput {
   analysis: {
     state: 'CACA' | 'CRUZEIRO' | 'CUSTOM';
@@ -56,13 +65,12 @@ export interface EngineOutput {
     diversifyBolao: boolean;
     bankrollSensor: BankrollSensor;
     exhaustedBlocked?: number[];
+    auditSummary?: AuditSummary;
     variableFrequency?: Record<string, number>;
   };
   tickets: number[][];
 }
-
-const MAX_FIXED_PER_LINE = 3;
-const MAX_ELASTIC_FIXED = 8;
+const MAX_PURE_PARTICIPATION = 0.80;
 
 const MOLDURA = new Set(
   Array.of(1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25)
@@ -81,6 +89,7 @@ function getRow(n: number): number {
 function getCol(n: number): number {
   return (n - 1) % 5;
 }
+
 function countConsecutivesMax(sorted: number[]): number {
   let maxRun = 1;
   let currentRun = 1;
@@ -104,6 +113,18 @@ function hammingDistance(a: number[], b: number[]): number {
   return diff;
 }
 
+function computeMinDelta(tickets: number[][]): number {
+  if (tickets.length < 2) return 15;
+  let minD = 15;
+  for (let i = 0; i < tickets.length; i++) {
+    for (let j = i + 1; j < tickets.length; j++) {
+      const d = hammingDistance(tickets[i], tickets[j]);
+      if (d < minD) minD = d;
+    }
+  }
+  return minD;
+}
+
 function createStochasticRng(): () => number {
   const uuid = crypto.randomUUID().replace(/-/g, '');
   let seed = (parseInt(uuid.slice(0, 8), 16) ^ Date.now()) >>> 0;
@@ -115,7 +136,6 @@ function createStochasticRng(): () => number {
     return (mixed + Math.random()) * 0.5;
   };
 }
-
 function weightedPickFromItems<T>(
   items: T[],
   count: number,
@@ -144,9 +164,10 @@ function weightedPickFromItems<T>(
   return chosen;
 }
 
-function selectFixedWithLineCap(
+function selectFixedWithCustomLineCap(
   orderedCandidates: number[],
   maxTotal: number,
+  maxPerLine: number,
   initialFixed: number[] = []
 ): number[] {
   const lineCounts: number[] = Array(5).fill(0);
@@ -154,7 +175,7 @@ function selectFixedWithLineCap(
 
   for (const n of initialFixed) {
     const r = getRow(n);
-    if (chosen.length < maxTotal && lineCounts[r] < MAX_FIXED_PER_LINE && !chosen.includes(n)) {
+    if (chosen.length < maxTotal && lineCounts[r] < maxPerLine && !chosen.includes(n)) {
       chosen.push(n);
       lineCounts[r]++;
     }
@@ -164,7 +185,7 @@ function selectFixedWithLineCap(
     if (chosen.length >= maxTotal) break;
     if (chosen.includes(n)) continue;
     const r = getRow(n);
-    if (lineCounts[r] >= MAX_FIXED_PER_LINE) continue;
+    if (lineCounts[r] >= maxPerLine) continue;
     chosen.push(n);
     lineCounts[r]++;
   }
@@ -247,6 +268,8 @@ function computeBaseDeterministicState(chronological: HistoricalDraw[]) {
   }
 
   const scoreMap = new Map<number, number>();
+  const vacuumBonusSet = new Set<number>();
+
   for (let n = 1; n <= 25; n++) {
     let score = 0;
     const isAbsent = !lastSet.has(n);
@@ -259,6 +282,11 @@ function computeBaseDeterministicState(chronological: HistoricalDraw[]) {
     if (cHits <= 1) score += 1.5;
     if (rHits >= 4) score -= 2.0;
     if (cHits >= 4) score -= 2.0;
+
+    if (isAbsent && (rHits <= 1 || cHits <= 1)) {
+      score += 1.2;
+      vacuumBonusSet.add(n);
+    }
 
     if (isAbsent) {
       const leftAbsent = n > 1 && getRow(n - 1) === getRow(n) && !lastSet.has(n - 1);
@@ -279,15 +307,20 @@ function computeBaseDeterministicState(chronological: HistoricalDraw[]) {
     streakAbsent,
     activeConsecStreak,
     scoreMap,
+    vacuumBonusSet,
   };
 }
 
 function buildControlledPools(chronological: HistoricalDraw[], rng: () => number) {
   const base = computeBaseDeterministicState(chronological);
-  const { state, stateReason, targetContestNumber, lastSet, freq4, freq8, streakAbsent, activeConsecStreak, scoreMap } = base;
+  const { state, stateReason, targetContestNumber, lastSet, freq4, freq8, streakAbsent, activeConsecStreak, scoreMap, vacuumBonusSet } = base;
   const all25 = Array.from({ length: 25 }, (_, i) => i + 1);
 
   const thermalRanked = [...all25].sort((a, b) => {
+    const cleanA = (freq4.get(a) || 0) >= 3 && (activeConsecStreak.get(a) || 0) < 6 && (freq8.get(a) || 0) >= 4 ? 1 : 0;
+    const cleanB = (freq4.get(b) || 0) >= 3 && (activeConsecStreak.get(b) || 0) < 6 && (freq8.get(b) || 0) >= 4 ? 1 : 0;
+    if (cleanB !== cleanA) return cleanB - cleanA;
+
     const f4Diff = (freq4.get(b) || 0) - (freq4.get(a) || 0);
     if (f4Diff !== 0) return f4Diff;
     const inLastDiff = (lastSet.has(b) ? 1 : 0) - (lastSet.has(a) ? 1 : 0);
@@ -297,7 +330,7 @@ function buildControlledPools(chronological: HistoricalDraw[], rng: () => number
     return (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0);
   });
 
-  const eiAnchors = selectFixedWithLineCap(thermalRanked, 2);
+  const eiAnchors = selectFixedWithCustomLineCap(thermalRanked, 2, 2);
   let thirdPool: number[] = [];
   if (state === 'CACA') {
     thirdPool = thermalRanked.filter((n) => !eiAnchors.includes(n)).slice(0, 3);
@@ -321,7 +354,7 @@ function buildControlledPools(chronological: HistoricalDraw[], rng: () => number
     (n) => Math.max(0.5, (scoreMap.get(n) || 0) + (freq8.get(n) || 0) + 2),
     rng
   );
-  const eiOrderedByHeat = selectFixedWithLineCap([...eiAnchors, ...pickedThirdEi, ...thermalRanked], 3);
+  const eiOrderedByHeat = selectFixedWithCustomLineCap([...eiAnchors, ...pickedThirdEi, ...thermalRanked], 3, 2);
   const eiNumbers = [...eiOrderedByHeat].sort((a, b) => a - b);
   const eiSet = new Set(eiNumbers);
 
@@ -348,6 +381,10 @@ function buildControlledPools(chronological: HistoricalDraw[], rng: () => number
   const excludedSet = new Set(excluded6);
   const matrix19 = all25.filter((n) => !excludedSet.has(n));
 
+  const excluded5Sniper = eligibleToExcludeAsc.slice(0, 5).sort((a, b) => a - b);
+  const excluded5Set = new Set(excluded5Sniper);
+  const matrix20Sniper = all25.filter((n) => !excluded5Set.has(n));
+
   const matrixRankedDesc = [...matrix19].sort(
     (a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0)
   );
@@ -368,13 +405,17 @@ function buildControlledPools(chronological: HistoricalDraw[], rng: () => number
     eiNumbers,
     eiOrderedByHeat,
     excluded6,
+    excluded5Sniper,
     matrix19,
+    matrix20Sniper,
     matrixRankedDesc,
     excludedRankedDesc,
     scoreMap,
+    freq4,
     freq8,
     streakAbsent,
     activeConsecStreak,
+    vacuumBonusSet,
     convergenceIndex,
   };
 }
@@ -449,12 +490,9 @@ function passesTopologyByStage(
   const odd = ticket.filter((n) => n % 2 !== 0).length;
   if (size === 15 && (odd < 7 || odd > 9)) return false;
 
-  // Filtro de Assinatura Numérica (Primos: 4 a 6 em cartões de 15 dezenas)
+  // Filtro Rígido de Primos (4 a 6 em cartões de 15 dezenas)
   const primesCount = ticket.filter((n) => PRIMOS.has(n)).length;
-  if (size === 15) {
-    if (stage <= 2 && (primesCount < 4 || primesCount > 6)) return false;
-    if (stage === 3 && (primesCount < 3 || primesCount > 6)) return false;
-  }
+  if (size === 15 && (primesCount < 4 || primesCount > 6)) return false;
 
   const sum = ticket.reduce((acc, n) => acc + n, 0);
   const minSum = Math.round(166 * scale);
@@ -492,6 +530,7 @@ function hasNumericSignatureBonus(ticket: number[]): boolean {
   const fibCount = ticket.filter((n) => FIBONACCI.has(n)).length;
   return primesCount >= 4 && primesCount <= 6 && fibCount >= 3 && fibCount <= 5;
 }
+
 interface TicketSpec {
   pool: number[];
   fixed: number[];
@@ -500,8 +539,7 @@ interface TicketSpec {
 interface GreedyEngineConfig {
   ticketSpecs: TicketSpec[];
   allPoolNumbers: number[];
-  fallbackAnchorFixed?: number[];
-  fallbackExpandedPool?: number[];
+  valveSpecs?: TicketSpec[];
   ticketSize: number;
   explicitMaxVarCap?: number;
   maxVarRatio?: number;
@@ -561,11 +599,10 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
   const {
     ticketSpecs,
     allPoolNumbers,
-    fallbackAnchorFixed,
-    fallbackExpandedPool,
+    valveSpecs,
     ticketSize,
     explicitMaxVarCap,
-    maxVarRatio = 0.85,
+    maxVarRatio = MAX_PURE_PARTICIPATION,
     lastSet,
     state,
     scoreMap,
@@ -610,7 +647,6 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
   const selected: number[][] = [];
   const selectedKeys = new Set<string>();
 
-  const preferredDelta = K > 12 ? 2 : 3;
   const enable14If15 = K >= 24 && ticketSize === 15;
 
   function evaluateCoverageScore(ticket: number[], fixedSet: Set<number>): number {
@@ -671,6 +707,7 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
     }
   }
 
+  // Escada Anti-Colisão: Estágio 1 (Δ >= 3) -> Estágio 2 (Δ >= 2, jamais Δ < 2)
   for (let i = 0; i < K; i++) {
     const spec = ticketSpecs[i];
     const fixedSet = new Set(spec.fixed);
@@ -680,20 +717,14 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
     let bestCandidate: number[] | null = null;
     let bestScore = -1;
 
-    // Passo A: Tenta Δ >= 3 e relaxa automaticamente para Δ >= 2 se necessário
-    const deltaSteps = Array.of(preferredDelta, 2).filter(
-      (d, idx, arr) => arr.indexOf(d) === idx
-    );
-
-    for (const minDelta of deltaSteps) {
-      const cap =
-        minDelta === preferredDelta ? baseVarCap : Math.min(K - 1, baseVarCap + 1);
+    for (const minDelta of Array.of(3, 2)) {
+      const cap = minDelta === 3 ? baseVarCap : Math.min(K - 1, baseVarCap + 1);
 
       for (const cand of poolCandidates) {
         const key = cand.join(',');
         if (selectedKeys.has(key)) continue;
 
-        if (minDelta === preferredDelta) {
+        if (minDelta === 3) {
           const exceedsCap = cand.some(
             (n) => !fixedSet.has(n) && (usage.get(n) || 0) >= cap
           );
@@ -723,27 +754,12 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
     }
   }
 
-  // Passo B (Estágio 3 — Fallback Progressivo Garantido):
-  // Solta gradualmente as fixas secundárias (mantendo apenas as 5 âncoras principais) e expande as variáveis
-  if (selected.length < K) {
-    const firstSpec = ticketSpecs.at(0) || { pool: allPoolNumbers, fixed: [] };
-    const reducedFixed =
-      fallbackAnchorFixed && fallbackAnchorFixed.length > 0
-        ? fallbackAnchorFixed.slice(0, 5)
-        : firstSpec.fixed.slice(0, 5);
-    const expandedPool = Array.from(
-      new Set([...firstSpec.pool, ...(fallbackExpandedPool || allPoolNumbers)])
-    );
-
-    const emergencySpecs: TicketSpec[] = Array.of(
-      { pool: firstSpec.pool, fixed: reducedFixed },
-      { pool: expandedPool, fixed: reducedFixed }
-    );
-
-    for (const emSpec of emergencySpecs) {
-      if (selected.length >= K) break;
-      const emCandidates = generateCandidatesForSpec(
-        emSpec,
+  // Estágio 3: Solta 1 fixa de borda mantendo Δ >= 2 e preservando 20% de Espelho Invertido quando K >= 15
+  if (selected.length < K && valveSpecs && valveSpecs.length > 0) {
+    for (let idx = selected.length; idx < K; idx++) {
+      const vSpec = valveSpecs[idx % valveSpecs.length];
+      const vCandidates = generateCandidatesForSpec(
+        vSpec,
         ticketSize,
         lastSet,
         state,
@@ -751,29 +767,13 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
         rng,
         450
       );
-      const emFixedSet = new Set(emSpec.fixed);
-
-      for (const minDelta of Array.of(2, 1)) {
-        for (const cand of emCandidates) {
-          if (selected.length >= K) break;
-          const key = cand.join(',');
-          if (selectedKeys.has(key)) continue;
-          if (selected.some((prev) => hammingDistance(prev, cand) < minDelta)) continue;
-          registerSelectedTicket(cand, emSpec.fixed);
-        }
+      for (const cand of vCandidates) {
         if (selected.length >= K) break;
-      }
-
-      // Garantia final determinística caso K seja muito alto
-      const emVars = emSpec.pool.filter((n) => !emFixedSet.has(n));
-      const emNeeded = ticketSize - emSpec.fixed.length;
-      for (let guard = 0; guard < 3000 && selected.length < K && emVars.length >= emNeeded; guard++) {
-        const picked = weightedPickFromItems(emVars, emNeeded, () => 1, rng);
-        const full = [...emSpec.fixed, ...picked].sort((a, b) => a - b);
-        const key = full.join(',');
+        const key = cand.join(',');
         if (selectedKeys.has(key)) continue;
-        if (!passesTopologyByStage(full, lastSet, state, 3)) continue;
-        registerSelectedTicket(full, emSpec.fixed);
+        if (selected.some((prev) => hammingDistance(prev, cand) < 2)) continue;
+        registerSelectedTicket(cand, vSpec.fixed);
+        break;
       }
     }
   }
@@ -786,9 +786,217 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
 
   return { tickets: selected, variableFrequency };
 }
+
+function runSniper15Mode(
+  chronological: HistoricalDraw[],
+  ticketCount: number,
+  ticketSize: number,
+  diversifyBolao: boolean,
+  batchNumber: number,
+  rng: () => number
+): EngineOutput {
+  const info = buildControlledPools(chronological, rng);
+  const bankrollSensor = computeBankrollSensor(chronological, info.state);
+
+  // Trava de Segurança no Motor: bloqueia se não estiver em MODO CAÇA
+  if (info.state !== 'CACA') {
+    throw new Error('SNIPER_REQUIRES_HUNT_MODE');
+  }
+
+  const K = Math.max(1, Math.min(20, ticketCount));
+  const size = Math.max(15, Math.min(20, ticketSize));
+
+  const exhaustedBlocked = info.matrix20Sniper.filter(
+    (n) => (info.activeConsecStreak.get(n) || 0) >= 6
+  );
+  const cleanPool = info.matrix20Sniper.filter(
+    (n) => (info.activeConsecStreak.get(n) || 0) < 6
+  );
+
+  // Núcleo Tridente (3 Fixas de Elite em 3 linhas horizontais diferentes):
+  // 1) Térmica limpa 4/4 (ou 3/4) sem exaustão
+  const thermal4 =
+    cleanPool.find((n) => (info.freq4.get(n) || 0) === 4) ||
+    cleanPool.find((n) => (info.freq4.get(n) || 0) >= 3) ||
+    cleanPool.at(0)!;
+
+  // 2) Retorno de Vácuo de linha/coluna fria (em outra linha)
+  const vacuumPick =
+    cleanPool.find(
+      (n) => n !== thermal4 && getRow(n) !== getRow(thermal4) && info.vacuumBonusSet.has(n)
+    ) ||
+    cleanPool.find((n) => n !== thermal4 && getRow(n) !== getRow(thermal4))!;
+
+  // 3) Âncora de Ritmo >= 5/8 (em uma 3ª linha diferente)
+  const usedRows = new Set(Array.of(getRow(thermal4), getRow(vacuumPick)));
+  const rhythm5Pick =
+    cleanPool.find(
+      (n) =>
+        n !== thermal4 &&
+        n !== vacuumPick &&
+        !usedRows.has(getRow(n)) &&
+        (info.freq8.get(n) || 0) >= 5
+    ) ||
+    cleanPool.find(
+      (n) => n !== thermal4 && n !== vacuumPick && !usedRows.has(getRow(n))
+    )!;
+
+  const tridentFixed = Array.of(thermal4, vacuumPick, rhythm5Pick)
+    .filter((v): v is number => typeof v === 'number')
+    .sort((a, b) => a - b);
+
+  const fixedSet = new Set(tridentFixed);
+  const variables = info.matrix20Sniper.filter((n) => !fixedSet.has(n));
+  const needed = size - tridentFixed.length;
+
+  // Funil Monte Carlo de 3.500 Candidatos com filtros estritos
+  const survivors: number[][] = [];
+  const seenKeys = new Set<string>();
+
+  for (let attempt = 0; attempt < 3500; attempt++) {
+    const picked = weightedPickFromItems(
+      variables,
+      needed,
+      (n) => Math.max(0.5, (info.scoreMap.get(n) || 0) + 3.5),
+      rng
+    );
+    const full = [...tridentFixed, ...picked].sort((a, b) => a - b);
+    const key = full.join(',');
+    if (seenKeys.has(key)) continue;
+
+    if (countConsecutivesMax(full) > 4) continue;
+
+    const rowCounts: number[] = Array(5).fill(0);
+    for (const n of full) rowCounts[getRow(n)]++;
+    if (size === 15 && rowCounts.some((v) => v < 2 || v > 4)) continue;
+
+    const odd = full.filter((n) => n % 2 !== 0).length;
+    if (size === 15 && odd !== 7 && odd !== 8) continue;
+
+    const sum = full.reduce((acc, n) => acc + n, 0);
+    if (size === 15 && (sum < 175 || sum > 215)) continue;
+
+    const primesCount = full.filter((n) => PRIMOS.has(n)).length;
+    if (size === 15 && (primesCount < 4 || primesCount > 6)) continue;
+
+    const fibCount = full.filter((n) => FIBONACCI.has(n)).length;
+    if (size === 15 && (fibCount < 3 || fibCount > 5)) continue;
+
+    const frame = full.filter((n) => MOLDURA.has(n)).length;
+    if (size === 15 && (frame < 9 || frame > 11)) continue;
+
+    const rep = full.filter((n) => info.lastSet.has(n)).length;
+    if (size === 15 && rep !== 7 && rep !== 8) continue;
+
+    seenKeys.add(key);
+    survivors.push(full);
+  }
+
+  // Fallback seguro caso o funil estrito precise complementar candidatos
+  if (survivors.length < K * 3) {
+    for (let attempt = 0; attempt < 2500 && survivors.length < K * 5; attempt++) {
+      const picked = weightedPickFromItems(
+        variables,
+        needed,
+        (n) => Math.max(0.5, (info.scoreMap.get(n) || 0) + 3.0),
+        rng
+      );
+      const full = [...tridentFixed, ...picked].sort((a, b) => a - b);
+      const key = full.join(',');
+      if (seenKeys.has(key)) continue;
+      if (!passesTopologyByStage(full, info.lastSet, 'CACA', 2)) continue;
+      seenKeys.add(key);
+      survivors.push(full);
+    }
+  }
+
+  // Seleção Cirúrgica por Score Psi + Cobertura de Ternos Inéditos
+  const selected: number[][] = [];
+  const tripleCoverage = new Map<string, number>();
+
+  function scoreSniperCandidate(ticket: number[]): number {
+    const vars = ticket.filter((n) => !fixedSet.has(n));
+    let psiSum = 0;
+    for (const v of vars) psiSum += Math.max(0, info.scoreMap.get(v) || 0);
+
+    let tripleScore = 0;
+    for (let i = 0; i < vars.length; i++) {
+      for (let j = i + 1; j < vars.length; j++) {
+        for (let m = j + 1; m < vars.length; m++) {
+          const tKey = `${vars[i]}-${vars[j]}-${vars[m]}`;
+          tripleScore += 1 / (1 + (tripleCoverage.get(tKey) || 0));
+        }
+      }
+    }
+    return psiSum * 1.4 + tripleScore;
+  }
+
+  for (let step = 0; step < K; step++) {
+    let bestCand: number[] | null = null;
+    let bestVal = -1;
+
+    for (const minDelta of Array.of(3, 2)) {
+      for (const cand of survivors) {
+        if (selected.some((prev) => hammingDistance(prev, cand) < minDelta)) continue;
+        const val = scoreSniperCandidate(cand);
+        if (val > bestVal) {
+          bestVal = val;
+          bestCand = cand;
+        }
+      }
+      if (bestCand) break;
+    }
+
+    if (bestCand) {
+      selected.push(bestCand);
+      const vars = bestCand.filter((n) => !fixedSet.has(n));
+      for (let i = 0; i < vars.length; i++) {
+        for (let j = i + 1; j < vars.length; j++) {
+          for (let m = j + 1; m < vars.length; m++) {
+            const tKey = `${vars[i]}-${vars[j]}-${vars[m]}`;
+            tripleCoverage.set(tKey, (tripleCoverage.get(tKey) || 0) + 1);
+          }
+        }
+      }
+    }
+  }
+
+  const variableFrequency: Record<string, number> = {};
+  for (const n of info.matrix20Sniper) {
+    variableFrequency[String(n).padStart(2, '0')] = selected.filter((t) => t.includes(n)).length;
+  }
+
+  return {
+    analysis: {
+      state: 'CACA',
+      stateReason: `Sniper15 Tridente Ativo (Matriz 20 • 3 Fixas em 3 Linhas) — ${info.stateReason}`,
+      targetContestNumber: info.targetContestNumber,
+      eiNumbers: info.eiNumbers,
+      excluded6: info.excluded5Sniper,
+      matrix19: info.matrix20Sniper,
+      fixedNumbers: tridentFixed,
+      convergenceIndex: Math.min(98, info.convergenceIndex + 2),
+      batchNumber,
+      diversifyBolao,
+      bankrollSensor,
+      exhaustedBlocked,
+      auditSummary: {
+        regime: 'CACA',
+        matrizAtiva: info.matrix20Sniper,
+        excluidas: info.excluded5Sniper,
+        fixasAplicadas: tridentFixed,
+        exauridasBloqueadas: exhaustedBlocked,
+        minDeltaEncontrado: computeMinDelta(selected),
+      },
+      variableFrequency,
+    },
+    tickets: selected,
+  };
+}
+
 export function runV41Engine(
   rawDraws: HistoricalDraw[],
-  mode: 'v4_1_elastic_full' | 'v4_1_pure',
+  mode: 'v4_1_elastic_full' | 'v4_1_pure' | 'sniper_15',
   ticketCount = 10,
   ticketSize = 15,
   diversifyBolao = false,
@@ -800,6 +1008,11 @@ export function runV41Engine(
   }
 
   const rng = createStochasticRng();
+
+  if (mode === 'sniper_15') {
+    return runSniper15Mode(chronological, ticketCount, ticketSize, diversifyBolao, batchNumber, rng);
+  }
+
   const info = buildControlledPools(chronological, rng);
   const bankrollSensor = computeBankrollSensor(chronological, info.state);
   const K = Math.max(1, Math.min(100, ticketCount));
@@ -813,9 +1026,7 @@ export function runV41Engine(
     .concat(best2InExcluded)
     .sort((a, b) => a - b);
 
-  const expandedAllPool = Array.from(
-    new Set([...info.matrix19, ...mirroredMatrix19, ...info.excludedRankedDesc.slice(0, 3)])
-  );
+  const expandedAllPool = Array.from(new Set([...info.matrix19, ...mirroredMatrix19]));
 
   if (mode === 'v4_1_pure') {
     const eiSet = new Set(info.eiNumbers);
@@ -852,10 +1063,9 @@ export function runV41Engine(
     const { tickets, variableFrequency } = executeGreedySetCover({
       ticketSpecs,
       allPoolNumbers: expandedAllPool,
-      fallbackAnchorFixed: [],
-      fallbackExpandedPool: expandedAllPool,
+      valveSpecs: ticketSpecs,
       ticketSize: size,
-      maxVarRatio: 0.85,
+      maxVarRatio: MAX_PURE_PARTICIPATION,
       lastSet: info.lastSet,
       state: info.state,
       scoreMap: info.scoreMap,
@@ -879,15 +1089,23 @@ export function runV41Engine(
         batchNumber,
         diversifyBolao,
         bankrollSensor,
+        auditSummary: {
+          regime: info.state,
+          matrizAtiva: info.matrix19,
+          excluidas: info.excluded6,
+          fixasAplicadas: [],
+          exauridasBloqueadas: [],
+          minDeltaEncontrado: computeMinDelta(tickets),
+        },
         variableFrequency,
       },
       tickets,
     };
   }
 
-  // MOTOR 4.1 ELÁSTICO: Teto MAX_ELASTIC_FIXED = 8 e Blindagem MAX_FIXED_PER_LINE = 3
-  const baseTargetFixed = info.state === 'CACA' ? 4 : 2;
-  const targetFixedCount = baseTargetFixed;
+  // CALIBRAGEM SOBERANA 2 / 4 NO MOTOR ELÁSTICO:
+  const targetFixedCount = info.state === 'CACA' ? 4 : 2;
+  const maxFixedPerLine = info.state === 'CACA' ? 2 : 1;
 
   const exhaustedBlocked = info.matrix19.filter(
     (n) => (info.activeConsecStreak.get(n) || 0) >= 6
@@ -913,13 +1131,19 @@ export function runV41Engine(
     });
 
   const isBolaoRotation = diversifyBolao && batchNumber > 1;
-const baseAnchors = info.state === 'CACA' ? 3 : 2;
-const anchorCount = isBolaoRotation ? Math.max(1, baseAnchors - 1) : Math.min(baseAnchors, approvedRhythm8.length);
-const rawAnchorCandidates = isBolaoRotation
-  ? info.eiOrderedByHeat.slice(0, anchorCount).filter(passesRhythm8AndExhaustion)
-  : approvedRhythm8.slice(0, anchorCount);
+  const baseAnchors = info.state === 'CACA' ? 3 : 2;
+  const anchorCount = isBolaoRotation
+    ? Math.max(1, baseAnchors - 1)
+    : Math.min(baseAnchors, approvedRhythm8.length);
+  const rawAnchorCandidates = isBolaoRotation
+    ? info.eiOrderedByHeat.slice(0, anchorCount).filter(passesRhythm8AndExhaustion)
+    : approvedRhythm8.slice(0, anchorCount);
 
-  const fixedAnchors = selectFixedWithLineCap(rawAnchorCandidates, anchorCount);
+  const fixedAnchors = selectFixedWithCustomLineCap(
+    rawAnchorCandidates,
+    anchorCount,
+    maxFixedPerLine
+  );
 
   const remainingApproved = approvedRhythm8.filter((n) => !fixedAnchors.includes(n));
   const rotationPool = isBolaoRotation
@@ -934,15 +1158,15 @@ const rawAnchorCandidates = isBolaoRotation
     rng
   );
 
-  // Aplica blindagem de no máximo 3 fixas por linha e teto absoluto MAX_ELASTIC_FIXED = 8
-  const fixedOrderedByPriority = selectFixedWithLineCap(
+  const fixedOrderedByPriority = selectFixedWithCustomLineCap(
     [...weightedExtras, ...remainingApproved],
-    Math.min(MAX_ELASTIC_FIXED, targetFixedCount),
+    targetFixedCount,
+    maxFixedPerLine,
     fixedAnchors
   );
   const fixedNumbers = [...fixedOrderedByPriority].sort((a, b) => a - b);
 
-  const escapeCount = K >= 8 && fixedOrderedByPriority.length >= 4 ? Math.max(1, Math.round(K * 0.2)) : 0;
+  const escapeCount = K >= 8 && fixedOrderedByPriority.length >= 3 ? Math.max(1, Math.round(K * 0.2)) : 0;
   const escapeFixedNumbers = fixedOrderedByPriority
     .slice(0, fixedOrderedByPriority.length - 1)
     .sort((a, b) => a - b);
@@ -954,10 +1178,13 @@ const rawAnchorCandidates = isBolaoRotation
     const activeFixed = (useEscape ? escapeFixedNumbers : fixedNumbers).filter((f) =>
       activeMatrix.includes(f)
     );
-    return {
-      pool: activeMatrix,
-      fixed: activeFixed,
-    };
+    return { pool: activeMatrix, fixed: activeFixed };
+  });
+
+  const valveSpecs: TicketSpec[] = Array.from({ length: K }, (_, idx) => {
+    const useMirror = mirrorCount > 0 && idx >= K - mirrorCount;
+    const activeMatrix = useMirror ? mirroredMatrix19 : info.matrix19;
+    return { pool: activeMatrix, fixed: escapeFixedNumbers.filter((f) => activeMatrix.includes(f)) };
   });
 
   const variaveisCount = info.matrix19.length - fixedNumbers.length;
@@ -965,16 +1192,10 @@ const rawAnchorCandidates = isBolaoRotation
   const mediaExata = Math.ceil((K * vagasPorBilhete) / Math.max(1, variaveisCount));
   const maxAparicoesVariavel = K > 1 ? Math.min(K - 1, mediaExata + 1) : 1;
 
-  const fallback5Anchors = selectFixedWithLineCap(
-    [...info.eiOrderedByHeat, ...fixedOrderedByPriority],
-    Math.min(5, fixedOrderedByPriority.length)
-  ).sort((a, b) => a - b);
-
   const { tickets, variableFrequency } = executeGreedySetCover({
     ticketSpecs,
     allPoolNumbers: expandedAllPool,
-    fallbackAnchorFixed: fallback5Anchors,
-    fallbackExpandedPool: expandedAllPool,
+    valveSpecs,
     ticketSize: size,
     explicitMaxVarCap: maxAparicoesVariavel,
     lastSet: info.lastSet,
@@ -997,11 +1218,20 @@ const rawAnchorCandidates = isBolaoRotation
       diversifyBolao,
       bankrollSensor,
       exhaustedBlocked,
+      auditSummary: {
+        regime: info.state,
+        matrizAtiva: info.matrix19,
+        excluidas: info.excluded6,
+        fixasAplicadas: fixedNumbers,
+        exauridasBloqueadas: exhaustedBlocked,
+        minDeltaEncontrado: computeMinDelta(tickets),
+      },
       variableFrequency,
     },
     tickets,
   };
 }
+
 export function runCustomLabEngine(
   rawDraws: HistoricalDraw[],
   options: CustomLabOptions
@@ -1034,7 +1264,7 @@ export function runCustomLabEngine(
   const rankedMatrix = [...matrix].sort(
     (a, b) => (info.scoreMap.get(b) || 0) - (info.scoreMap.get(a) || 0) || a - b
   );
-  const anchorFixed = selectFixedWithLineCap(rankedMatrix, Math.min(3, fixedCount));
+  const anchorFixed = selectFixedWithCustomLineCap(rankedMatrix, Math.min(3, fixedCount), 2);
   const rotationPool = rankedMatrix.filter((n) => !anchorFixed.includes(n)).slice(0, 6);
   const extraFixed = weightedPickFromItems(
     rotationPool,
@@ -1042,9 +1272,10 @@ export function runCustomLabEngine(
     (n) => Math.max(0.5, (info.scoreMap.get(n) || 0) + 2.5),
     rng
   );
-  const fixedNumbers = selectFixedWithLineCap(
+  const fixedNumbers = selectFixedWithCustomLineCap(
     [...extraFixed, ...rankedMatrix],
     fixedCount,
+    2,
     anchorFixed
   ).sort((a, b) => a - b);
 
@@ -1061,8 +1292,7 @@ export function runCustomLabEngine(
   const { tickets, variableFrequency } = executeGreedySetCover({
     ticketSpecs,
     allPoolNumbers: matrix,
-    fallbackAnchorFixed: fixedNumbers.slice(0, 5),
-    fallbackExpandedPool: matrix,
+    valveSpecs: ticketSpecs,
     ticketSize: size,
     explicitMaxVarCap: maxAparicoesVariavel,
     lastSet: info.lastSet,
@@ -1084,6 +1314,14 @@ export function runCustomLabEngine(
       batchNumber,
       diversifyBolao,
       bankrollSensor,
+      auditSummary: {
+        regime: 'CUSTOM',
+        matrizAtiva: matrix,
+        excluidas: excluded,
+        fixasAplicadas: fixedNumbers,
+        exauridasBloqueadas: [],
+        minDeltaEncontrado: computeMinDelta(tickets),
+      },
       variableFrequency,
     },
     tickets,

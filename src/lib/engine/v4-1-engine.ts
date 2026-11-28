@@ -1172,7 +1172,7 @@ export function runV41Engine(
   );
   const fixedNumbers = [...fixedOrderedByPriority].sort((a, b) => a - b);
 
-  const crossLayerCount = K >= 10 ? Math.max(1, Math.round(K * 0.3)) : 0;
+  const crossLayerCount = K >= 15 ? Math.max(1, Math.round(K * 0.3)) : 0;
   const firstAnchor = fixedOrderedByPriority.at(0);
   const secondFixed = fixedOrderedByPriority.at(1);
   const bestReplacementVar = info.matrixRankedDesc.find(

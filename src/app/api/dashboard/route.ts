@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById, TICKET_SIZE_METRICS } from '@/lib/config/plans';
+import { buildHistoricalAuditReports } from '@/lib/engine/audit-report';
 
 export async function GET(request: Request) {
   try {
@@ -62,6 +63,12 @@ export async function GET(request: Request) {
       drawnNumbersMap[d.contest_number] = d.numbers;
     }
 
+    const {
+      reports: auditReports,
+      matrixByContest,
+      summary: auditSummary,
+    } = buildHistoricalAuditReports(draws || [], 15);
+
     return NextResponse.json({
       success: true,
       profile,
@@ -70,6 +77,9 @@ export async function GET(request: Request) {
       activeCycle: activeCycle || null,
       recentTickets,
       drawnNumbersMap,
+      matrixByContest,
+      auditReports,
+      auditSummary,
     });
   } catch (error: unknown) {
     const message =
@@ -99,6 +109,28 @@ export async function POST(request: Request) {
       if (error) throw new Error(error.message);
     }
 
+    if (
+      userId &&
+      [
+        'close_cycle',
+        'update_target',
+        'update_goal',
+        'delete_ticket',
+        'delete_contest_tickets',
+        'add_external_ticket',
+      ].includes(body.action)
+    ) {
+      const { data: profCheck } = await supabase
+        .from('profiles')
+        .select('is_admin, plan_tier')
+        .eq('id', userId)
+        .maybeSingle();
+      const planCheck = getPlanById(profCheck?.plan_tier || 'free');
+      if (!profCheck?.is_admin && !planCheck.allowLedgerAndCycle) {
+        throw new Error('O Livro-Caixa e Planejamento de Ciclo são liberados a partir do Plano Mensal.');
+      }
+    }
+
     if (body.action === 'close_cycle' && body.cycleId) {
       const { error } = await supabase
         .from('user_cycles')
@@ -107,7 +139,7 @@ export async function POST(request: Request) {
       if (error) throw new Error(error.message);
     }
 
-    if (body.action === 'update_target' && body.cycleId && body.targetContests) {
+    if ((body.action === 'update_target' || body.action === 'update_goal') && body.cycleId && body.targetContests) {
       const { error } = await supabase
         .from('user_cycles')
         .update({ target_contests: Math.max(1, Number(body.targetContests)) })
@@ -115,10 +147,10 @@ export async function POST(request: Request) {
       if (error) throw new Error(error.message);
     }
 
-    if (body.action === 'delete_ticket' && body.ticketId) {
+      if (body.action === 'delete_ticket' && body.ticketId) {
       const { data: ticket } = await supabase
         .from('generated_tickets')
-        .select('id, cycle_id, cost, prize_won')
+        .select('id, cycle_id, cost, bet_cost, prize_won')
         .eq('id', body.ticketId)
         .maybeSingle();
 
@@ -133,12 +165,56 @@ export async function POST(request: Request) {
             .maybeSingle();
 
           if (cycle) {
-            const newInvested = Math.max(0, Number(cycle.total_invested) - Number(ticket.cost || 0));
+            const ticketCost = Number(ticket.cost ?? ticket.bet_cost ?? 0);
+            const newInvested = Math.max(0, Number(cycle.total_invested) - ticketCost);
             const newWon = Math.max(0, Number(cycle.total_won) - Number(ticket.prize_won || 0));
             await supabase
               .from('user_cycles')
               .update({ total_invested: newInvested, total_won: newWon })
               .eq('id', ticket.cycle_id);
+          }
+        }
+      }
+    }
+
+    if (body.action === 'delete_contest_tickets' && userId && body.targetContest) {
+      const contestNum = Number(body.targetContest);
+      const { data: ticketsToDel } = await supabase
+        .from('generated_tickets')
+        .select('id, cycle_id, cost, bet_cost, prize_won')
+        .eq('user_id', userId)
+        .eq('target_contest', contestNum);
+
+      if (ticketsToDel && ticketsToDel.length > 0) {
+        await supabase
+          .from('generated_tickets')
+          .delete()
+          .eq('user_id', userId)
+          .eq('target_contest', contestNum);
+
+        const cycleAdjust = new Map<string, { inv: number; won: number }>();
+        for (const t of ticketsToDel) {
+          if (!t.cycle_id) continue;
+          const prev = cycleAdjust.get(t.cycle_id) || { inv: 0, won: 0 };
+          prev.inv += Number(t.cost ?? t.bet_cost ?? 0);
+          prev.won += Number(t.prize_won ?? 0);
+          cycleAdjust.set(t.cycle_id, prev);
+        }
+
+        for (const [cId, diff] of cycleAdjust.entries()) {
+          const { data: cycle } = await supabase
+            .from('user_cycles')
+            .select('total_invested, total_won')
+            .eq('id', cId)
+            .maybeSingle();
+          if (cycle) {
+            await supabase
+              .from('user_cycles')
+              .update({
+                total_invested: Math.max(0, Number(cycle.total_invested || 0) - diff.inv),
+                total_won: Math.max(0, Number(cycle.total_won || 0) - diff.won),
+              })
+              .eq('id', cId);
           }
         }
       }
@@ -164,7 +240,7 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       const isAdmin = Boolean(prof?.is_admin);
-      const plan = getPlanById(prof?.plan_tier || 'weekly');
+      const plan = getPlanById(prof?.plan_tier || 'free');
       const maxAllowedSize = isAdmin ? 20 : plan.maxTicketSize;
 
       const cleanedTickets = rawTicketsList.map((rawNums, idx) => {

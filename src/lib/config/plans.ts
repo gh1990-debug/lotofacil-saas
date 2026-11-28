@@ -1,4 +1,4 @@
-export type PlanTier = 'weekly' | 'monthly' | 'quarterly' | 'semiannual' | 'annual';
+export type PlanTier = 'free' | 'weekly' | 'monthly' | 'quarterly' | 'semiannual' | 'annual';
 
 export interface PlanDefinition {
   id: PlanTier;
@@ -12,6 +12,8 @@ export interface PlanDefinition {
   maxTicketsPerClick: number;
   maxTicketSize: number;
   allowElasticEngine: boolean;
+  allowLedgerAndCycle: boolean;
+  allowBolaoDiversify: boolean;
   highlightBadge?: string;
   featuredInTop3: boolean;
   initialSpotsMin: number;
@@ -20,11 +22,15 @@ export interface PlanDefinition {
 }
 
 export const SUPPORT_CONTACTS = {
-  salesEmail: 'Gustavo369Pereira@gmail.com',
-  supportEmail: 'Gustavo369Pereira@gmail.com',
+  salesEmail: 'lotoenginesupport@gmail.com',
+  supportEmail: 'lotoenginesupport@gmail.com',
+  whatsappGroupUrl: 'https://whatsapp.com',
+  instagramUrl: '',
+  facebookUrl: '',
 };
 
 export const PLAN_RANK: Record<PlanTier, number> = {
+  free: 0,
   weekly: 1,
   monthly: 2,
   quarterly: 3,
@@ -46,24 +52,49 @@ export const TICKET_SIZE_METRICS: Record<
 
 export const SUBSCRIPTION_PLANS: PlanDefinition[] = [
   {
+    id: 'free',
+    name: 'Conta Gratuita',
+    durationDays: 3650,
+    periodLabel: 'Acesso gratuito contínuo',
+    originalPrice: 0,
+    price: 0,
+    discountBadge: 'GRÁTIS',
+    monthlyEquivalent: 'R$ 0,00 / sempre',
+    maxTicketsPerClick: 0,
+    maxTicketSize: 15,
+    allowElasticEngine: false,
+    allowLedgerAndCycle: false,
+    allowBolaoDiversify: false,
+    featuredInTop3: false,
+    initialSpotsMin: 90,
+    initialSpotsMax: 99,
+    perksSummary: [
+      'Acompanhamento dos Resultados Oficiais da Caixa',
+      'Acesso à vitrine de Análises & Backtest Cego (10)',
+      'Conferidor Rápido de bilhetes (15 dezenas)',
+    ],
+  },
+  {
     id: 'weekly',
     name: 'Plano Semanal',
     durationDays: 7,
     periodLabel: '7 dias de acesso',
-    originalPrice: 24.9,
-    price: 19.9,
-    discountBadge: 'PREÇO PADRÃO',
-    monthlyEquivalent: 'R$ 19,90 / semana',
+    originalPrice: 19.9,
+    price: 15.9,
+    discountBadge: 'ENTRADA',
+    monthlyEquivalent: 'R$ 15,90 / semana',
     maxTicketsPerClick: 6,
     maxTicketSize: 15,
     allowElasticEngine: false,
+    allowLedgerAndCycle: false,
+    allowBolaoDiversify: false,
     featuredInTop3: false,
     initialSpotsMin: 58,
     initialSpotsMax: 70,
     perksSummary: [
-      'Gerações ILIMITADAS durante todo o período',
-      'Até 6 cartões simultâneos por clique (15 dezenas)',
-      'Motores V4.1 Puro (+842% densidade) e Laboratório',
+      'Gerações ILIMITADAS por 7 dias (até 6 cartões/clique • 15 dez.)',
+      'Motores V4.1 Puro (+842% densidade) e Laboratório Autoral',
+      'Conferidor Rápido (15 dez.) + Exportação (WhatsApp, TXT, PDF, CSV)',
     ],
   },
   {
@@ -71,41 +102,22 @@ export const SUBSCRIPTION_PLANS: PlanDefinition[] = [
     name: 'Plano Mensal',
     durationDays: 30,
     periodLabel: '30 dias de acesso',
-    originalPrice: 49.9,
-    price: 39.9,
+    originalPrice: 39.9,
+    price: 31.9,
     discountBadge: '20% OFF',
-    monthlyEquivalent: 'R$ 39,90 / mês',
-    maxTicketsPerClick: 15,
+    monthlyEquivalent: 'R$ 31,90 / mês',
+    maxTicketsPerClick: 10,
     maxTicketSize: 15,
-    allowElasticEngine: true,
+    allowElasticEngine: false,
+    allowLedgerAndCycle: true,
+    allowBolaoDiversify: false,
     featuredInTop3: true,
     initialSpotsMin: 48,
     initialSpotsMax: 62,
     perksSummary: [
-      'Gerações ILIMITADAS durante todo o período',
-      'Até 15 cartões simultâneos por clique (15 dezenas)',
-      'Desbloqueia Motor V4.1 Elástico (+1.900% concentração)',
-    ],
-  },
-  {
-    id: 'quarterly',
-    name: 'Plano Trimestral',
-    durationDays: 90,
-    periodLabel: '3 meses de acesso',
-    originalPrice: 139.9,
-    price: 97.9,
-    discountBadge: '30% OFF',
-    monthlyEquivalent: 'Equivale a R$ 32,63 / mês',
-    maxTicketsPerClick: 20,
-    maxTicketSize: 15,
-    allowElasticEngine: true,
-    featuredInTop3: false,
-    initialSpotsMin: 40,
-    initialSpotsMax: 52,
-    perksSummary: [
-      'Gerações ILIMITADAS durante todo o período',
-      'Até 20 cartões simultâneos por clique (15 dezenas)',
-      'Todos os 3 motores liberados (+842% a +1.900%)',
+      'Até 10 cartões/clique (15 dez.) nos motores Puro e Laboratório',
+      'Libera Livro-Caixa completo, Salvamento e Planejamento de Ciclo',
+      'Conferidor Rápido (15 dez.) + Exportação profissional completa',
     ],
   },
   {
@@ -113,22 +125,23 @@ export const SUBSCRIPTION_PLANS: PlanDefinition[] = [
     name: 'Plano Semestral',
     durationDays: 180,
     periodLabel: '6 meses de acesso',
-    originalPrice: 249.9,
-    price: 149.9,
+    originalPrice: 199.9,
+    price: 119.9,
     discountBadge: '40% OFF',
-    monthlyEquivalent: 'Equivale a R$ 24,98 / mês',
-    maxTicketsPerClick: 25,
+    monthlyEquivalent: 'Equivale a R$ 19,98 / mês',
+    maxTicketsPerClick: 15,
     maxTicketSize: 17,
     allowElasticEngine: true,
+    allowLedgerAndCycle: true,
+    allowBolaoDiversify: true,
     highlightBadge: '🔥 MAIS ESCOLHIDO',
     featuredInTop3: true,
     initialSpotsMin: 33,
     initialSpotsMax: 42,
     perksSummary: [
-      'Gerações ILIMITADAS durante todo o período',
-      'Até 25 cartões simultâneos por clique',
-      'Desbloqueia fechamentos de 16 e 17 dezenas (+13.500% cobertura)',
-      'Todos os 3 motores liberados (+842% a +1.900%)',
+      'Libera Motor V4.1 Elástico (+1.900%) + Escudo Espelho Invertido (ei)',
+      'Até 15 cartões/clique + Diversificar Lotes Múltiplos (Bolão)',
+      'Geração e Conferência de 16 e 17 dezenas + Livro-Caixa e Ciclo',
     ],
   },
   {
@@ -136,27 +149,35 @@ export const SUBSCRIPTION_PLANS: PlanDefinition[] = [
     name: 'Plano Anual',
     durationDays: 365,
     periodLabel: '12 meses de acesso',
-    originalPrice: 499.9,
-    price: 199.9,
+    originalPrice: 399.9,
+    price: 159.9,
     discountBadge: '60% OFF',
-    monthlyEquivalent: 'Equivale a R$ 16,65 / mês',
-    maxTicketsPerClick: 35,
+    monthlyEquivalent: 'Equivale a R$ 13,32 / mês',
+    maxTicketsPerClick: 30,
     maxTicketSize: 20,
     allowElasticEngine: true,
+    allowLedgerAndCycle: true,
+    allowBolaoDiversify: true,
     highlightBadge: '👑 MELHOR VANTAGEM',
     featuredInTop3: true,
     initialSpotsMin: 30,
     initialSpotsMax: 37,
     perksSummary: [
-      'Gerações ILIMITADAS durante todo o período',
-      'Até 35 cartões simultâneos por clique',
-      'Desbloqueia fechamentos de até 20 dezenas (+1.550.300% cobertura)',
-      'Todos os 3 motores liberados (+842% a +1.900%)',
+      'Até 30 cartões/clique + Escudo Espelho Invertido (ei) máximo',
+      'Geração e Conferência de fechamentos de até 20 dezenas',
+      'Todos os motores + Diversificar Lotes (Bolão) + Livro-Caixa e Ciclo',
     ],
   },
 ];
 
+export const PAID_SUBSCRIPTION_PLANS: PlanDefinition[] = SUBSCRIPTION_PLANS.filter(
+  (p) => p.id !== 'free'
+);
+
 export function getPlanById(id: string): PlanDefinition {
+  if (id === 'quarterly') {
+    return SUBSCRIPTION_PLANS.find((p) => p.id === 'monthly') || SUBSCRIPTION_PLANS.at(0)!;
+  }
   return SUBSCRIPTION_PLANS.find((p) => p.id === id) || SUBSCRIPTION_PLANS.at(0)!;
 }
 

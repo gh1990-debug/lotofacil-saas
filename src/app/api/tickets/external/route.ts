@@ -48,7 +48,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const supabase = createAdminClient();
+      const supabase = createAdminClient();
 
     const [{ data: profile }, { data: settings }] = await Promise.all([
       supabase
@@ -64,7 +64,19 @@ export async function POST(request: Request) {
     ]);
 
     const isAdmin = Boolean(profile?.is_admin);
-    const currentPlan = getPlanById(profile?.plan_tier || 'weekly');
+    const currentPlan = getPlanById(profile?.plan_tier || 'free');
+
+    if (!isAdmin && !currentPlan.allowLedgerAndCycle) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Salvar jogos no Livro-Caixa e Planejamento de Ciclo são recursos exclusivos a partir do Plano Mensal.',
+        },
+        { status: 403 }
+      );
+    }
+
     const maxTicketSize = isAdmin ? 20 : currentPlan.maxTicketSize;
     const baseBetCost = Number(settings?.base_bet_cost ?? 3.5);
 
@@ -79,7 +91,7 @@ export async function POST(request: Request) {
       );
     }
 
-      let { data: activeCycle } = await supabase
+    let { data: activeCycle } = await supabase
       .from('user_cycles')
       .select('id, contests_played, total_invested')
       .eq('user_id', userId)
@@ -122,7 +134,7 @@ export async function POST(request: Request) {
       activeCycle = createdCycle;
     }
 
-    const defaultMetric = TICKET_SIZE_METRICS;
+      const defaultMetric = TICKET_SIZE_METRICS;
     let totalCost = 0;
 
     const rowsToInsert = parsedTickets.map((nums) => {

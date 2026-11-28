@@ -982,8 +982,12 @@ export default function LotoEngineApp() {
 
             {genError && <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#fee2e2', border: '1px solid #fca5a5', color: '#b91c1c', fontSize: '0.85rem', fontWeight: 700 }}>❌ {genError}</div>}
 
-            {currentResult && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+                       {currentResult && (
+              <div
+                ref={resultsAnchorRef}
+                style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', scrollMarginTop: '4.5rem' }}
+              >
+
                 <div style={{ padding: '0.95rem', borderRadius: '0.85rem', backgroundColor: '#120d18', border: '1.5px solid #930089', display: 'flex', flexDirection: 'column', gap: '0.6rem', fontSize: '0.78rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem' }}>
                     <span style={{ fontSize: '0.74rem', color: '#d8b4fe', fontWeight: 700 }}>

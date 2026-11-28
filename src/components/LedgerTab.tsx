@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatBRL } from '@/lib/config/plans';
 
 interface TicketItem {
@@ -33,7 +33,6 @@ interface LedgerTabProps {
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
-
 export function LedgerTab({
   activeCycle,
   recentTickets,
@@ -45,6 +44,11 @@ export function LedgerTab({
   onDeleteTicket,
 }: LedgerTabProps) {
   const [expandedContest, setExpandedContest] = useState<number | null>(null);
+  const [goalText, setGoalText] = useState(String(cycleGoalInput));
+
+  useEffect(() => {
+    setGoalText(String(cycleGoalInput));
+  }, [cycleGoalInput]);
 
   const invested = Number(activeCycle?.total_invested || 0);
   const won = Number(activeCycle?.total_won || 0);
@@ -106,18 +110,28 @@ export function LedgerTab({
           </label>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <input
-              type="number"
-              min={1}
-              max={200}
-              value={cycleGoalInput}
-              onChange={(e) => setCycleGoalInput(Math.max(1, Number(e.target.value)))}
+              type="text"
+              inputMode="numeric"
+              value={goalText}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, '');
+                setGoalText(digits);
+                if (digits !== '') {
+                  setCycleGoalInput(Math.min(200, Math.max(1, Number(digits))));
+                }
+              }}
+              onBlur={() => {
+                const valid = Math.min(200, Math.max(1, Number(goalText) || 24));
+                setCycleGoalInput(valid);
+                setGoalText(String(valid));
+              }}
               style={{
                 width: '4rem',
                 padding: '0.35rem',
                 borderRadius: '0.4rem',
                 border: '1px solid #930089',
-                backgroundColor: '#120d18',
-                color: '#fff',
+                backgroundColor: '#ffffff',
+                color: '#581c87',
                 textAlign: 'center',
                 fontSize: '0.85rem',
                 fontWeight: 800,
@@ -144,7 +158,6 @@ export function LedgerTab({
             )}
           </div>
         </div>
-
         <div
           style={{
             display: 'grid',
@@ -213,8 +226,7 @@ export function LedgerTab({
           </button>
         )}
       </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
         <h3 style={{ fontSize: '0.92rem', margin: 0, color: '#6b21a8' }}>
           🗂️ Jogos Agrupados por Concurso ({contestGroups.length})
         </h3>
@@ -391,11 +403,9 @@ export function LedgerTab({
                                   borderRadius: '0.32rem',
                                   fontSize: '0.72rem',
                                   fontWeight: 700,
-                               
-                               backgroundColor: hit ? '#16a34a' : '#ffffff',
-                               border: hit ? '1px solid #15803d' : '1px solid #d8b4fe',
-                               color: hit ? '#ffffff' : '#6b21a8',
-
+                                  backgroundColor: hit ? '#16a34a' : '#ffffff',
+                                  border: hit ? '1px solid #15803d' : '1px solid #d8b4fe',
+                                  color: hit ? '#ffffff' : '#6b21a8',
                                 }}
                               >
                                 {pad2(num)}

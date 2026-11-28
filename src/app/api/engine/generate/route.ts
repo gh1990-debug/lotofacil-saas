@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const userId: string = body.userId;
-    const mode: 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab' =
+    const mode: 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab' | 'sniper_15' =
       body.mode || 'v4_1_pure';
     const requestedCount = Math.max(1, Math.min(100, Number(body.ticketCount || 10)));
     const requestedSize = Math.max(15, Math.min(20, Number(body.ticketSize || 15)));
@@ -49,6 +49,16 @@ export async function POST(request: Request) {
     const paywallEnabled = Boolean(settings?.paywall_enabled);
     const baseBetCost = Number(settings?.base_bet_cost ?? 3.5);
     const currentPlan = getPlanById(profile?.plan_tier || 'weekly');
+
+    if (mode === 'sniper_15' && !isAdmin) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Modo Sniper15 em testes exclusivos para administração.',
+        },
+        { status: 403 }
+      );
+    }
 
     if (!isAdmin && paywallEnabled) {
       const isExpired =
@@ -98,9 +108,7 @@ export async function POST(request: Request) {
         { status: 403 }
       );
     }
-
-
-      const { data: draws, error: drawsError } = await supabase
+    const { data: draws, error: drawsError } = await supabase
       .from('draws')
       .select('contest_number, numbers')
       .order('contest_number', { ascending: true });
@@ -231,8 +239,18 @@ export async function POST(request: Request) {
       ...output,
     });
   } catch (error: unknown) {
-    const message =
+    const rawMsg =
       error instanceof Error ? error.message : 'Erro interno no motor.';
-    return NextResponse.json({ success: false, error: message }, { status: 500 });
+    if (rawMsg === 'SNIPER_REQUIRES_HUNT_MODE') {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Sniper15 bloqueado: aguarde a ativação do MODO CAÇA (compressão) para disparar.',
+        },
+        { status: 400 }
+      );
+    }
+    return NextResponse.json({ success: false, error: rawMsg }, { status: 500 });
   }
 }

@@ -65,7 +65,6 @@ export function ExternalTicketBox({
     }
     setTicketRows((prev) => prev.map((r) => (r.id === id ? { ...r, numbersText: formatted } : r)));
   }
-
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -118,11 +117,11 @@ export function ExternalTicketBox({
   }
 
   return (
-    <div style={{ borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', padding: '0.8rem' }}>
+    <div style={{ borderRadius: '0.75rem', backgroundColor: '#ffffff', border: '1.5px solid #c084fc', padding: '0.8rem' }}>
       <button
         type="button"
         onClick={() => { setOpen(!open); setMsg(''); }}
-        style={{ width: '100%', background: 'none', border: 'none', color: '#e879f9', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', textAlign: 'left', display: 'flex', justifyContent: 'space-between' }}
+        style={{ width: '100%', background: 'none', border: 'none', color: '#6b21a8', fontSize: '0.8rem', fontWeight: 800, cursor: 'pointer', textAlign: 'left', display: 'flex', justifyContent: 'space-between' }}
       >
         <span>➕ Registrar jogos feitos fora do sistema (até 10)</span>
         <span>{open ? '▲' : '▼'}</span>
@@ -130,8 +129,8 @@ export function ExternalTicketBox({
 
       {open && (
         <form onSubmit={handleSave} style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#09060d', padding: '0.55rem 0.7rem', borderRadius: '0.5rem', border: '1px solid #3b1747' }}>
-            <label style={{ fontSize: '0.76rem', color: '#d8b4fe', fontWeight: 700 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#ffffff', padding: '0.55rem 0.7rem', borderRadius: '0.5rem', border: '1px solid #d8b4fe' }}>
+            <label style={{ fontSize: '0.76rem', color: '#581c87', fontWeight: 700 }}>
               Concurso de todos os bilhetes abaixo:
             </label>
             <input
@@ -139,11 +138,11 @@ export function ExternalTicketBox({
               value={contest}
               onChange={(e) => setContest(e.target.value)}
               placeholder="Ex: 3838"
-              style={{ width: '5.5rem', padding: '0.35rem', borderRadius: '0.4rem', border: '1px solid #930089', backgroundColor: '#120d18', color: '#fff', textAlign: 'center', fontSize: '0.85rem', fontWeight: 700 }}
+              style={{ width: '5.5rem', padding: '0.35rem', borderRadius: '0.4rem', border: '1.5px solid #930089', backgroundColor: '#ffffff', color: '#581c87', textAlign: 'center', fontSize: '0.85rem', fontWeight: 800 }}
             />
           </div>
 
-          <span style={{ fontSize: '0.7rem', color: '#a1a1aa' }}>
+          <span style={{ fontSize: '0.7rem', color: '#3f3f46' }}>
             Seu plano aceita de <strong>15 até {maxTicketSize} dezenas</strong> por bilhete externo.
           </span>
 
@@ -152,18 +151,18 @@ export function ExternalTicketBox({
             const validCount = count >= 15 && count <= maxTicketSize;
 
             return (
-              <div key={row.id} style={{ padding: '0.6rem', borderRadius: '0.5rem', backgroundColor: '#09060d', border: '1px solid #2e1538' }}>
+              <div key={row.id} style={{ padding: '0.6rem', borderRadius: '0.5rem', backgroundColor: '#ffffff', border: '1.5px solid #d8b4fe' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', marginBottom: '0.25rem' }}>
-                  <strong style={{ color: '#e879f9' }}>Bilhete #{index + 1}</strong>
+                  <strong style={{ color: '#6b21a8' }}>Bilhete #{index + 1}</strong>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <span style={{ color: validCount ? '#4ade80' : '#fbbf24', fontWeight: 700 }}>
+                    <span style={{ color: validCount ? '#15803d' : '#b45309', fontWeight: 800 }}>
                       {count}/{maxTicketSize === 15 ? '15' : `15-${maxTicketSize}`} dez.
                     </span>
                     {ticketRows.length > 1 && (
                       <button
                         type="button"
                         onClick={() => removeTicketRow(row.id)}
-                        style={{ background: 'none', border: 'none', color: '#f87171', fontSize: '0.75rem', cursor: 'pointer', padding: 0 }}
+                        style={{ background: 'none', border: 'none', color: '#b91c1c', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer', padding: 0 }}
                       >
                         ✕
                       </button>
@@ -175,7 +174,7 @@ export function ExternalTicketBox({
                   value={row.numbersText}
                   onChange={(e) => handleTextChange(row.id, e.target.value)}
                   placeholder={`Cole ou digite de 15 a ${maxTicketSize} dezenas...`}
-                  style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', border: '1px solid #3b1747', backgroundColor: '#120d18', color: '#fff', fontSize: '0.82rem', boxSizing: 'border-box' }}
+                  style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', border: '1.5px solid #930089', backgroundColor: '#ffffff', color: '#18181b', fontSize: '0.82rem', fontWeight: 700, boxSizing: 'border-box' }}
                 />
               </div>
             );
@@ -185,7 +184,7 @@ export function ExternalTicketBox({
             <button
               type="button"
               onClick={addTicketRow}
-              style={{ width: '100%', padding: '0.55rem', borderRadius: '0.45rem', border: '1px dashed #930089', backgroundColor: '#1d1129', color: '#f0abfc', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+              style={{ width: '100%', padding: '0.55rem', borderRadius: '0.45rem', border: '1px dashed #930089', backgroundColor: '#faf5ff', color: '#6b21a8', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer' }}
             >
               ➕ Adicionar outro bilhete ({ticketRows.length}/10)
             </button>
@@ -199,7 +198,7 @@ export function ExternalTicketBox({
             {saving ? 'Salvando...' : `💾 Salvar ${ticketRows.length} Bilhete(s) no Livro-Caixa`}
           </button>
 
-          {msg && <div style={{ fontSize: '0.78rem', color: msg.startsWith('✅') ? '#4ade80' : '#fca5a5' }}>{msg}</div>}
+          {msg && <div style={{ fontSize: '0.78rem', color: msg.startsWith('✅') ? '#15803d' : '#b91c1c', fontWeight: 700 }}>{msg}</div>}
         </form>
       )}
     </div>

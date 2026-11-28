@@ -4,9 +4,9 @@ import { useState } from 'react';
 import {
   formatBRL,
   getPlanById,
+  PAID_SUBSCRIPTION_PLANS,
   PLAN_RANK,
   PlanTier,
-  SUBSCRIPTION_PLANS,
 } from '@/lib/config/plans';
 
 interface PlanModalProps {
@@ -49,14 +49,14 @@ export function PlanModal({
   if (!isOpen) return null;
 
   const currentPlan = getPlanById(currentPlanId);
-  const currentRank = PLAN_RANK[currentPlan.id] || 1;
+  const isFreePlan = currentPlan.id === 'free';
+  const currentRank = PLAN_RANK[currentPlan.id] ?? 0;
 
   let remainingDays = 0;
-  if (expiresAt) {
+  if (expiresAt && !isFreePlan) {
     const diff = new Date(expiresAt).getTime() - Date.now();
     remainingDays = Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
   }
-
   async function handleSelectPlan(targetPlanId: PlanTier) {
     setProcessingPlan(targetPlanId);
     setStatusMsg('');
@@ -121,7 +121,7 @@ export function PlanModal({
       <div style={{ width: '100%', maxWidth: '460px', backgroundColor: '#120d18', border: '1.5px solid #930089', borderRadius: '1rem', padding: '1.25rem', maxHeight: '90vh', overflowY: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
           <h2 style={{ fontSize: '1.02rem', margin: 0, color: '#f0abfc' }}>
-            {lockedMode ? '💎 Escolha seu Plano para Ativar' : '⚙️ Gerenciar Minha Assinatura'}
+            {lockedMode || isFreePlan ? '💎 Escolha seu Plano para Liberar o Motor' : '⚙️ Gerenciar Minha Assinatura'}
           </h2>
           {lockedMode && onLogout ? (
             <button type="button" onClick={onLogout} style={{ background: 'none', border: '1px solid #3f3f46', borderRadius: '0.4rem', padding: '0.25rem 0.55rem', color: '#fca5a5', fontSize: '0.72rem', cursor: 'pointer' }}>
@@ -186,9 +186,9 @@ export function PlanModal({
                 <strong style={{ color: '#e4e4e7', fontSize: '0.75rem' }}>{userEmail}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.3rem' }}>
-                <span style={{ color: '#a1a1aa' }}>Status / Plano:</span>
-                <strong style={{ color: lockedMode ? '#fbbf24' : '#4ade80' }}>
-                  {lockedMode ? 'Aguardando ativação de plano' : `${currentPlan.name} (${remainingDays}d)`}
+                <span style={{ color: '#a1a1aa' }}>Plano atual:</span>
+                <strong style={{ color: lockedMode || isFreePlan ? '#fbbf24' : '#4ade80' }}>
+                  {isFreePlan ? 'Conta Gratuita (Somente Leitura & Conferidor)' : `${currentPlan.name} (${remainingDays}d)`}
                 </strong>
               </div>
               {scheduledPlanId && (
@@ -198,7 +198,7 @@ export function PlanModal({
               )}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', backgroundColor: '#09060d', padding: '0.3rem', borderRadius: '0.6rem', marginBottom: '0.9rem' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', backgroundColor: '#09060d', padding: '0.3rem', borderRadius: '0.6rem', marginBottom: '0.9rem' }}>
               <button type="button" onClick={() => setPaymentMethod('pix')} style={{ padding: '0.5rem', borderRadius: '0.45rem', border: 'none', fontSize: '0.75rem', fontWeight: 700, backgroundColor: paymentMethod === 'pix' ? '#930089' : 'transparent', color: paymentMethod === 'pix' ? '#fff' : '#a1a1aa' }}>
                 💠 Pix (QR Code + Copia e Cola)
               </button>
@@ -207,21 +207,21 @@ export function PlanModal({
               </button>
             </div>
 
-                        {statusMsg && (
+            {statusMsg && (
               <div style={{ marginBottom: '0.8rem', padding: '0.65rem', borderRadius: '0.5rem', backgroundColor: statusMsg.startsWith('✅') ? '#14532d' : '#450a0a', color: '#fff', fontSize: '0.78rem' }}>
                 {statusMsg}
               </div>
             )}
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', paddingTop: '0.35rem' }}>
-              {SUBSCRIPTION_PLANS.map((plan) => {
+              {PAID_SUBSCRIPTION_PLANS.map((plan) => {
                 const targetRank = PLAN_RANK[plan.id];
                 const isSame = plan.id === currentPlan.id;
                 const isUpgrade = targetRank > currentRank;
 
-                let actionLabel = lockedMode ? `🚀 Assinar Agora (${plan.periodLabel})` : `🔄 Renovar (+${plan.durationDays} dias)`;
-                if (!lockedMode && isUpgrade) actionLabel = `⬆️ Upgrade Imediato (+${plan.durationDays} dias)`;
-                else if (!lockedMode && !isSame) actionLabel = `⬇️ Agendar após vencimento (+${plan.durationDays} dias)`;
+                let actionLabel = lockedMode || isFreePlan ? `🚀 Assinar Agora (${plan.periodLabel})` : `🔄 Renovar (+${plan.durationDays} dias)`;
+                if (!lockedMode && !isFreePlan && isUpgrade) actionLabel = `⬆️ Upgrade Imediato (+${plan.durationDays} dias)`;
+                else if (!lockedMode && !isFreePlan && !isSame) actionLabel = `⬇️ Agendar após vencimento (+${plan.durationDays} dias)`;
 
                 return (
                   <div key={plan.id} style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: isSame ? '#1d1129' : '#09060d', border: plan.highlightBadge || isSame ? '1.5px solid #e879f9' : '1px solid #2e1538', fontSize: '0.78rem', position: 'relative' }}>
@@ -233,10 +233,8 @@ export function PlanModal({
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                       <div>
-                        <strong style={{ color: '#fff', fontSize: '0.88rem' }}>{plan.name}</strong>
-                        <span style={{ display: 'block', fontSize: '0.7rem', color: '#a1a1aa' }}>
-                          Até {plan.maxTicketsPerClick} cartões/clique • Até {plan.maxTicketSize} dez.
-                        </span>
+                        <strong style={{ color: '#fff', fontSize: '0.9rem' }}>{plan.name}</strong>
+                        <span style={{ display: 'block', fontSize: '0.7rem', color: '#a1a1aa' }}>{plan.periodLabel}</span>
                         <span style={{ display: 'block', fontSize: '0.68rem', color: '#86efac', marginTop: '0.15rem' }}>
                           {plan.monthlyEquivalent}
                         </span>
@@ -249,17 +247,23 @@ export function PlanModal({
                         <span style={{ fontSize: '0.62rem', fontWeight: 800, backgroundColor: '#14532d', color: '#86efac', padding: '0.12rem 0.35rem', borderRadius: '0.25rem' }}>
                           {plan.discountBadge}
                         </span>
-                        <div style={{ color: '#f0abfc', fontSize: '1.05rem', fontWeight: 900, marginTop: '0.1rem' }}>
+                        <div style={{ color: '#f0abfc', fontSize: '1.08rem', fontWeight: 900, marginTop: '0.1rem' }}>
                           {formatBRL(plan.price)}
                         </div>
                       </div>
+                    </div>
+
+                    <div style={{ marginTop: '0.55rem', paddingTop: '0.45rem', borderTop: '1px solid #271530', fontSize: '0.72rem', color: '#e4e4e7', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                      {plan.perksSummary.map((perk, idxPerk) => (
+                        <span key={idxPerk}>✅ {perk}</span>
+                      ))}
                     </div>
 
                     <button
                       type="button"
                       disabled={processingPlan !== null}
                       onClick={() => handleSelectPlan(plan.id)}
-                      style={{ marginTop: '0.6rem', width: '100%', padding: '0.55rem', borderRadius: '0.45rem', border: 'none', backgroundColor: lockedMode || isUpgrade ? '#16a34a' : isSame ? '#930089' : '#27272a', color: '#fff', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}
+                      style={{ marginTop: '0.6rem', width: '100%', padding: '0.58rem', borderRadius: '0.45rem', border: 'none', backgroundColor: lockedMode || isFreePlan || isUpgrade ? '#16a34a' : isSame ? '#930089' : '#27272a', color: '#fff', fontSize: '0.76rem', fontWeight: 800, cursor: 'pointer' }}
                     >
                       {processingPlan === plan.id ? 'Gerando pagamento...' : paywallEnabled ? actionLabel : `${actionLabel} (Simular)`}
                     </button>

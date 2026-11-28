@@ -4,6 +4,7 @@ interface TicketCardProps {
   index: number;
   ticket: number[];
   fixedNumbers: number[];
+  isMirrorCard?: boolean;
   onRemove?: () => void;
 }
 
@@ -15,6 +16,7 @@ export function TicketCard({
   index,
   ticket,
   fixedNumbers,
+  isMirrorCard = false,
   onRemove,
 }: TicketCardProps) {
   const fixedSet = new Set(fixedNumbers);
@@ -28,7 +30,7 @@ export function TicketCard({
         padding: '0.85rem',
         borderRadius: '0.75rem',
         backgroundColor: '#120d18',
-        border: '1px solid #3b1747',
+        border: isMirrorCard ? '1.5px solid #0284c7' : '1px solid #3b1747',
         display: 'flex',
         flexDirection: 'column',
         gap: '0.55rem',
@@ -40,13 +42,31 @@ export function TicketCard({
           justifyContent: 'space-between',
           alignItems: 'center',
           fontSize: '0.75rem',
+          gap: '0.35rem',
         }}
       >
-        <strong style={{ color: '#e879f9' }}>
-          Cartão #{pad2(index + 1)} ({ticket.length} dez.)
-        </strong>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+          <strong style={{ color: '#e879f9' }}>
+            Cartão #{pad2(index + 1)} ({ticket.length} dez.)
+          </strong>
+          {isMirrorCard && (
+            <span
+              style={{
+                backgroundColor: '#e0f2fe',
+                border: '1px solid #38bdf8',
+                color: '#0369a1',
+                fontSize: '0.64rem',
+                fontWeight: 800,
+                padding: '0.1rem 0.4rem',
+                borderRadius: '999px',
+              }}
+            >
+              🪞 Espelho ei
+            </span>
+          )}
+        </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
           <span style={{ color: '#a1a1aa' }}>
             {oddCount}I/{evenCount}P • Soma {sum}
           </span>

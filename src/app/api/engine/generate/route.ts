@@ -48,7 +48,18 @@ export async function POST(request: Request) {
     const isAdmin = Boolean(profile?.is_admin);
     const paywallEnabled = Boolean(settings?.paywall_enabled);
     const baseBetCost = Number(settings?.base_bet_cost ?? 3.5);
-    const currentPlan = getPlanById(profile?.plan_tier || 'weekly');
+    const currentPlan = getPlanById(profile?.plan_tier || 'free');
+
+      if (!isAdmin && currentPlan.id === 'free') {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'A Conta Gratuita permite apenas conferir jogos e acompanhar resultados. Assine um plano para gerar bilhetes.',
+        },
+        { status: 403 }
+      );
+    }
 
     if (mode === 'sniper_15' && !isAdmin) {
       return NextResponse.json(
@@ -81,7 +92,18 @@ export async function POST(request: Request) {
         {
           success: false,
           error:
-            'O Motor V4.1 Elástico está disponível a partir do Plano Mensal. Faça upgrade para liberar.',
+            'O Motor V4.1 Elástico está disponível a partir do Plano Semestral. Faça upgrade para liberar.',
+        },
+        { status: 403 }
+      );
+    }
+
+    if (!isAdmin && diversifyBolao && !currentPlan.allowBolaoDiversify) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Diversificar Lotes Múltiplos (Bolão) está disponível a partir do Plano Semestral.',
         },
         { status: 403 }
       );
@@ -108,7 +130,8 @@ export async function POST(request: Request) {
         { status: 403 }
       );
     }
-    const { data: draws, error: drawsError } = await supabase
+
+      const { data: draws, error: drawsError } = await supabase
       .from('draws')
       .select('contest_number, numbers')
       .order('contest_number', { ascending: true });

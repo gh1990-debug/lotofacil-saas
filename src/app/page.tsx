@@ -18,7 +18,7 @@ import {
   TICKET_SIZE_METRICS,
 } from '@/lib/config/plans';
 
-type GenerationMode = 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab';
+type GenerationMode = 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab' | 'sniper_15';
 type ActiveTab = 'gerador' | 'caixa' | 'sorteios';
 interface ModeResult {
   analysis: {
@@ -39,9 +39,19 @@ interface ModeResult {
       recommendation: string;
     };
     exhaustedBlocked?: number[];
+    auditSummary?: {
+      regime: string;
+      matrizAtiva: number[];
+      excluidas: number[];
+      fixasAplicadas: number[];
+      exauridasBloqueadas: number[];
+      minDeltaEncontrado: number;
+    };
   };
   tickets: number[][];
 }
+
+const SESSION_STATE_KEY = 'loto_engine_v45_session_v1';
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
@@ -68,6 +78,7 @@ export default function LotoEngineApp() {
 
   const [mode, setMode] = useState<GenerationMode>('v4_1_pure');
   const [ticketCount, setTicketCount] = useState(10);
+  const [ticketCountText, setTicketCountText] = useState('10');
   const [ticketSize, setTicketSize] = useState(15);
   const [diversifyBolao, setDiversifyBolao] = useState(false);
   const [batchCounter, setBatchCounter] = useState<Record<string, number>>({});
@@ -77,20 +88,87 @@ export default function LotoEngineApp() {
   const [generating, setGenerating] = useState(false);
   const [savingSelected, setSavingSelected] = useState(false);
   const [genError, setGenError] = useState('');
+  const [sniperAlert, setSniperAlert] = useState('');
   const [resultsByMode, setResultsByMode] = useState<Partial<Record<GenerationMode, ModeResult>>>({});
   const [copiedMsg, setCopiedMsg] = useState('');
   const [showSupport, setShowSupport] = useState(false);
   const [showPlanModal, setShowPlanModal] = useState(false);
 
   const [labMatrixSize, setLabMatrixSize] = useState(19);
+  const [labMatrixText, setLabMatrixText] = useState('19');
   const [labFixedCount, setLabFixedCount] = useState(5);
-
+  const [labFixedText, setLabFixedText] = useState('5');
+  const [sessionHydrated, setSessionHydrated] = useState(false);
   const [showQuickChecker, setShowQuickChecker] = useState(false);
   const [backtestLoading, setBacktestLoading] = useState(false);
   const [backtestData, setBacktestData] = useState<{
     summary: { testedContests: number; avgMatrixHits: number; totalPrizeTickets: number; tickets14Or15: number };
     rounds: Array<{ contestNumber: number; state: string; matrixHits: number; bestTicketHits: number; tickets11: number; tickets12: number; tickets13: number; tickets14: number; tickets15: number }>;
   } | null>(null);
+
+  useEffect(() => {
+    try {
+      const savedRaw = sessionStorage.getItem(SESSION_STATE_KEY);
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw);
+        if (parsed.tab) setTab(parsed.tab);
+        if (parsed.mode) setMode(parsed.mode);
+        if (typeof parsed.ticketCount === 'number') {
+          setTicketCount(parsed.ticketCount);
+          setTicketCountText(String(parsed.ticketCount));
+        }
+        if (typeof parsed.ticketSize === 'number') setTicketSize(parsed.ticketSize);
+        if (typeof parsed.diversifyBolao === 'boolean') setDiversifyBolao(parsed.diversifyBolao);
+        if (parsed.batchCounter) setBatchCounter(parsed.batchCounter);
+        if (parsed.resultsByMode) setResultsByMode(parsed.resultsByMode);
+        if (typeof parsed.labMatrixSize === 'number') {
+          setLabMatrixSize(parsed.labMatrixSize);
+          setLabMatrixText(String(parsed.labMatrixSize));
+        }
+        if (typeof parsed.labFixedCount === 'number') {
+          setLabFixedCount(parsed.labFixedCount);
+          setLabFixedText(String(parsed.labFixedCount));
+        }
+      }
+    } catch {
+      // Silencioso
+    } finally {
+      setSessionHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!sessionHydrated) return;
+    try {
+      sessionStorage.setItem(
+        SESSION_STATE_KEY,
+        JSON.stringify({
+          tab,
+          mode,
+          ticketCount,
+          ticketSize,
+          diversifyBolao,
+          batchCounter,
+          resultsByMode,
+          labMatrixSize,
+          labFixedCount,
+        })
+      );
+    } catch {
+      // Silencioso
+    }
+  }, [
+    sessionHydrated,
+    tab,
+    mode,
+    ticketCount,
+    ticketSize,
+    diversifyBolao,
+    batchCounter,
+    resultsByMode,
+    labMatrixSize,
+    labFixedCount,
+  ]);
   useEffect(() => {
     supabaseBrowser.auth.getSession().then(({ data }) => {
       const u = data.session?.user;
@@ -127,9 +205,12 @@ export default function LotoEngineApp() {
           setCycleGoalInput(Number(data.activeCycle.target_contests));
         }
         setRecentTickets(data.recentTickets || []);
-        const p = getPlanById(data.profile?.plan_tier || 'weekly');
-        if (data.profile?.is_admin || p.allowElasticEngine) {
-          setMode('v4_1_elastic_full');
+        const hasSavedMode = Boolean(sessionStorage.getItem(SESSION_STATE_KEY));
+        if (!hasSavedMode) {
+          const p = getPlanById(data.profile?.plan_tier || 'weekly');
+          if (data.profile?.is_admin || p.allowElasticEngine) {
+            setMode('v4_1_elastic_full');
+          }
         }
       }
     } catch {
@@ -144,8 +225,20 @@ export default function LotoEngineApp() {
   }, [userId]);
   async function handleGenerate() {
     if (!userId) return;
+    const validTicketCount = Math.max(1, Math.min(maxPerClick, Number(ticketCountText) || ticketCount || 1));
+    setTicketCount(validTicketCount);
+    setTicketCountText(String(validTicketCount));
+
+    const validMatrix = Math.max(17, Math.min(25, Number(labMatrixText) || labMatrixSize || 19));
+    const validFixed = Math.max(0, Math.min(10, Number(labFixedText) || 0));
+    setLabMatrixSize(validMatrix);
+    setLabMatrixText(String(validMatrix));
+    setLabFixedCount(validFixed);
+    setLabFixedText(String(validFixed));
+
     setGenerating(true);
     setGenError('');
+    setSniperAlert('');
     setCopiedMsg('');
     try {
       const latestContest = draws.at(0)?.contest_number || 0;
@@ -155,7 +248,7 @@ export default function LotoEngineApp() {
       const payload: Record<string, unknown> = {
         userId,
         mode,
-        ticketCount,
+        ticketCount: validTicketCount,
         ticketSize,
         diversifyBolao,
         batchNumber: nextBatchNum,
@@ -164,9 +257,9 @@ export default function LotoEngineApp() {
       };
       if (mode === 'custom_lab') {
         payload.customOptions = {
-          matrixSize: labMatrixSize,
-          fixedCount: labFixedCount,
-          ticketCount,
+          matrixSize: validMatrix,
+          fixedCount: validFixed,
+          ticketCount: validTicketCount,
           ticketSize,
           diversifyBolao,
           batchNumber: nextBatchNum,
@@ -199,7 +292,6 @@ export default function LotoEngineApp() {
       setGenerating(false);
     }
   }
-
   async function handleRunBacktest() {
     setBacktestLoading(true);
     setGenError('');
@@ -221,6 +313,7 @@ export default function LotoEngineApp() {
       setBacktestLoading(false);
     }
   }
+
   function handleRemoveGeneratedTicket(idxToRemove: number) {
     setResultsByMode((prev) => {
       const existing = prev[mode];
@@ -280,6 +373,7 @@ export default function LotoEngineApp() {
   }
 
   async function handleLogout() {
+    sessionStorage.removeItem(SESSION_STATE_KEY);
     await supabaseBrowser.auth.signOut();
     setUserId(null);
     setProfile(null);
@@ -325,7 +419,11 @@ export default function LotoEngineApp() {
   const currentResult = resultsByMode[mode];
   const latestDraw = draws.at(0);
   const nextContestNum = latestDraw ? latestDraw.contest_number + 1 : 1;
-   const upcomingEngineState: 'CACA' | 'CRUZEIRO' = (() => {
+  const defaultSizeMetric = TICKET_SIZE_METRICS;
+  const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || defaultSizeMetric;
+  const sizeOptions = Array.of(15, 16, 17, 18, 19, 20);
+
+  const upcomingEngineState: 'CACA' | 'CRUZEIRO' = (() => {
     if (draws.length < 2) return 'CRUZEIRO';
     const chrono = [...draws].sort((a, b) => a.contest_number - b.contest_number);
     let st: 'CACA' | 'CRUZEIRO' = 'CRUZEIRO';
@@ -339,16 +437,33 @@ export default function LotoEngineApp() {
     }
     return st;
   })();
-  const defaultSizeMetric = TICKET_SIZE_METRICS[15];
-  const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || defaultSizeMetric;
-  const sizeOptions = Array.of(15, 16, 17, 18, 19, 20);
 
   const modeHumanLabel =
-    mode === 'v4_1_elastic_full'
+    mode === 'sniper_15'
+      ? 'Sniper15 (Tridente Caça)'
+      : mode === 'v4_1_elastic_full'
       ? 'Motor 4.1 Elástico'
       : mode === 'v4_1_pure'
       ? 'Motor 4.1 Puro'
       : 'Laboratório Autoral';
+
+  function handleSelectSniperTab() {
+    setGenError('');
+    if (!isAdmin) {
+      setSniperAlert('🔒 Modo Sniper15 em testes exclusivos para administração.');
+      return;
+    }
+    if (upcomingEngineState !== 'CACA') {
+      setSniperAlert('⏳ Sniper15 bloqueado: aguarde a ativação do MODO CAÇA (compressão) para disparar.');
+      return;
+    }
+    setSniperAlert('');
+    setMode('sniper_15');
+    if (ticketCount > 12) {
+      setTicketCount(8);
+      setTicketCountText('8');
+    }
+  }
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', paddingBottom: '5.5rem' }}>
       <InstallAppBanner />
@@ -376,7 +491,7 @@ export default function LotoEngineApp() {
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.35rem' }}>
             <h1 style={{ fontSize: '1.1rem', fontWeight: 900, margin: 0, color: '#e879f9' }}>LOTO ENGINE</h1>
-            <span style={{ fontSize: '0.6rem', color: '#c084fc', fontWeight: 700 }}>v4.3 PRO</span>
+            <span style={{ fontSize: '0.6rem', color: '#c084fc', fontWeight: 700 }}>v4.5 FINAL</span>
           </div>
           <span style={{ display: 'block', fontSize: '0.72rem', color: '#a1a1aa' }}>
             {latestDraw ? `Base: #${latestDraw.contest_number} • Alvo: #${nextContestNum}` : 'Aguardando sorteios'}
@@ -423,28 +538,65 @@ export default function LotoEngineApp() {
           </>
         )}
         {tab === 'gerador' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem', backgroundColor: '#120d18', padding: '0.35rem', borderRadius: '0.75rem', border: '1px solid #3b1747' }}>
-              <button type="button" onClick={() => { setMode('v4_1_elastic_full'); setGenError(''); }} style={{ padding: '0.6rem 0.3rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.75rem', fontWeight: 700, backgroundColor: mode === 'v4_1_elastic_full' ? '#930089' : 'transparent', color: mode === 'v4_1_elastic_full' ? '#fff' : '#a1a1aa' }}>
-                {elasticUnlocked ? '⚡ V4.1 Elástico' : '🔒 V4.1 Elástico'}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.28rem', backgroundColor: '#120d18', padding: '0.32rem', borderRadius: '0.75rem', border: '1px solid #3b1747' }}>
+              <button type="button" onClick={() => { setMode('v4_1_elastic_full'); setGenError(''); setSniperAlert(''); }} style={{ padding: '0.55rem 0.2rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.7rem', fontWeight: 700, backgroundColor: mode === 'v4_1_elastic_full' ? '#930089' : 'transparent', color: mode === 'v4_1_elastic_full' ? '#fff' : '#a1a1aa' }}>
+                {elasticUnlocked ? '⚡ Elástico' : '🔒 Elástico'}
               </button>
-              <button type="button" onClick={() => { setMode('v4_1_pure'); setGenError(''); }} style={{ padding: '0.6rem 0.3rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.75rem', fontWeight: 700, backgroundColor: mode === 'v4_1_pure' ? '#7e22ce' : 'transparent', color: mode === 'v4_1_pure' ? '#fff' : '#a1a1aa' }}>
-                🎯 V4.1 Puro
+              <button type="button" onClick={() => { setMode('v4_1_pure'); setGenError(''); setSniperAlert(''); }} style={{ padding: '0.55rem 0.2rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.7rem', fontWeight: 700, backgroundColor: mode === 'v4_1_pure' ? '#7e22ce' : 'transparent', color: mode === 'v4_1_pure' ? '#fff' : '#a1a1aa' }}>
+                🎯 Puro
               </button>
-              <button type="button" onClick={() => { setMode('custom_lab'); setGenError(''); }} style={{ padding: '0.6rem 0.3rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.75rem', fontWeight: 700, backgroundColor: mode === 'custom_lab' ? '#6b21a8' : 'transparent', color: mode === 'custom_lab' ? '#fff' : '#a1a1aa' }}>
-                🧪 Laboratório
+              <button type="button" onClick={() => { setMode('custom_lab'); setGenError(''); setSniperAlert(''); }} style={{ padding: '0.55rem 0.2rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.7rem', fontWeight: 700, backgroundColor: mode === 'custom_lab' ? '#6b21a8' : 'transparent', color: mode === 'custom_lab' ? '#fff' : '#a1a1aa' }}>
+                🧪 Lab
+              </button>
+              <button
+                type="button"
+                onClick={handleSelectSniperTab}
+                style={{
+                  padding: '0.55rem 0.2rem',
+                  borderRadius: '0.5rem',
+                  border: mode === 'sniper_15' ? '1px solid #facc15' : 'none',
+                  fontSize: '0.7rem',
+                  fontWeight: 800,
+                  backgroundColor: mode === 'sniper_15' ? '#b45309' : 'transparent',
+                  color: mode === 'sniper_15' ? '#fff' : !isAdmin ? '#a1a1aa' : upcomingEngineState === 'CACA' ? '#b45309' : '#71717a',
+                  cursor: 'pointer',
+                }}
+              >
+                {!isAdmin
+                  ? '🔒 Sniper15'
+                  : upcomingEngineState === 'CACA'
+                  ? '🎯 Sniper15'
+                  : '⏳ Sniper15'}
               </button>
             </div>
 
+            {sniperAlert && (
+              <div style={{ padding: '0.65rem 0.8rem', borderRadius: '0.6rem', backgroundColor: '#fefce8', border: '1px solid #facc15', color: '#854d0e', fontSize: '0.76rem', fontWeight: 700 }}>
+                {sniperAlert}
+              </div>
+            )}
+
             <div style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+              {mode === 'sniper_15' && (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ color: '#b45309' }}>🎯 Sniper15 — Tridente de Compressão (ADM PRO)</strong>
+                    <span style={{ backgroundColor: '#dcfce7', color: '#15803d', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>Funil 3.500</span>
+                  </div>
+                  <span style={{ color: '#3f3f46' }}>
+                    Matriz expandida de 20 dezenas + Núcleo Tridente (3 Fixas em 3 linhas diferentes) + seleção cirúrgica por cobertura de ternos inéditos (sugestão: 6 a 12 cartões).
+                  </span>
+                </>
+              )}
               {mode === 'v4_1_elastic_full' && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ color: '#f0abfc' }}>⚡ Perfil Ofensivo (Alvo 14 e 15 pts)</strong>
+                    <strong style={{ color: '#f0abfc' }}>⚡ Perfil Ofensivo (Calibragem Soberana 2 / 4)</strong>
                     <span style={{ backgroundColor: '#14532d', color: '#86efac', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>+1.900% concentração</span>
                   </div>
                   <span style={{ color: '#d4d4d8' }}>
-                    Núcleo condicionado elástico (6 Fixas no Modo Caça / 5 Fixas no Modo Cruzeiro) validadas pelo Ritmo de 8 Jogos + Freio de Exaustão.
+                    Exatamente 4 Fixas no Modo Caça (máx 2/linha) ou 2 Fixas no Modo Cruzeiro (máx 1/linha) validadas pelo Ritmo de 8 Jogos + Freio de Exaustão.
                   </span>
                   {!elasticUnlocked && (
                     <button type="button" onClick={() => setShowPlanModal(true)} style={{ marginTop: '0.35rem', padding: '0.45rem', borderRadius: '0.45rem', border: '1px solid #e879f9', backgroundColor: '#1d1129', color: '#f0abfc', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
@@ -456,11 +608,11 @@ export default function LotoEngineApp() {
               {mode === 'v4_1_pure' && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ color: '#e879f9' }}>🎯 Perfil Recorrente (Alvo 11 a 13 pts)</strong>
+                    <strong style={{ color: '#e879f9' }}>🎯 Perfil Recorrente (0 Fixas • Teto 80%)</strong>
                     <span style={{ backgroundColor: '#14532d', color: '#86efac', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>+842% densidade</span>
                   </div>
                   <span style={{ color: '#d4d4d8' }}>
-                    Zero fixas com distribuição bifásica (70% Ataque com 8 Líderes + 30% Defesa com 6 Líderes) e cobertura gulosa Set-Cover.
+                    Zero fixas com distribuição bifásica (70% Ataque + 30% Defesa), teto anti-monopólio de 80% e cobertura gulosa Set-Cover.
                   </span>
                 </>
               )}
@@ -470,24 +622,51 @@ export default function LotoEngineApp() {
                     <strong style={{ color: '#c084fc' }}>🧪 Estratégia Autoral Blindada</strong>
                     <span style={{ backgroundColor: '#14532d', color: '#86efac', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>Até +1.900% filtragem</span>
                   </div>
-                  <span style={{ color: '#d4d4d8', marginBottom: '0.35rem' }}>
-                    Você escolhe o tamanho da matriz e as fixas enquanto nossa blindagem geométrica otimiza cada cartão.
-                  </span>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginTop: '0.25rem' }}>
                     <div>
                       <label style={{ fontSize: '0.7rem', color: '#a1a1aa' }}>Matriz (17 a 25)</label>
-                      <input type="number" min={17} max={25} value={labMatrixSize} onChange={(e) => setLabMatrixSize(Number(e.target.value))} style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', backgroundColor: '#09060d', border: '1px solid #3b1747', color: '#fff', boxSizing: 'border-box' }} />
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={labMatrixText}
+                        onChange={(e) => {
+                          const d = e.target.value.replace(/\D/g, '');
+                          setLabMatrixText(d);
+                          if (d !== '') setLabMatrixSize(Math.min(25, Math.max(17, Number(d))));
+                        }}
+                        onBlur={() => {
+                          const v = Math.min(25, Math.max(17, Number(labMatrixText) || 19));
+                          setLabMatrixSize(v);
+                          setLabMatrixText(String(v));
+                        }}
+                        style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', backgroundColor: '#ffffff', border: '1px solid #930089', color: '#581c87', boxSizing: 'border-box', fontWeight: 800 }}
+                      />
                     </div>
                     <div>
                       <label style={{ fontSize: '0.7rem', color: '#a1a1aa' }}>Fixas (0 a 10)</label>
-                      <input type="number" min={0} max={10} value={labFixedCount} onChange={(e) => setLabFixedCount(Number(e.target.value))} style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', backgroundColor: '#09060d', border: '1px solid #3b1747', color: '#fff', boxSizing: 'border-box' }} />
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={labFixedText}
+                        onChange={(e) => {
+                          const d = e.target.value.replace(/\D/g, '');
+                          setLabFixedText(d);
+                          if (d !== '') setLabFixedCount(Math.min(10, Math.max(0, Number(d))));
+                        }}
+                        onBlur={() => {
+                          const v = Math.min(10, Math.max(0, Number(labFixedText) || 0));
+                          setLabFixedCount(v);
+                          setLabFixedText(String(v));
+                        }}
+                        style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', backgroundColor: '#ffffff', border: '1px solid #930089', color: '#581c87', boxSizing: 'border-box', fontWeight: 800 }}
+                      />
                     </div>
                   </div>
                 </>
               )}
             </div>
 
-            <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                        <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem' }}>
                 <span>Dezenas por cartão:</span>
                 <div style={{ display: 'flex', gap: '0.25rem' }}>
@@ -528,7 +707,24 @@ export default function LotoEngineApp() {
             <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem' }}>
                 <span>Cartões neste clique (Máx: {maxPerClick}):</span>
-                <input type="number" min={1} max={maxPerClick} value={ticketCount} onChange={(e) => setTicketCount(Math.max(1, Number(e.target.value)))} style={{ width: '3.5rem', padding: '0.3rem', borderRadius: '0.35rem', border: '1px solid #930089', backgroundColor: '#09060d', color: '#fff', textAlign: 'center', fontSize: '0.85rem', fontWeight: 700 }} />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={ticketCountText}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '');
+                    setTicketCountText(digits);
+                    if (digits !== '') {
+                      setTicketCount(Math.max(1, Math.min(maxPerClick, Number(digits))));
+                    }
+                  }}
+                  onBlur={() => {
+                    const valid = Math.max(1, Math.min(maxPerClick, Number(ticketCountText) || 1));
+                    setTicketCount(valid);
+                    setTicketCountText(String(valid));
+                  }}
+                  style={{ width: '3.8rem', padding: '0.32rem', borderRadius: '0.4rem', border: '1.5px solid #930089', backgroundColor: '#ffffff', color: '#581c87', textAlign: 'center', fontSize: '0.86rem', fontWeight: 800 }}
+                />
               </div>
 
               <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '0.5rem', borderTop: '1px solid #2e1538', fontSize: '0.78rem', cursor: 'pointer' }}>
@@ -546,6 +742,7 @@ export default function LotoEngineApp() {
                 />
               </label>
             </div>
+
             <ExternalTicketBox
               key={mode}
               mode={mode}
@@ -555,72 +752,78 @@ export default function LotoEngineApp() {
               onSaved={() => loadDashboard(userId)}
             />
 
-                        <button
-              type="button"
-              onClick={handleGenerate}
-              disabled={generating || draws.length === 0}
-              className={
-                generating || draws.length === 0
-                  ? undefined
-                  : upcomingEngineState === 'CACA'
-                  ? 'btn-aura-caca'
-                  : 'btn-aura-cruzeiro'
-              }
-              style={{
-                width: '100%',
-                padding: '0.95rem 1rem',
-                borderRadius: '0.85rem',
-                border: 'none',
-                background: generating || draws.length === 0 ? '#52525b' : undefined,
-                color: '#ffffff',
-                cursor: generating || draws.length === 0 ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.28rem',
-              }}
-            >
+            {/* Faixa compacta de regime acima do botão + Botão 3D Compacto com Profundidade */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
               {draws.length > 0 && (
-                <span
+                <div
                   style={{
+                    textAlign: 'center',
                     fontSize: '0.72rem',
                     fontWeight: 900,
-                    letterSpacing: '0.06em',
-                    textTransform: 'uppercase',
-                    padding: '0.16rem 0.65rem',
-                    borderRadius: '999px',
-                    backgroundColor: 'rgba(0, 0, 0, 0.24)',
+                    letterSpacing: '0.04em',
+                    padding: '0.28rem 0.65rem',
+                    borderRadius: '0.5rem',
+                    backgroundColor: upcomingEngineState === 'CACA' ? '#fef3c7' : '#e0f2fe',
+                    border: upcomingEngineState === 'CACA' ? '1px solid #f59e0b' : '1px solid #38bdf8',
+                    color: upcomingEngineState === 'CACA' ? '#92400e' : '#075985',
                   }}
                 >
                   {upcomingEngineState === 'CACA'
-                    ? `🔥 MODO CAÇA ATIVO • CONCURSO #${nextContestNum}`
-                    : `🌊 MODO CRUZEIRO ATIVO • CONCURSO #${nextContestNum}`}
-                </span>
+                    ? `🔥 MODO CAÇA ATIVO • PRÓXIMO ALVO #${nextContestNum}`
+                    : `🌊 MODO CRUZEIRO ATIVO • PRÓXIMO ALVO #${nextContestNum}`}
+                </div>
               )}
-              <strong style={{ fontSize: '1.02rem', fontWeight: 900 }}>
+
+              <button
+                type="button"
+                onClick={handleGenerate}
+                disabled={generating || draws.length === 0}
+                className={
+                  generating || draws.length === 0
+                    ? undefined
+                    : upcomingEngineState === 'CACA'
+                    ? 'btn-aura-caca'
+                    : 'btn-aura-cruzeiro'
+                }
+                style={{
+                  width: '100%',
+                  padding: '0.68rem 1rem',
+                  borderRadius: '0.65rem',
+                  border: 'none',
+                  borderBottom:
+                    generating || draws.length === 0
+                      ? '4px solid #27272a'
+                      : upcomingEngineState === 'CACA'
+                      ? '4px solid #78350f'
+                      : '4px solid #0c4a6e',
+                  background: generating || draws.length === 0 ? '#52525b' : undefined,
+                  color: '#ffffff',
+                  fontSize: '0.94rem',
+                  fontWeight: 900,
+                  cursor: generating || draws.length === 0 ? 'not-allowed' : 'pointer',
+                  boxShadow: '0 6px 14px rgba(0, 0, 0, 0.28)',
+                }}
+              >
                 {generating
-                  ? '⚙️ Calculando Set-Cover...'
+                  ? '⚙️ Processando Motor...'
                   : draws.length === 0
                   ? '⚠️ Aguardando sorteios'
-                  : `🚀 Gerar Bilhetes (${ticketCount}x de ${ticketSize} dez.)`}
-              </strong>
-            </button>
-
-
+                  : `🚀 Gerar Bilhetes (${ticketCount}x • ${ticketSize} dez.)`}
+              </button>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
               <button
                 type="button"
                 disabled={backtestLoading || draws.length < 13}
                 onClick={handleRunBacktest}
-                style={{ padding: '0.65rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #930089', backgroundColor: '#ffffff', color: '#6b21a8', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
+                style={{ padding: '0.6rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #930089', backgroundColor: '#ffffff', color: '#6b21a8', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
               >
                 {backtestLoading ? '⏳ Simulando...' : '🧪 Backtest Cego (10)'}
               </button>
               <button
                 type="button"
                 onClick={() => setShowQuickChecker(true)}
-                style={{ padding: '0.65rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #16a34a', backgroundColor: '#f0fdf4', color: '#15803d', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
+                style={{ padding: '0.6rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #16a34a', backgroundColor: '#f0fdf4', color: '#15803d', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
               >
                 ✅ Conferir & Ciclo 24
               </button>
@@ -712,26 +915,11 @@ export default function LotoEngineApp() {
                     </div>
                   )}
 
-                  <div style={{ padding: '0.65rem', borderRadius: '0.6rem', backgroundColor: '#09060d', border: '1px solid #2e1538', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                    <strong style={{ color: currentResult.analysis.state === 'CACA' ? '#f472b6' : '#38bdf8', fontSize: '0.8rem' }}>
-                      {currentResult.analysis.state === 'CACA'
-                        ? '🔥 MODO CAÇA (6 Fixas — Alvo 14/15)'
-                        : currentResult.analysis.state === 'CRUZEIRO'
-                        ? '🧭 MODO CRUZEIRO (5 Fixas — Frequência)'
-                        : '🧪 LABORATÓRIO AUTORAL'}
-                    </strong>
-                    {currentResult.analysis.stateReason && (
-                      <span style={{ color: '#a1a1aa', fontSize: '0.72rem' }}>
-                        {currentResult.analysis.stateReason}
-                      </span>
-                    )}
-                  </div>
-
                   {currentResult.analysis.eiNumbers && currentResult.analysis.eiNumbers.length > 0 && (
                     <div><strong style={{ color: '#38bdf8' }}>Termo ei (3): </strong>{currentResult.analysis.eiNumbers.map(pad2).join(' - ')}</div>
                   )}
                   {currentResult.analysis.fixedNumbers.length > 0 && (
-                    <div><strong style={{ color: '#facc15' }}>Fixas Ritmo 8 ({currentResult.analysis.fixedNumbers.length}): </strong>{currentResult.analysis.fixedNumbers.map(pad2).join(' - ')}</div>
+                    <div><strong style={{ color: '#facc15' }}>Fixas Aplicadas ({currentResult.analysis.fixedNumbers.length}): </strong>{currentResult.analysis.fixedNumbers.map(pad2).join(' - ')}</div>
                   )}
                   {currentResult.analysis.exhaustedBlocked && currentResult.analysis.exhaustedBlocked.length > 0 && (
                     <div><strong style={{ color: '#b45309' }}>Freio Exaustão (vetadas das fixas): </strong>{currentResult.analysis.exhaustedBlocked.map(pad2).join(' - ')}</div>
@@ -740,11 +928,11 @@ export default function LotoEngineApp() {
                     <div><strong style={{ color: '#c084fc' }}>9 Líderes: </strong>{currentResult.analysis.leaders.map(pad2).join(' - ')}</div>
                   )}
                   {currentResult.analysis.satellites && currentResult.analysis.satellites.length > 0 && (
-                 <div><strong style={{ color: '#94a3b8' }}>10 Satélites: </strong>{currentResult.analysis.satellites.map(pad2).join(' - ')}</div>
-               )}
-               <div><strong style={{ color: '#f87171' }}>6 Excluídas: </strong>{currentResult.analysis.excluded6.map(pad2).join(' - ')}</div>
-             </div>
-  {currentResult.tickets.length > 0 && (
+                    <div><strong style={{ color: '#94a3b8' }}>10 Satélites: </strong>{currentResult.analysis.satellites.map(pad2).join(' - ')}</div>
+                  )}
+                  <div><strong style={{ color: '#f87171' }}>Excluídas ({currentResult.analysis.excluded6.length}): </strong>{currentResult.analysis.excluded6.map(pad2).join(' - ')}</div>
+                </div>
+                {currentResult.tickets.length > 0 && (
                   <>
                     <ExportBar
                       tickets={currentResult.tickets}
@@ -785,8 +973,8 @@ export default function LotoEngineApp() {
                 )}
               </div>
             )}
-  </div>
-      )}
+          </div>
+        )}
 
         {tab === 'caixa' && (
           <LedgerTab

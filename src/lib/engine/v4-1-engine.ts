@@ -39,8 +39,7 @@ export interface EngineRunOutput {
   tickets: number[][];
 }
 
-const FRAME_SET = new Set([1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25]);
-
+const FRAME_SET = new Set(Array.of(1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25));
 
 function getRow(n: number): number {
   return Math.floor((n - 1) / 5);
@@ -59,8 +58,7 @@ function isStructurallyValid(ticket: number[], elasticBand: boolean): boolean {
   let sum = 0;
   let odd = 0;
   let frame = 0;
-    const rowCounts =;
-
+  const rowCounts = Array.of(0, 0, 0, 0, 0);
   let maxConsecutive = 1;
   let currConsecutive = 1;
 
@@ -224,9 +222,9 @@ function buildBalancedMatrix(
 
   if (matrixLen === 19) {
     let guard = 0;
-        while (guard < 15) {
+    while (guard < 15) {
       guard++;
-      const rowCounts =;
+      const rowCounts = Array.of(0, 0, 0, 0, 0);
       for (const item of matItems) rowCounts[getRow(item.num)]++;
 
       const deficientRow = rowCounts.findIndex((c) => c <= 2);
@@ -244,11 +242,10 @@ function buildBalancedMatrix(
       }
       if (demoteIdx === -1) break;
 
-      const [promoted] = excItems.splice(promoteIdx, 1);
-      const [demoted] = matItems.splice(demoteIdx, 1);
+      const promoted = excItems.splice(promoteIdx, 1).at(0)!;
+      const demoted = matItems.splice(demoteIdx, 1).at(0)!;
       matItems.push(promoted);
       excItems.push(demoted);
-
 
       matItems.sort((a, b) => b.score - a.score || a.num - b.num);
       excItems.sort((a, b) => b.score - a.score || a.num - b.num);
@@ -551,9 +548,12 @@ function buildFinalBatch(
   }
 
   const mirrorCards: number[][] = [];
-    if (crossLayerCount > 0 && excluded.length >= 2) {
-    const mirrorBase = [...matrix.slice(0, matrix.length - 2), excluded[0], excluded[1]];
-
+  if (crossLayerCount > 0 && excluded.length >= 2) {
+    const mirrorBase = [
+      ...matrix.slice(0, matrix.length - 2),
+      excluded.at(0)!,
+      excluded.at(1)!,
+    ];
     const mirrorPool = generateCandidatePool(
       mirrorBase,
       fixedNumbers,

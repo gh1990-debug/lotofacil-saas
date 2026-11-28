@@ -58,15 +58,50 @@ function isStructurallyValid(ticket: number[], elasticBand: boolean): boolean {
   let sum = 0;
   let odd = 0;
   let frame = 0;
-  for (const n of ticket) {
+  const rowCounts =;
+  let maxConsecutive = 1;
+  let currConsecutive = 1;
+
+  for (let i = 0; i < ticket.length; i++) {
+    const n = ticket[i];
     sum += n;
     if (n % 2 !== 0) odd++;
     if (FRAME_SET.has(n)) frame++;
+    rowCounts[getRow(n)]++;
+
+    if (i > 0) {
+      if (n === ticket[i - 1] + 1) {
+        currConsecutive++;
+        if (currConsecutive > maxConsecutive) maxConsecutive = currConsecutive;
+      } else {
+        currConsecutive = 1;
+      }
+    }
   }
+
   if (elasticBand) {
-    return sum >= 166 && sum <= 224 && odd >= 6 && odd <= 9 && frame >= 8 && frame <= 12;
+    const rowsOk = rowCounts.every((c) => c >= 1 && c <= 5);
+    return (
+      sum >= 166 &&
+      sum <= 224 &&
+      odd >= 6 &&
+      odd <= 9 &&
+      frame >= 8 &&
+      frame <= 12 &&
+      rowsOk
+    );
   }
-  return sum >= 175 && sum <= 215 && (odd === 7 || odd === 8) && frame >= 9 && frame <= 11;
+
+  const rowsOk = rowCounts.every((c) => c >= 2 && c <= 4);
+  return (
+    sum >= 175 &&
+    sum <= 215 &&
+    (odd === 7 || odd === 8) &&
+    frame >= 9 &&
+    frame <= 11 &&
+    rowsOk &&
+    maxConsecutive <= 4
+  );
 }
 function analyzeSeries(chrono: HistoricalDraw[]) {
   let state: 'CACA' | 'CRUZEIRO' = 'CRUZEIRO';
@@ -178,15 +213,57 @@ function scoreAllNumbers(chrono: HistoricalDraw[]) {
   return scores;
 }
 
-function selectFixedNumbers(
+function buildBalancedMatrix(
   ranked: ReturnType<typeof scoreAllNumbers>,
+  matrixLen: number
+) {
+  const matItems = [...ranked.slice(0, matrixLen)];
+  const excItems = [...ranked.slice(matrixLen)];
+
+  if (matrixLen === 19) {
+    let guard = 0;
+    while (guard < 15) {
+      guard++;
+      const rowCounts =;
+      for (const item of matItems) rowCounts[getRow(item.num)]++;
+
+      const deficientRow = rowCounts.findIndex((c) => c <= 2);
+      if (deficientRow === -1) break;
+
+      const promoteIdx = excItems.findIndex((item) => getRow(item.num) === deficientRow);
+      if (promoteIdx === -1) break;
+
+      let demoteIdx = -1;
+      for (let i = matItems.length - 1; i >= 0; i--) {
+        if (rowCounts[getRow(matItems[i].num)] >= 4) {
+          demoteIdx = i;
+          break;
+        }
+      }
+      if (demoteIdx === -1) break;
+
+      const promoted = excItems.splice(promoteIdx, 1)[0];
+      const demoted = matItems.splice(demoteIdx, 1)[0];
+      matItems.push(promoted);
+      excItems.push(demoted);
+
+      matItems.sort((a, b) => b.score - a.score || a.num - b.num);
+      excItems.sort((a, b) => b.score - a.score || a.num - b.num);
+    }
+  }
+
+  return { matItems, excItems };
+}
+
+function selectFixedNumbers(
+  matItems: ReturnType<typeof scoreAllNumbers>,
   desiredCount: number,
   maxPerRow: number,
   batchOffset: number
 ): number[] {
   if (desiredCount <= 0) return [];
-  const eligible = ranked.filter((item) => !item.exhausted).slice(0, 12);
-  const pool = eligible.length >= desiredCount ? eligible : ranked.slice(0, 14);
+  const eligible = matItems.filter((item) => !item.exhausted).slice(0, 12);
+  const pool = eligible.length >= desiredCount ? eligible : matItems.slice(0, 14);
 
   const rotated =
     batchOffset > 0 && pool.length > desiredCount
@@ -224,7 +301,6 @@ function generateCandidatePool(
 ): number[][] {
   const fixedSet = new Set(fixed);
   const variablePool = matrix.filter((n) => !fixedSet.has(n));
-  const needed = 15 - fixed.length;
 
   const weightedPool: number[] = [];
   variablePool.forEach((num, idx) => {
@@ -234,7 +310,10 @@ function generateCandidatePool(
 
   const candidates: number[][] = [];
   const seenKeys = new Set<string>();
-  let seed = matrix.reduce((a, b) => a + b, 17) + (elasticBand ? 97 : 31) + (attackBias ? 13 : 7);
+  let seed =
+    matrix.reduce((a, b) => a + b, 17) +
+    (elasticBand ? 97 : 31) +
+    (attackBias ? 13 : 7);
 
   const nextRand = () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
@@ -242,13 +321,13 @@ function generateCandidatePool(
   };
 
   let attempts = 0;
-  const maxAttempts = 18000;
+  const maxAttempts = 28000;
 
   while (candidates.length < targetPoolSize && attempts < maxAttempts) {
     attempts++;
     const chosen = new Set<number>(fixed);
     let guard = 0;
-    while (chosen.size < 15 && guard < 120) {
+    while (chosen.size < 15 && guard < 150) {
       guard++;
       const pick = weightedPool[Math.floor(nextRand() * weightedPool.length)];
       chosen.add(pick);
@@ -278,8 +357,10 @@ function selectGreedySetCover(
   countNeeded: number,
   alreadySelected: number[][],
   maxAppearancePerNum: number,
-  minHamming: number
+  minHamming: number,
+  strictCap: boolean
 ): number[][] {
+  if (countNeeded <= 0) return [];
   const chosen: number[][] = [];
   const freqMap = new Map<number, number>();
   const coveredPairs = new Set<string>();
@@ -288,7 +369,7 @@ function selectGreedySetCover(
     for (const n of prev) freqMap.set(n, (freqMap.get(n) || 0) + 1);
   }
 
-  const pickWithThresholds = (capLimit: number, hammingLimit: number) => {
+  const pickPass = (capLimit: number, hammingLimit: number, requireNewPair: boolean) => {
     for (const cand of pool) {
       if (chosen.length >= countNeeded) break;
       const allExisting = [...alreadySelected, ...chosen];
@@ -304,14 +385,16 @@ function selectGreedySetCover(
       }
       if (exceedsCap) continue;
 
-      let newPairs = 0;
-      for (let i = 0; i < cand.length; i += 2) {
-        for (let j = i + 1; j < cand.length; j += 3) {
-          const pk = `${cand[i]}_${cand[j]}`;
-          if (!coveredPairs.has(pk)) newPairs++;
+      if (requireNewPair && chosen.length > 0) {
+        let newPairs = 0;
+        for (let i = 0; i < cand.length; i += 2) {
+          for (let j = i + 1; j < cand.length; j += 3) {
+            const pk = `${cand[i]}_${cand[j]}`;
+            if (!coveredPairs.has(pk)) newPairs++;
+          }
         }
+        if (newPairs === 0) continue;
       }
-      if (newPairs === 0 && chosen.length > 0 && hammingLimit >= 3) continue;
 
       for (let i = 0; i < cand.length; i += 2) {
         for (let j = i + 1; j < cand.length; j += 3) {
@@ -323,12 +406,18 @@ function selectGreedySetCover(
     }
   };
 
-  pickWithThresholds(maxAppearancePerNum, minHamming);
+  pickPass(maxAppearancePerNum, minHamming, true);
+  if (chosen.length < countNeeded) {
+    pickPass(maxAppearancePerNum, minHamming, false);
+  }
   if (chosen.length < countNeeded && minHamming > 2) {
-    pickWithThresholds(maxAppearancePerNum, 2);
+    pickPass(maxAppearancePerNum, 2, false);
+  }
+  if (chosen.length < countNeeded && !strictCap) {
+    pickPass(maxAppearancePerNum + 2, 2, false);
   }
   if (chosen.length < countNeeded) {
-    pickWithThresholds(maxAppearancePerNum + 1, 2);
+    pickPass(999, 1, false);
   }
 
   return chosen;
@@ -377,10 +466,11 @@ function buildFinalBatch(
       ? Math.max(17, Math.min(25, customOpts.matrixSize))
       : 19;
 
-  const matrix = ranked.slice(0, matrixLen).map((r) => r.num);
-  const leaders = ranked.slice(0, 9).map((r) => r.num);
-  const satellites = ranked.slice(9, matrixLen).map((r) => r.num);
-  const excluded = ranked.slice(matrixLen).map((r) => r.num);
+  const { matItems, excItems } = buildBalancedMatrix(ranked, matrixLen);
+  const matrix = matItems.map((r) => r.num);
+  const leaders = matItems.slice(0, 9).map((r) => r.num);
+  const satellites = matItems.slice(9).map((r) => r.num);
+  const excluded = excItems.map((r) => r.num);
   const eiNumbers = excluded.slice(0, 3);
 
   const batchOffset = diversifyBolao && batchNumber > 1 ? (batchNumber - 1) * 2 : 0;
@@ -389,12 +479,17 @@ function buildFinalBatch(
   if (mode === 'v4_1_elastic_full') {
     fixedNumbers =
       state === 'CACA'
-        ? selectFixedNumbers(ranked, 4, 2, batchOffset)
-        : selectFixedNumbers(ranked, 2, 1, batchOffset);
+        ? selectFixedNumbers(matItems, 4, 2, batchOffset)
+        : selectFixedNumbers(matItems, 2, 1, batchOffset);
   } else if (mode === 'sniper_15') {
-    fixedNumbers = selectFixedNumbers(ranked, 3, 1, batchOffset);
+    fixedNumbers = selectFixedNumbers(matItems, 3, 1, batchOffset);
   } else if (mode === 'custom_lab' && customOpts) {
-    fixedNumbers = selectFixedNumbers(ranked, Math.max(0, Math.min(10, customOpts.fixedCount)), 2, batchOffset);
+    fixedNumbers = selectFixedNumbers(
+      matItems,
+      Math.max(0, Math.min(10, customOpts.fixedCount)),
+      2,
+      batchOffset
+    );
   }
 
   const K = Math.max(1, Math.min(100, ticketCount));
@@ -409,18 +504,15 @@ function buildFinalBatch(
   const elasticTailCount = mainCount >= 5 ? Math.max(1, Math.round(mainCount * 0.18)) : 0;
   const strictMainCount = mainCount - elasticTailCount;
 
-  const maxCap =
-    mode === 'v4_1_pure'
-      ? Math.max(1, Math.floor(K * 0.8))
-      : Math.max(2, Math.ceil(K * 0.85));
-
+  const isPure = mode === 'v4_1_pure';
+  const maxCap = isPure ? Math.max(1, Math.floor(K * 0.8)) : Math.max(2, Math.ceil(K * 0.85));
   const minHamming = K > 25 ? 2 : 3;
 
   const strictPool = generateCandidatePool(
     matrix,
     fixedNumbers,
     scoreMap,
-    mode === 'sniper_15' ? 3500 : 1400,
+    mode === 'sniper_15' ? 3500 : 1800,
     false,
     true
   );
@@ -430,7 +522,8 @@ function buildFinalBatch(
     strictMainCount,
     [],
     maxCap,
-    minHamming
+    minHamming,
+    isPure
   );
 
   if (elasticTailCount > 0 || selectedMain.length < mainCount) {
@@ -439,7 +532,7 @@ function buildFinalBatch(
       matrix,
       fixedNumbers,
       scoreMap,
-      900,
+      1400,
       true,
       false
     );
@@ -448,19 +541,20 @@ function buildFinalBatch(
       missingMain,
       selectedMain,
       maxCap,
-      minHamming
+      minHamming,
+      isPure
     );
     selectedMain.push(...tailCards);
   }
 
   const mirrorCards: number[][] = [];
   if (crossLayerCount > 0 && excluded.length >= 2) {
-    const mirrorBase = [...matrix.slice(0, matrix.length - 2), excluded[0], excluded[1]];
+    const mirrorBase = [...matrix.slice(0, matrix.length - 2), excluded, excluded];
     const mirrorPool = generateCandidatePool(
       mirrorBase,
       fixedNumbers,
       scoreMap,
-      800,
+      1200,
       true,
       false
     );
@@ -469,16 +563,40 @@ function buildFinalBatch(
       crossLayerCount,
       selectedMain,
       maxCap,
-      2
+      2,
+      isPure
     );
     mirrorCards.push(...pickedMirror);
   }
 
-  const final15 = [...selectedMain, ...mirrorCards].slice(0, K);
-  const finalTickets = final15.map((t) => expandTicketSize(t, matrix, ticketSize));
+  const final15 = [...selectedMain, ...mirrorCards];
+
+  if (final15.length < K) {
+    const fallbackPool = generateCandidatePool(
+      matrix,
+      fixedNumbers,
+      scoreMap,
+      1200,
+      true,
+      false
+    );
+    const extra = selectGreedySetCover(
+      fallbackPool,
+      K - final15.length,
+      final15,
+      isPure ? maxCap : 999,
+      1,
+      false
+    );
+    final15.push(...extra);
+  }
+
+  const finalTickets = final15
+    .slice(0, K)
+    .map((t) => expandTicketSize(t, matrix, ticketSize));
 
   const topScoreAvg =
-    ranked.slice(0, 15).reduce((a, b) => a + b.score, 0) / 15;
+    matItems.slice(0, 15).reduce((a, b) => a + b.score, 0) / 15;
   const convergenceIndex = Math.min(97, Math.max(68, Math.round(62 + topScoreAvg * 48)));
 
   return {
@@ -502,7 +620,6 @@ function buildFinalBatch(
     tickets: finalTickets,
   };
 }
-
 export function runV41Engine(
   draws: HistoricalDraw[],
   mode: 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab' | 'sniper_15',
@@ -528,6 +645,7 @@ export function runCustomLabEngine(
     opts
   );
 }
+
 export function runBlindBacktest10(
   draws: HistoricalDraw[],
   mode: 'v4_1_elastic_full' | 'v4_1_pure',

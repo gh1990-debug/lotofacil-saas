@@ -6,6 +6,7 @@ import { LegalModal } from '@/components/LegalModal';
 import { InstallAppBanner } from '@/components/InstallAppBanner';
 import {
   formatBRL,
+  PAID_SUBSCRIPTION_PLANS,
   PlanTier,
   SUBSCRIPTION_PLANS,
   SUPPORT_CONTACTS,
@@ -15,17 +16,18 @@ interface AuthScreenProps {
   onPendingCheckout?: (userId: string, email: string, planId: PlanTier) => void;
 }
 
-const SPOTS_STORAGE_KEY = 'loto_engine_spots_v2';
-const LAST_VISIT_KEY = 'loto_engine_last_visit_v2';
+const SPOTS_STORAGE_KEY = 'loto_engine_spots_v3';
+const LAST_VISIT_KEY = 'loto_engine_last_visit_v3';
 
 export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
   const [authTab, setAuthTab] = useState<'login' | 'register' | 'forgot'>('login');
-  const [selectedPlan, setSelectedPlan] = useState<PlanTier>('semiannual');
+  const [selectedPlan, setSelectedPlan] = useState<PlanTier>('free');
   const [paymentMethod, setPaymentMethod] = useState<'card_recurring' | 'pix'>('pix');
-  const [showAll5Plans, setShowAll5Plans] = useState(false);
+  const [showAllPlans, setShowAllPlans] = useState(false);
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy' | 'responsible' | null>(null);
 
   const [fullName, setFullName] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -41,7 +43,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
 
       if (!savedRaw) {
         const initial: Record<string, number> = {};
-        for (const p of SUBSCRIPTION_PLANS) {
+        for (const p of PAID_SUBSCRIPTION_PLANS) {
           const range = p.initialSpotsMax - p.initialSpotsMin + 1;
           initial[p.id] = p.initialSpotsMin + Math.floor(Math.random() * range);
         }
@@ -52,7 +54,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
         const parsed = JSON.parse(savedRaw) as Record<string, number>;
         if (now - lastVisit > 15000) {
           const updated: Record<string, number> = {};
-          for (const p of SUBSCRIPTION_PLANS) {
+          for (const p of PAID_SUBSCRIPTION_PLANS) {
             const current = parsed[p.id] ?? p.initialSpotsMin;
             const drop = 2 + Math.floor(Math.random() * 4);
             updated[p.id] = Math.max(7, current - drop);
@@ -83,16 +85,29 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
           text: '✅ Enviamos um link de redefinição de senha para o seu e-mail!',
         });
       } else if (authTab === 'register') {
+        const cleanPhone = whatsapp.replace(/\D/g, '');
         const { data, error } = await supabaseBrowser.auth.signUp({
           email: email.trim(),
           password,
           options: {
-            data: { full_name: fullName.trim(), chosen_plan: selectedPlan },
+            data: {
+              full_name: fullName.trim(),
+              whatsapp: cleanPhone,
+              chosen_plan: selectedPlan,
+            },
           },
         });
         if (error) throw error;
 
         if (data.user) {
+          if (selectedPlan === 'free') {
+            setFeedback({
+              type: 'ok',
+              text: '✅ Conta Gratuita criada! Entrando no sistema...',
+            });
+            return;
+          }
+
           if (onPendingCheckout) {
             onPendingCheckout(data.user.id, email.trim(), selectedPlan);
           }
@@ -114,7 +129,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
               return;
             }
           } catch {
-            // Segue para tela pendente se necessário
+            // Segue para o app / modal de plano
           }
         }
       } else {
@@ -132,13 +147,13 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
     }
   }
 
-  const visiblePlans = showAll5Plans
-    ? SUBSCRIPTION_PLANS
-    : SUBSCRIPTION_PLANS.filter((p) => p.featuredInTop3);
+  const visiblePlans = showAllPlans
+    ? PAID_SUBSCRIPTION_PLANS
+    : PAID_SUBSCRIPTION_PLANS.filter((p) => p.featuredInTop3);
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', padding: '1.5rem 1rem 3rem 1rem', backgroundImage: 'radial-gradient(circle at top, #360940 0%, #07050a 55%)' }}>
-        <InstallAppBanner />
+      <InstallAppBanner />
       <LegalModal
         isOpen={legalTab !== null}
         initialTab={legalTab || 'terms'}
@@ -152,7 +167,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
               LOTO ENGINE
             </h1>
             <span style={{ display: 'block', textAlign: 'right', fontSize: '0.62rem', color: '#c084fc', fontWeight: 700, marginTop: '-3px' }}>
-              v4.1
+              v4.5 FINAL
             </span>
           </div>
           <p style={{ fontSize: '0.8rem', color: '#a1a1aa', margin: '0.35rem 0 0 0' }}>
@@ -160,13 +175,13 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
           </p>
         </div>
 
-                <div style={{ backgroundColor: '#120d18', border: '1px solid #3b1747', borderRadius: '1rem', padding: '1.35rem', boxShadow: '0 15px 35px rgba(0,0,0,0.65)' }}>
+        <div style={{ backgroundColor: '#120d18', border: '1px solid #3b1747', borderRadius: '1rem', padding: '1.35rem', boxShadow: '0 15px 35px rgba(0,0,0,0.65)' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', backgroundColor: '#09060d', padding: '0.3rem', borderRadius: '0.65rem', marginBottom: '1.1rem' }}>
             <button type="button" onClick={() => { setAuthTab('login'); setFeedback(null); }} style={{ padding: '0.55rem', borderRadius: '0.45rem', border: 'none', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', backgroundColor: authTab === 'login' ? '#930089' : 'transparent', color: authTab === 'login' ? '#fff' : '#a1a1aa' }}>
               Entrar
             </button>
             <button type="button" onClick={() => { setAuthTab('register'); setFeedback(null); }} style={{ padding: '0.55rem', borderRadius: '0.45rem', border: 'none', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer', backgroundColor: authTab === 'register' ? '#930089' : 'transparent', color: authTab === 'register' ? '#fff' : '#a1a1aa' }}>
-              Assinar & Cadastrar
+              Criar Conta Grátis
             </button>
           </div>
 
@@ -174,32 +189,35 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
             {authTab === 'register' && (
               <>
                 <input type="text" required placeholder="Seu nome completo" value={fullName} onChange={(e) => setFullName(e.target.value)} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.55rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', boxSizing: 'border-box' }} />
+                <input type="tel" placeholder="WhatsApp com DDD (opcional — alertas e grupo VIP)" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.55rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', boxSizing: 'border-box' }} />
                 <div>
                   <label style={{ display: 'block', fontSize: '0.74rem', color: '#d8b4fe', marginBottom: '0.3rem' }}>
-                    Plano selecionado para adesão:
+                    Modalidade inicial:
                   </label>
-                  <select value={selectedPlan} onChange={(e) => setSelectedPlan(e.target.value as PlanTier)} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.55rem', border: '1px solid #930089', backgroundColor: '#09060d', color: '#fff', fontSize: '0.85rem', fontWeight: 700 }}>
+                  <select value={selectedPlan} onChange={(e) => setSelectedPlan(e.target.value as PlanTier)} style={{ width: '100%', padding: '0.75rem', borderRadius: '0.55rem', border: '1px solid #930089', backgroundColor: '#09060d', color: '#fff', fontSize: '0.84rem', fontWeight: 700 }}>
                     {SUBSCRIPTION_PLANS.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} — {formatBRL(p.price)} ({p.discountBadge})
+                        {p.name} — {p.price === 0 ? 'GRÁTIS (Sem pagamento agora)' : `${formatBRL(p.price)} (${p.discountBadge})`}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.74rem', color: '#d8b4fe', marginBottom: '0.3rem' }}>
-                    Forma de pagamento:
-                  </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', backgroundColor: '#09060d', padding: '0.3rem', borderRadius: '0.55rem', border: '1px solid #3b1747' }}>
-                    <button type="button" onClick={() => setPaymentMethod('pix')} style={{ padding: '0.55rem', borderRadius: '0.4rem', border: 'none', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', backgroundColor: paymentMethod === 'pix' ? '#930089' : 'transparent', color: paymentMethod === 'pix' ? '#fff' : '#a1a1aa' }}>
-                      💠 Pix (QR Code)
-                    </button>
-                    <button type="button" onClick={() => setPaymentMethod('card_recurring')} style={{ padding: '0.55rem', borderRadius: '0.4rem', border: 'none', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', backgroundColor: paymentMethod === 'card_recurring' ? '#930089' : 'transparent', color: paymentMethod === 'card_recurring' ? '#fff' : '#a1a1aa' }}>
-                      💳 Cartão de Crédito
-                    </button>
+                {selectedPlan !== 'free' && (
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.74rem', color: '#d8b4fe', marginBottom: '0.3rem' }}>
+                      Forma de pagamento:
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', backgroundColor: '#09060d', padding: '0.3rem', borderRadius: '0.55rem', border: '1px solid #3b1747' }}>
+                      <button type="button" onClick={() => setPaymentMethod('pix')} style={{ padding: '0.55rem', borderRadius: '0.4rem', border: 'none', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', backgroundColor: paymentMethod === 'pix' ? '#930089' : 'transparent', color: paymentMethod === 'pix' ? '#fff' : '#a1a1aa' }}>
+                        💠 Pix (QR Code)
+                      </button>
+                      <button type="button" onClick={() => setPaymentMethod('card_recurring')} style={{ padding: '0.55rem', borderRadius: '0.4rem', border: 'none', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', backgroundColor: paymentMethod === 'card_recurring' ? '#930089' : 'transparent', color: paymentMethod === 'card_recurring' ? '#fff' : '#a1a1aa' }}>
+                        💳 Cartão de Crédito
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
               </>
             )}
 
@@ -216,7 +234,15 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
             )}
 
             <button type="submit" disabled={loading} style={{ width: '100%', padding: '0.9rem', borderRadius: '0.6rem', border: 'none', background: 'linear-gradient(90deg, #930089, #7e22ce)', color: '#fff', fontSize: '0.95rem', fontWeight: 800, cursor: 'pointer' }}>
-              {loading ? 'Processando...' : authTab === 'forgot' ? 'Enviar Link de Recuperação' : authTab === 'register' ? 'Continuar para Adesão do Plano' : 'Entrar no Sistema'}
+              {loading
+                ? 'Processando...'
+                : authTab === 'forgot'
+                ? 'Enviar Link de Recuperação'
+                : authTab === 'register'
+                ? selectedPlan === 'free'
+                  ? '🆓 Entrar Gratuitamente Agora'
+                  : 'Continuar para Adesão do Plano'
+                : 'Entrar no Sistema'}
             </button>
           </form>
 
@@ -225,18 +251,49 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
               {authTab === 'forgot' ? '← Voltar ao login' : 'Esqueceu sua senha?'}
             </button>
             {authTab === 'login' && (
-              <button type="button" onClick={() => { setAuthTab('register'); setFeedback(null); }} style={{ background: 'none', border: 'none', color: '#e879f9', fontWeight: 700, cursor: 'pointer', padding: 0 }}>
-                Não tem conta? Assine aqui
+              <button type="button" onClick={() => { setAuthTab('register'); setSelectedPlan('free'); setFeedback(null); }} style={{ background: 'none', border: 'none', color: '#e879f9', fontWeight: 700, cursor: 'pointer', padding: 0 }}>
+                Criar conta grátis →
               </button>
             )}
           </div>
         </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {SUPPORT_CONTACTS.whatsappGroupUrl && (
+          <a
+            href={SUPPORT_CONTACTS.whatsappGroupUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '0.85rem 1rem',
+              borderRadius: '0.85rem',
+              backgroundColor: '#f0fdf4',
+              border: '1.5px solid #16a34a',
+              textDecoration: 'none',
+              color: '#14532d',
+            }}
+          >
+            <div>
+              <strong style={{ display: 'block', fontSize: '0.84rem', color: '#15803d' }}>
+                📲 Comunidade Oficial LOTO ENGINE
+              </strong>
+              <span style={{ fontSize: '0.72rem', color: '#166534' }}>
+                Entre no grupo do WhatsApp para alertas de acumulados e novidades
+              </span>
+            </div>
+            <span style={{ backgroundColor: '#16a34a', color: '#fff', padding: '0.35rem 0.65rem', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800, flexShrink: 0 }}>
+              Entrar →
+            </span>
+          </a>
+        )}
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 style={{ fontSize: '0.95rem', margin: 0, color: '#f0abfc' }}>💎 Planos de Acesso Oficial</h2>
-            <button type="button" onClick={() => setShowAll5Plans(!showAll5Plans)} style={{ background: 'none', border: '1px solid #3b1747', borderRadius: '999px', padding: '0.25rem 0.65rem', color: '#d8b4fe', fontSize: '0.72rem', cursor: 'pointer' }}>
-              {showAll5Plans ? 'Ver 3 principais' : 'Ver todos os 5 planos'}
+            <button type="button" onClick={() => setShowAllPlans(!showAllPlans)} style={{ background: 'none', border: '1px solid #3b1747', borderRadius: '999px', padding: '0.25rem 0.65rem', color: '#d8b4fe', fontSize: '0.72rem', cursor: 'pointer' }}>
+              {showAllPlans ? 'Ver 3 principais' : 'Ver todos os planos'}
             </button>
           </div>
 

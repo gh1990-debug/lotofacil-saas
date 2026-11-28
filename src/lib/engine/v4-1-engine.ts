@@ -551,8 +551,9 @@ function buildFinalBatch(
   }
 
   const mirrorCards: number[][] = [];
-  if (crossLayerCount > 0 && excluded.length >= 2) {
-    const mirrorBase = [...matrix.slice(0, matrix.length - 2), excluded, excluded];
+    if (crossLayerCount > 0 && excluded.length >= 2) {
+    const mirrorBase = [...matrix.slice(0, matrix.length - 2), excluded[0], excluded[1]];
+
     const mirrorPool = generateCandidatePool(
       mirrorBase,
       fixedNumbers,

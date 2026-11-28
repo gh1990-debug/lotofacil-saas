@@ -157,3 +157,63 @@ button[style*='background-color: rgb(22, 163, 74)'],
 button[style*='background-color: rgb(30, 27, 75)'] {
   color: #ffffff !important;
 }
+
+/* =========================================================
+   AURAS DINÂMICAS DO BOTÃO GERAR (MODO CAÇA vs MODO CRUZEIRO)
+   ========================================================= */
+@keyframes aura-saiyajin-caca {
+  0%, 100% {
+    box-shadow:
+      0 0 12px rgba(245, 158, 11, 0.75),
+      0 0 26px rgba(234, 88, 12, 0.55),
+      0 0 42px rgba(250, 204, 21, 0.35);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow:
+      0 0 18px rgba(250, 204, 21, 0.95),
+      0 0 36px rgba(249, 115, 22, 0.8),
+      0 0 56px rgba(234, 88, 12, 0.55);
+    transform: scale(1.012);
+  }
+}
+
+@keyframes aura-praia-cruzeiro {
+  0%, 100% {
+    box-shadow:
+      0 0 12px rgba(14, 165, 233, 0.65),
+      0 0 24px rgba(56, 189, 248, 0.45),
+      0 0 38px rgba(6, 182, 212, 0.25);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow:
+      0 0 18px rgba(56, 189, 248, 0.85),
+      0 0 32px rgba(14, 165, 233, 0.65),
+      0 0 48px rgba(34, 211, 238, 0.4);
+    transform: scale(1.008);
+  }
+}
+
+.btn-aura-caca {
+  background: linear-gradient(135deg, #b45309 0%, #ea580c 45%, #f59e0b 100%) !important;
+  border: 2px solid #fde047 !important;
+  color: #ffffff !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  animation: aura-saiyajin-caca 1.8s infinite ease-in-out;
+}
+
+.btn-aura-cruzeiro {
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 50%, #06b6d4 100%) !important;
+  border: 2px solid #7dd3fc !important;
+  color: #ffffff !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  animation: aura-praia-cruzeiro 2.8s infinite ease-in-out;
+}
+
+.btn-aura-caca span,
+.btn-aura-caca strong,
+.btn-aura-cruzeiro span,
+.btn-aura-cruzeiro strong {
+  color: #ffffff !important;
+}

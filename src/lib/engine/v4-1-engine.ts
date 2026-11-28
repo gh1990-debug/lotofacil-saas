@@ -41,6 +41,7 @@ export interface EngineRunOutput {
 
 const FRAME_SET = new Set([1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25]);
 
+
 function getRow(n: number): number {
   return Math.floor((n - 1) / 5);
 }
@@ -58,7 +59,8 @@ function isStructurallyValid(ticket: number[], elasticBand: boolean): boolean {
   let sum = 0;
   let odd = 0;
   let frame = 0;
-  const rowCounts =;
+    const rowCounts =;
+
   let maxConsecutive = 1;
   let currConsecutive = 1;
 
@@ -222,7 +224,7 @@ function buildBalancedMatrix(
 
   if (matrixLen === 19) {
     let guard = 0;
-    while (guard < 15) {
+        while (guard < 15) {
       guard++;
       const rowCounts =;
       for (const item of matItems) rowCounts[getRow(item.num)]++;
@@ -242,10 +244,11 @@ function buildBalancedMatrix(
       }
       if (demoteIdx === -1) break;
 
-      const promoted = excItems.splice(promoteIdx, 1)[0];
-      const demoted = matItems.splice(demoteIdx, 1)[0];
+      const [promoted] = excItems.splice(promoteIdx, 1);
+      const [demoted] = matItems.splice(demoteIdx, 1);
       matItems.push(promoted);
       excItems.push(demoted);
+
 
       matItems.sort((a, b) => b.score - a.score || a.num - b.num);
       excItems.sort((a, b) => b.score - a.score || a.num - b.num);

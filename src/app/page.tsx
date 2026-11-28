@@ -325,6 +325,20 @@ export default function LotoEngineApp() {
   const currentResult = resultsByMode[mode];
   const latestDraw = draws.at(0);
   const nextContestNum = latestDraw ? latestDraw.contest_number + 1 : 1;
+   const upcomingEngineState: 'CACA' | 'CRUZEIRO' = (() => {
+    if (draws.length < 2) return 'CRUZEIRO';
+    const chrono = [...draws].sort((a, b) => a.contest_number - b.contest_number);
+    let st: 'CACA' | 'CRUZEIRO' = 'CRUZEIRO';
+    for (let i = 1; i < chrono.length; i++) {
+      const prevSet = new Set(chrono.at(i - 1)!.numbers);
+      const currNums = chrono.at(i)!.numbers;
+      const rep = currNums.filter((n) => prevSet.has(n)).length;
+      const absRet = 15 - rep;
+      if (rep >= 10 || absRet <= 5) st = 'CACA';
+      else if (absRet >= 8) st = 'CRUZEIRO';
+    }
+    return st;
+  })();
   const defaultSizeMetric = TICKET_SIZE_METRICS[15];
   const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || defaultSizeMetric;
   const sizeOptions = Array.of(15, 16, 17, 18, 19, 20);
@@ -541,9 +555,58 @@ export default function LotoEngineApp() {
               onSaved={() => loadDashboard(userId)}
             />
 
-            <button type="button" onClick={handleGenerate} disabled={generating || draws.length === 0} style={{ width: '100%', padding: '1rem', borderRadius: '0.75rem', border: 'none', background: generating || draws.length === 0 ? '#27272a' : 'linear-gradient(90deg, #930089, #7e22ce)', color: '#fff', fontSize: '1rem', fontWeight: 800 }}>
-              {generating ? '⚙️ Calculando Set-Cover...' : draws.length === 0 ? '⚠️ Aguardando sorteios' : `🚀 Gerar ${ticketCount} Cartão(ões) de ${ticketSize} dez.`}
+                        <button
+              type="button"
+              onClick={handleGenerate}
+              disabled={generating || draws.length === 0}
+              className={
+                generating || draws.length === 0
+                  ? undefined
+                  : upcomingEngineState === 'CACA'
+                  ? 'btn-aura-caca'
+                  : 'btn-aura-cruzeiro'
+              }
+              style={{
+                width: '100%',
+                padding: '0.95rem 1rem',
+                borderRadius: '0.85rem',
+                border: 'none',
+                background: generating || draws.length === 0 ? '#52525b' : undefined,
+                color: '#ffffff',
+                cursor: generating || draws.length === 0 ? 'not-allowed' : 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.28rem',
+              }}
+            >
+              {draws.length > 0 && (
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    fontWeight: 900,
+                    letterSpacing: '0.06em',
+                    textTransform: 'uppercase',
+                    padding: '0.16rem 0.65rem',
+                    borderRadius: '999px',
+                    backgroundColor: 'rgba(0, 0, 0, 0.24)',
+                  }}
+                >
+                  {upcomingEngineState === 'CACA'
+                    ? `🔥 MODO CAÇA ATIVO • CONCURSO #${nextContestNum}`
+                    : `🌊 MODO CRUZEIRO ATIVO • CONCURSO #${nextContestNum}`}
+                </span>
+              )}
+              <strong style={{ fontSize: '1.02rem', fontWeight: 900 }}>
+                {generating
+                  ? '⚙️ Calculando Set-Cover...'
+                  : draws.length === 0
+                  ? '⚠️ Aguardando sorteios'
+                  : `🚀 Gerar Bilhetes (${ticketCount}x de ${ticketSize} dez.)`}
+              </strong>
             </button>
+
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
               <button

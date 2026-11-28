@@ -528,3 +528,84 @@ export function runCustomLabEngine(
     opts
   );
 }
+export function runBlindBacktest10(
+  draws: HistoricalDraw[],
+  mode: 'v4_1_elastic_full' | 'v4_1_pure',
+  ticketsPerContest = 10
+) {
+  const chrono = [...draws]
+    .filter((d) => Array.isArray(d.numbers) && d.numbers.length === 15)
+    .sort((a, b) => a.contest_number - b.contest_number);
+
+  const testSlice = chrono.slice(-10);
+  const rounds: Array<{
+    contestNumber: number;
+    state: string;
+    matrixHits: number;
+    bestTicketHits: number;
+    tickets11: number;
+    tickets12: number;
+    tickets13: number;
+    tickets14: number;
+    tickets15: number;
+  }> = [];
+
+  for (const targetDraw of testSlice) {
+    const idx = chrono.findIndex((d) => d.contest_number === targetDraw.contest_number);
+    if (idx < 3) continue;
+    const pastHistory = chrono.slice(0, idx);
+    const actualSet = new Set(targetDraw.numbers);
+
+    const sim = runV41Engine(pastHistory, mode, ticketsPerContest, 15, false, 1);
+    const matrixHits = sim.analysis.matrix19.filter((n) => actualSet.has(n)).length;
+
+    let bestTicketHits = 0;
+    let tickets11 = 0;
+    let tickets12 = 0;
+    let tickets13 = 0;
+    let tickets14 = 0;
+    let tickets15 = 0;
+
+    for (const t of sim.tickets) {
+      const h = t.filter((n) => actualSet.has(n)).length;
+      if (h > bestTicketHits) bestTicketHits = h;
+      if (h === 11) tickets11++;
+      else if (h === 12) tickets12++;
+      else if (h === 13) tickets13++;
+      else if (h === 14) tickets14++;
+      else if (h === 15) tickets15++;
+    }
+
+    rounds.push({
+      contestNumber: targetDraw.contest_number,
+      state: sim.analysis.state,
+      matrixHits,
+      bestTicketHits,
+      tickets11,
+      tickets12,
+      tickets13,
+      tickets14,
+      tickets15,
+    });
+  }
+
+  const testedContests = Math.max(1, rounds.length);
+  const avgMatrixHits = Number(
+    (rounds.reduce((acc, r) => acc + r.matrixHits, 0) / testedContests).toFixed(1)
+  );
+  const totalPrizeTickets = rounds.reduce(
+    (acc, r) => acc + r.tickets11 + r.tickets12 + r.tickets13 + r.tickets14 + r.tickets15,
+    0
+  );
+  const tickets14Or15 = rounds.reduce((acc, r) => acc + r.tickets14 + r.tickets15, 0);
+
+  return {
+    summary: {
+      testedContests: rounds.length,
+      avgMatrixHits,
+      totalPrizeTickets,
+      tickets14Or15,
+    },
+    rounds: rounds.reverse(),
+  };
+}

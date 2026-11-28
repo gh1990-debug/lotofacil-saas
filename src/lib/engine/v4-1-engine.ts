@@ -886,8 +886,8 @@ export function runV41Engine(
   }
 
   // MOTOR 4.1 ELÁSTICO: Teto MAX_ELASTIC_FIXED = 8 e Blindagem MAX_FIXED_PER_LINE = 3
-  const baseTargetFixed = info.state === 'CACA' ? 6 : 5;
-  const targetFixedCount = Math.min(MAX_ELASTIC_FIXED, baseTargetFixed);
+  const baseTargetFixed = info.state === 'CACA' ? 4 : 2;
+  const targetFixedCount = baseTargetFixed;
 
   const exhaustedBlocked = info.matrix19.filter(
     (n) => (info.activeConsecStreak.get(n) || 0) >= 6
@@ -913,10 +913,11 @@ export function runV41Engine(
     });
 
   const isBolaoRotation = diversifyBolao && batchNumber > 1;
-  const anchorCount = isBolaoRotation ? 2 : Math.min(3, approvedRhythm8.length);
-  const rawAnchorCandidates = isBolaoRotation
-    ? info.eiOrderedByHeat.slice(0, 2).filter(passesRhythm8AndExhaustion)
-    : approvedRhythm8.slice(0, anchorCount);
+const baseAnchors = info.state === 'CACA' ? 3 : 2;
+const anchorCount = isBolaoRotation ? Math.max(1, baseAnchors - 1) : Math.min(baseAnchors, approvedRhythm8.length);
+const rawAnchorCandidates = isBolaoRotation
+  ? info.eiOrderedByHeat.slice(0, anchorCount).filter(passesRhythm8AndExhaustion)
+  : approvedRhythm8.slice(0, anchorCount);
 
   const fixedAnchors = selectFixedWithLineCap(rawAnchorCandidates, anchorCount);
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { AuthScreen } from '@/components/AuthScreen';
 import { PlanModal } from '@/components/PlanModal';
@@ -98,6 +98,7 @@ export default function LotoEngineApp() {
   const [showMirrorInfo, setShowMirrorInfo] = useState(false);
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy' | 'responsible' | null>(null);
+  const resultsAnchorRef = useRef<HTMLDivElement | null>(null);
   const [labMatrixSize, setLabMatrixSize] = useState(19);
   const [labMatrixText, setLabMatrixText] = useState('19');
   const [labFixedCount, setLabFixedCount] = useState(5);
@@ -174,8 +175,7 @@ export default function LotoEngineApp() {
     resultsByMode,
     labMatrixSize,
     labFixedCount,
-  ]);
-  useEffect(() => {
+  ]);  useEffect(() => {
     supabaseBrowser.auth.getSession().then(({ data }) => {
       const u = data.session?.user;
       setUserId(u?.id ?? null);
@@ -237,6 +237,7 @@ export default function LotoEngineApp() {
       loadDashboard(userId);
     }
   }, [userId]);
+
   async function handleGenerate() {
     if (!userId) return;
     if (!isAdmin && isFreePlan) {
@@ -305,6 +306,9 @@ export default function LotoEngineApp() {
         ...prev,
         [batchKey]: nextBatchNum,
       }));
+      setTimeout(() => {
+        resultsAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
     } catch (err) {
       setGenError(err instanceof Error ? err.message : 'Erro ao gerar.');
     } finally {
@@ -616,7 +620,6 @@ export default function LotoEngineApp() {
             <AdminUsersPanel adminId={userId} />
           </>
         )}
-
         {tab === 'gerador' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
             {isFreePlan && (
@@ -657,6 +660,7 @@ export default function LotoEngineApp() {
                 {!isAdmin ? '🔒 Sniper15' : upcomingEngineState === 'CACA' ? '🎯 Sniper15' : '⏳ Sniper15'}
               </button>
             </div>
+
             {sniperAlert && (
               <div style={{ padding: '0.65rem 0.8rem', borderRadius: '0.6rem', backgroundColor: '#fefce8', border: '1px solid #facc15', color: '#854d0e', fontSize: '0.76rem', fontWeight: 700 }}>
                 {sniperAlert}
@@ -982,12 +986,11 @@ export default function LotoEngineApp() {
 
             {genError && <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#fee2e2', border: '1px solid #fca5a5', color: '#b91c1c', fontSize: '0.85rem', fontWeight: 700 }}>❌ {genError}</div>}
 
-                       {currentResult && (
+            {currentResult && (
               <div
                 ref={resultsAnchorRef}
                 style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', scrollMarginTop: '4.5rem' }}
               >
-
                 <div style={{ padding: '0.95rem', borderRadius: '0.85rem', backgroundColor: '#120d18', border: '1.5px solid #930089', display: 'flex', flexDirection: 'column', gap: '0.6rem', fontSize: '0.78rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem' }}>
                     <span style={{ fontSize: '0.74rem', color: '#d8b4fe', fontWeight: 700 }}>

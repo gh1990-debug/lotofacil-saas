@@ -61,14 +61,18 @@ export interface EngineOutput {
   tickets: number[][];
 }
 
-const MOLDURA = new Set([1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25]);
-const PRIMOS = new Set([2, 3, 5, 7, 11, 13, 17, 19, 23]);
-const FIBONACCI = new Set([1, 2, 3, 5, 8, 13, 21]);
+const MAX_FIXED_PER_LINE = 3;
+const MAX_ELASTIC_FIXED = 8;
+
+const MOLDURA = new Set(
+  Array.of(1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25)
+);
+const PRIMOS = new Set(Array.of(2, 3, 5, 7, 11, 13, 17, 19, 23));
+const FIBONACCI = new Set(Array.of(1, 2, 3, 5, 8, 13, 21));
 const Q1 = Array.of(1, 2, 6, 7);
 const Q2 = Array.of(4, 5, 9, 10);
 const Q3 = Array.of(16, 17, 21, 22);
 const Q4 = Array.of(19, 20, 24, 25);
-
 
 function getRow(n: number): number {
   return Math.floor((n - 1) / 5);
@@ -77,7 +81,6 @@ function getRow(n: number): number {
 function getCol(n: number): number {
   return (n - 1) % 5;
 }
-
 function countConsecutivesMax(sorted: number[]): number {
   let maxRun = 1;
   let currentRun = 1;
@@ -138,6 +141,34 @@ function weightedPickFromItems<T>(
     chosen.push(pool[idx]);
     pool.splice(idx, 1);
   }
+  return chosen;
+}
+
+function selectFixedWithLineCap(
+  orderedCandidates: number[],
+  maxTotal: number,
+  initialFixed: number[] = []
+): number[] {
+  const lineCounts: number[] = Array(5).fill(0);
+  const chosen: number[] = [];
+
+  for (const n of initialFixed) {
+    const r = getRow(n);
+    if (chosen.length < maxTotal && lineCounts[r] < MAX_FIXED_PER_LINE && !chosen.includes(n)) {
+      chosen.push(n);
+      lineCounts[r]++;
+    }
+  }
+
+  for (const n of orderedCandidates) {
+    if (chosen.length >= maxTotal) break;
+    if (chosen.includes(n)) continue;
+    const r = getRow(n);
+    if (lineCounts[r] >= MAX_FIXED_PER_LINE) continue;
+    chosen.push(n);
+    lineCounts[r]++;
+  }
+
   return chosen;
 }
 
@@ -256,7 +287,6 @@ function buildControlledPools(chronological: HistoricalDraw[], rng: () => number
   const { state, stateReason, targetContestNumber, lastSet, freq4, freq8, streakAbsent, activeConsecStreak, scoreMap } = base;
   const all25 = Array.from({ length: 25 }, (_, i) => i + 1);
 
-  // Pool ei (2 Âncoras Rígidas + 3ª Vaga em Rotação Estreita)
   const thermalRanked = [...all25].sort((a, b) => {
     const f4Diff = (freq4.get(b) || 0) - (freq4.get(a) || 0);
     if (f4Diff !== 0) return f4Diff;
@@ -267,12 +297,12 @@ function buildControlledPools(chronological: HistoricalDraw[], rng: () => number
     return (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0);
   });
 
-  const eiAnchors = thermalRanked.slice(0, 2);
+  const eiAnchors = selectFixedWithLineCap(thermalRanked, 2);
   let thirdPool: number[] = [];
   if (state === 'CACA') {
-    thirdPool = thermalRanked.slice(2, 5);
+    thirdPool = thermalRanked.filter((n) => !eiAnchors.includes(n)).slice(0, 3);
   } else {
-    const thirdThermal = thermalRanked.at(2);
+    const thirdThermal = thermalRanked.find((n) => !eiAnchors.includes(n));
     const activeInertias = thermalRanked.filter(
       (n) => !eiAnchors.includes(n) && n !== thirdThermal && (freq4.get(n) || 0) === 2 && lastSet.has(n)
     );
@@ -291,7 +321,7 @@ function buildControlledPools(chronological: HistoricalDraw[], rng: () => number
     (n) => Math.max(0.5, (scoreMap.get(n) || 0) + (freq8.get(n) || 0) + 2),
     rng
   );
-  const eiOrderedByHeat = [...eiAnchors, ...pickedThirdEi];
+  const eiOrderedByHeat = selectFixedWithLineCap([...eiAnchors, ...pickedThirdEi, ...thermalRanked], 3);
   const eiNumbers = [...eiOrderedByHeat].sort((a, b) => a - b);
   const eiSet = new Set(eiNumbers);
 
@@ -299,7 +329,6 @@ function buildControlledPools(chronological: HistoricalDraw[], rng: () => number
     (a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0) || a - b
   );
 
-  // Pool de Excluídas (4 Âncoras Piores + 2 Vagas de Borda dentre 18º..21º)
   const eligibleToExcludeAsc = [...rankedDescPsi]
     .filter((n) => !eiSet.has(n) && (state === 'CACA' ? lastSet.has(n) : true))
     .reverse();
@@ -319,7 +348,6 @@ function buildControlledPools(chronological: HistoricalDraw[], rng: () => number
   const excludedSet = new Set(excluded6);
   const matrix19 = all25.filter((n) => !excludedSet.has(n));
 
-  // Ranking interno da Matriz de 19 e das Excluídas para Espelho Invertido (18ª/19ª vs 20ª/21ª)
   const matrixRankedDesc = [...matrix19].sort(
     (a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0)
   );
@@ -354,7 +382,6 @@ function computeBankrollSensor(
   chronological: HistoricalDraw[],
   currentState: 'CACA' | 'CRUZEIRO' | 'CUSTOM'
 ): BankrollSensor {
-  // Audita os últimos 2 concursos de forma cega para checar se a matriz19 ficou < 11 pts
   let lowHitsStreak = 0;
   if (chronological.length >= 5) {
     for (let offset = 1; offset <= 2; offset++) {
@@ -400,13 +427,11 @@ function passesTopologyByStage(
   state: 'CACA' | 'CRUZEIRO' | 'CUSTOM',
   stage: 1 | 2 | 3
 ): boolean {
-  // TRAVA OBRIGATÓRIA EM TODOS OS ESTÁGIOS (INCLUSIVE ESTÁGIO 3): Máximo 4 consecutivas
   if (countConsecutivesMax(ticket) > 4) return false;
 
   const size = ticket.length;
   const scale = size / 15;
 
-  // TRAVA OBRIGATÓRIA EM TODOS OS ESTÁGIOS: 2 a 4 dezenas em cada linha L1..L5
   const rowCounts: number[] = Array(5).fill(0);
   const colCounts: number[] = Array(5).fill(0);
   const endDigitCounts: number[] = Array(10).fill(0);
@@ -421,34 +446,35 @@ function passesTopologyByStage(
   const maxRow = size === 15 ? 4 : Math.ceil(4 * scale);
   if (rowCounts.some((v) => v < minRow || v > maxRow)) return false;
 
-  // Paridade 7I/8P a 9I/6P
   const odd = ticket.filter((n) => n % 2 !== 0).length;
   if (size === 15 && (odd < 7 || odd > 9)) return false;
 
-  // Soma 166-228
+  // Filtro de Assinatura Numérica (Primos: 4 a 6 em cartões de 15 dezenas)
+  const primesCount = ticket.filter((n) => PRIMOS.has(n)).length;
+  if (size === 15) {
+    if (stage <= 2 && (primesCount < 4 || primesCount > 6)) return false;
+    if (stage === 3 && (primesCount < 3 || primesCount > 6)) return false;
+  }
+
   const sum = ticket.reduce((acc, n) => acc + n, 0);
   const minSum = Math.round(166 * scale);
   const maxSum = Math.round(228 * scale);
   if (sum < minSum || sum > maxSum) return false;
 
-  // Acoplamento de Fase Phi (Estágios 1 e 2)
   if (stage <= 2 && size === 15) {
     const rep = ticket.filter((n) => lastSet.has(n)).length;
     if (state === 'CACA' && rep !== 7 && rep !== 8) return false;
     if (state === 'CRUZEIRO' && rep !== 8 && rep !== 9) return false;
   }
 
-  // Travas Geométricas Complementares (Rígidas nos Estágios 1 e 2, tolerância suave no 3)
   const frame = ticket.filter((n) => MOLDURA.has(n)).length;
   const minFrame = stage <= 2 ? Math.round(9 * scale) : Math.round(8 * scale);
   const maxFrame = stage <= 2 ? Math.min(16, Math.round(11 * scale)) : Math.min(17, Math.round(12 * scale));
   if (frame < minFrame || frame > maxFrame) return false;
 
-  // Terminações: máx 3 por dígito final (4 no Estágio 3)
   const maxEndDigit = stage <= 2 ? 3 : 4;
   if (endDigitCounts.some((v) => v > maxEndDigit)) return false;
 
-  // Simetria de 4 Quadrantes (Estágios 1 e 2)
   if (stage <= 2) {
     const ticketSet = new Set(ticket);
     if (!Q1.some((q) => ticketSet.has(q))) return false;
@@ -474,6 +500,8 @@ interface TicketSpec {
 interface GreedyEngineConfig {
   ticketSpecs: TicketSpec[];
   allPoolNumbers: number[];
+  fallbackAnchorFixed?: number[];
+  fallbackExpandedPool?: number[];
   ticketSize: number;
   explicitMaxVarCap?: number;
   maxVarRatio?: number;
@@ -501,9 +529,10 @@ function generateCandidatesForSpec(
 
   const found: number[][] = [];
   const seen = new Set<string>();
+  const stages = Array.of<1 | 2 | 3>(1, 2, 3);
 
-  for (const stage of [1, 2, 3] as const) {
-    const tries = stage === 1 ? 4500 : stage === 2 ? 3500 : 2500;
+  for (const stage of stages) {
+    const tries = stage === 1 ? 5000 : stage === 2 ? 4000 : 3000;
     for (let t = 0; t < tries && found.length < countTarget; t++) {
       const picked = weightedPickFromItems(
         variables,
@@ -532,6 +561,8 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
   const {
     ticketSpecs,
     allPoolNumbers,
+    fallbackAnchorFixed,
+    fallbackExpandedPool,
     ticketSize,
     explicitMaxVarCap,
     maxVarRatio = 0.85,
@@ -544,9 +575,8 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
   } = config;
 
   const K = ticketSpecs.length;
-  const perSpecTarget = Math.max(60, Math.ceil(650 / Math.max(1, K)));
+  const perSpecTarget = Math.max(80, Math.ceil(700 / Math.max(1, K)));
 
-  // Agrupa specs idênticos para gerar universo de 600 candidatos sem desperdício
   const specCache = new Map<string, number[][]>();
   const candidatesByIndex: number[][][] = ticketSpecs.map((spec) => {
     const cacheKey = `${spec.fixed.join(',')}|${spec.pool.join(',')}`;
@@ -560,7 +590,7 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
           state,
           scoreMap,
           rng,
-          Math.max(250, perSpecTarget * 3)
+          Math.max(300, perSpecTarget * 3)
         )
       );
     }
@@ -600,7 +630,6 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
 
     let total = pairScore + balanceBonus * 1.8;
 
-    // Garantia-Condicionada 14 se 15 quando K >= 24
     if (enable14If15) {
       let new14Count = 0;
       for (let skip = 0; skip < ticket.length; skip++) {
@@ -610,12 +639,36 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
       total += new14Count * 0.45;
     }
 
-    // +15% de bônus de Assinatura Numérica (Primos 4-6 e Fibonacci 3-5)
     if (hasNumericSignatureBonus(ticket)) {
       total *= 1.15;
     }
 
     return total;
+  }
+
+  function registerSelectedTicket(ticket: number[], fixedList: number[]) {
+    const fixedSet = new Set(fixedList);
+    selectedKeys.add(ticket.join(','));
+    selected.push(ticket);
+
+    for (const n of ticket) {
+      usage.set(n, (usage.get(n) || 0) + 1);
+    }
+
+    const varsInBest = ticket.filter((n) => !fixedSet.has(n));
+    for (let a = 0; a < varsInBest.length; a++) {
+      for (let b = a + 1; b < varsInBest.length; b++) {
+        const pairKey = `${varsInBest[a]}-${varsInBest[b]}`;
+        pairCoverage.set(pairKey, (pairCoverage.get(pairKey) || 0) + 1);
+      }
+    }
+
+    if (enable14If15) {
+      for (let skip = 0; skip < ticket.length; skip++) {
+        const sub14 = ticket.filter((_, idx) => idx !== skip).join(',');
+        subset14Coverage.add(sub14);
+      }
+    }
   }
 
   for (let i = 0; i < K; i++) {
@@ -627,7 +680,8 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
     let bestCandidate: number[] | null = null;
     let bestScore = -1;
 
-    const deltaSteps = Array.of(preferredDelta, 2, 1).filter(
+    // Passo A: Tenta Δ >= 3 e relaxa automaticamente para Δ >= 2 se necessário
+    const deltaSteps = Array.of(preferredDelta, 2).filter(
       (d, idx, arr) => arr.indexOf(d) === idx
     );
 
@@ -639,7 +693,7 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
         const key = cand.join(',');
         if (selectedKeys.has(key)) continue;
 
-        if (minDelta >= 2) {
+        if (minDelta === preferredDelta) {
           const exceedsCap = cand.some(
             (n) => !fixedSet.has(n) && (usage.get(n) || 0) >= cap
           );
@@ -665,26 +719,61 @@ function executeGreedySetCover(config: GreedyEngineConfig): {
     }
 
     if (bestCandidate) {
-      selectedKeys.add(bestCandidate.join(','));
-      selected.push(bestCandidate);
+      registerSelectedTicket(bestCandidate, spec.fixed);
+    }
+  }
 
-      for (const n of bestCandidate) {
-        usage.set(n, (usage.get(n) || 0) + 1);
+  // Passo B (Estágio 3 — Fallback Progressivo Garantido):
+  // Solta gradualmente as fixas secundárias (mantendo apenas as 5 âncoras principais) e expande as variáveis
+  if (selected.length < K) {
+    const firstSpec = ticketSpecs.at(0) || { pool: allPoolNumbers, fixed: [] };
+    const reducedFixed =
+      fallbackAnchorFixed && fallbackAnchorFixed.length > 0
+        ? fallbackAnchorFixed.slice(0, 5)
+        : firstSpec.fixed.slice(0, 5);
+    const expandedPool = Array.from(
+      new Set([...firstSpec.pool, ...(fallbackExpandedPool || allPoolNumbers)])
+    );
+
+    const emergencySpecs: TicketSpec[] = Array.of(
+      { pool: firstSpec.pool, fixed: reducedFixed },
+      { pool: expandedPool, fixed: reducedFixed }
+    );
+
+    for (const emSpec of emergencySpecs) {
+      if (selected.length >= K) break;
+      const emCandidates = generateCandidatesForSpec(
+        emSpec,
+        ticketSize,
+        lastSet,
+        state,
+        scoreMap,
+        rng,
+        450
+      );
+      const emFixedSet = new Set(emSpec.fixed);
+
+      for (const minDelta of Array.of(2, 1)) {
+        for (const cand of emCandidates) {
+          if (selected.length >= K) break;
+          const key = cand.join(',');
+          if (selectedKeys.has(key)) continue;
+          if (selected.some((prev) => hammingDistance(prev, cand) < minDelta)) continue;
+          registerSelectedTicket(cand, emSpec.fixed);
+        }
+        if (selected.length >= K) break;
       }
 
-      const varsInBest = bestCandidate.filter((n) => !fixedSet.has(n));
-      for (let a = 0; a < varsInBest.length; a++) {
-        for (let b = a + 1; b < varsInBest.length; b++) {
-          const pairKey = `${varsInBest[a]}-${varsInBest[b]}`;
-          pairCoverage.set(pairKey, (pairCoverage.get(pairKey) || 0) + 1);
-        }
-      }
-
-      if (enable14If15) {
-        for (let skip = 0; skip < bestCandidate.length; skip++) {
-          const sub14 = bestCandidate.filter((_, idx) => idx !== skip).join(',');
-          subset14Coverage.add(sub14);
-        }
+      // Garantia final determinística caso K seja muito alto
+      const emVars = emSpec.pool.filter((n) => !emFixedSet.has(n));
+      const emNeeded = ticketSize - emSpec.fixed.length;
+      for (let guard = 0; guard < 3000 && selected.length < K && emVars.length >= emNeeded; guard++) {
+        const picked = weightedPickFromItems(emVars, emNeeded, () => 1, rng);
+        const full = [...emSpec.fixed, ...picked].sort((a, b) => a - b);
+        const key = full.join(',');
+        if (selectedKeys.has(key)) continue;
+        if (!passesTopologyByStage(full, lastSet, state, 3)) continue;
+        registerSelectedTicket(full, emSpec.fixed);
       }
     }
   }
@@ -716,7 +805,6 @@ export function runV41Engine(
   const K = Math.max(1, Math.min(100, ticketCount));
   const size = Math.max(15, Math.min(20, ticketSize));
 
-  // Espelho Invertido de Borda (nos últimos 20% quando K >= 15): troca 18ª/19ª pelas 20ª/21ª
   const mirrorCount = K >= 15 ? Math.max(1, Math.round(K * 0.2)) : 0;
   const weak2InMatrix = info.matrixRankedDesc.slice(-2);
   const best2InExcluded = info.excludedRankedDesc.slice(0, 2);
@@ -724,6 +812,10 @@ export function runV41Engine(
     .filter((n) => !weak2InMatrix.includes(n))
     .concat(best2InExcluded)
     .sort((a, b) => a - b);
+
+  const expandedAllPool = Array.from(
+    new Set([...info.matrix19, ...mirroredMatrix19, ...info.excludedRankedDesc.slice(0, 3)])
+  );
 
   if (mode === 'v4_1_pure') {
     const eiSet = new Set(info.eiNumbers);
@@ -757,10 +849,11 @@ export function runV41Engine(
       };
     });
 
-    const allNumbersPool = Array.from(new Set([...info.matrix19, ...mirroredMatrix19]));
     const { tickets, variableFrequency } = executeGreedySetCover({
       ticketSpecs,
-      allPoolNumbers: allNumbersPool,
+      allPoolNumbers: expandedAllPool,
+      fallbackAnchorFixed: [],
+      fallbackExpandedPool: expandedAllPool,
       ticketSize: size,
       maxVarRatio: 0.85,
       lastSet: info.lastSet,
@@ -792,8 +885,10 @@ export function runV41Engine(
     };
   }
 
-  // MOTOR 4.1 ELÁSTICO: Filtro de Ritmo de 8 Jogos + Freio de Exaustão Térmica (< 6 saídas seguidas)
-  const targetFixedCount = info.state === 'CACA' ? 6 : 5;
+  // MOTOR 4.1 ELÁSTICO: Teto MAX_ELASTIC_FIXED = 8 e Blindagem MAX_FIXED_PER_LINE = 3
+  const baseTargetFixed = info.state === 'CACA' ? 6 : 5;
+  const targetFixedCount = Math.min(MAX_ELASTIC_FIXED, baseTargetFixed);
+
   const exhaustedBlocked = info.matrix19.filter(
     (n) => (info.activeConsecStreak.get(n) || 0) >= 6
   );
@@ -806,7 +901,6 @@ export function runV41Engine(
   const approvedRhythm8 = [...info.matrix19]
     .filter(passesRhythm8AndExhaustion)
     .sort((a, b) => {
-      // Bônus para térmicas jovens (2 ou 3 saídas seguidas)
       const streakA = info.activeConsecStreak.get(a) || 0;
       const streakB = info.activeConsecStreak.get(b) || 0;
       const youngA = streakA === 2 || streakA === 3 ? 1 : 0;
@@ -820,29 +914,37 @@ export function runV41Engine(
 
   const isBolaoRotation = diversifyBolao && batchNumber > 1;
   const anchorCount = isBolaoRotation ? 2 : Math.min(3, approvedRhythm8.length);
-  const fixedAnchors = isBolaoRotation
+  const rawAnchorCandidates = isBolaoRotation
     ? info.eiOrderedByHeat.slice(0, 2).filter(passesRhythm8AndExhaustion)
     : approvedRhythm8.slice(0, anchorCount);
+
+  const fixedAnchors = selectFixedWithLineCap(rawAnchorCandidates, anchorCount);
 
   const remainingApproved = approvedRhythm8.filter((n) => !fixedAnchors.includes(n));
   const rotationPool = isBolaoRotation
     ? remainingApproved.slice(2, 7)
-    : remainingApproved.slice(0, 5);
+    : remainingApproved.slice(0, 6);
 
   const neededExtraFixed = Math.max(0, targetFixedCount - fixedAnchors.length);
-  const pickedExtraFixed = weightedPickFromItems(
+  const weightedExtras = weightedPickFromItems(
     rotationPool.length >= neededExtraFixed ? rotationPool : remainingApproved,
-    neededExtraFixed,
+    neededExtraFixed + 3,
     (n) => Math.max(0.5, (info.scoreMap.get(n) || 0) + 2.5),
     rng
   );
 
-  const fixedOrderedByPriority = [...fixedAnchors, ...pickedExtraFixed];
+  // Aplica blindagem de no máximo 3 fixas por linha e teto absoluto MAX_ELASTIC_FIXED = 8
+  const fixedOrderedByPriority = selectFixedWithLineCap(
+    [...weightedExtras, ...remainingApproved],
+    Math.min(MAX_ELASTIC_FIXED, targetFixedCount),
+    fixedAnchors
+  );
   const fixedNumbers = [...fixedOrderedByPriority].sort((a, b) => a - b);
 
-  // Válvula de Escape (20% do lote quando K >= 8): mantém 3 âncoras fixas e troca 1 fixa de borda
   const escapeCount = K >= 8 && fixedOrderedByPriority.length >= 4 ? Math.max(1, Math.round(K * 0.2)) : 0;
-  const escapeFixedNumbers = fixedOrderedByPriority.slice(0, fixedOrderedByPriority.length - 1).sort((a, b) => a - b);
+  const escapeFixedNumbers = fixedOrderedByPriority
+    .slice(0, fixedOrderedByPriority.length - 1)
+    .sort((a, b) => a - b);
 
   const ticketSpecs: TicketSpec[] = Array.from({ length: K }, (_, idx) => {
     const useEscape = escapeCount > 0 && idx < escapeCount;
@@ -862,10 +964,16 @@ export function runV41Engine(
   const mediaExata = Math.ceil((K * vagasPorBilhete) / Math.max(1, variaveisCount));
   const maxAparicoesVariavel = K > 1 ? Math.min(K - 1, mediaExata + 1) : 1;
 
-  const allNumbersPool = Array.from(new Set([...info.matrix19, ...mirroredMatrix19]));
+  const fallback5Anchors = selectFixedWithLineCap(
+    [...info.eiOrderedByHeat, ...fixedOrderedByPriority],
+    Math.min(5, fixedOrderedByPriority.length)
+  ).sort((a, b) => a - b);
+
   const { tickets, variableFrequency } = executeGreedySetCover({
     ticketSpecs,
-    allPoolNumbers: allNumbersPool,
+    allPoolNumbers: expandedAllPool,
+    fallbackAnchorFixed: fallback5Anchors,
+    fallbackExpandedPool: expandedAllPool,
     ticketSize: size,
     explicitMaxVarCap: maxAparicoesVariavel,
     lastSet: info.lastSet,
@@ -925,15 +1033,19 @@ export function runCustomLabEngine(
   const rankedMatrix = [...matrix].sort(
     (a, b) => (info.scoreMap.get(b) || 0) - (info.scoreMap.get(a) || 0) || a - b
   );
-  const anchorFixed = rankedMatrix.slice(0, Math.min(3, fixedCount));
-  const rotationPool = rankedMatrix.slice(anchorFixed.length, anchorFixed.length + 5);
+  const anchorFixed = selectFixedWithLineCap(rankedMatrix, Math.min(3, fixedCount));
+  const rotationPool = rankedMatrix.filter((n) => !anchorFixed.includes(n)).slice(0, 6);
   const extraFixed = weightedPickFromItems(
     rotationPool,
-    Math.max(0, fixedCount - anchorFixed.length),
+    Math.max(0, fixedCount - anchorFixed.length) + 2,
     (n) => Math.max(0.5, (info.scoreMap.get(n) || 0) + 2.5),
     rng
   );
-  const fixedNumbers = [...anchorFixed, ...extraFixed].sort((a, b) => a - b);
+  const fixedNumbers = selectFixedWithLineCap(
+    [...extraFixed, ...rankedMatrix],
+    fixedCount,
+    anchorFixed
+  ).sort((a, b) => a - b);
 
   const ticketSpecs: TicketSpec[] = Array.from({ length: K }, () => ({
     pool: matrix,
@@ -948,6 +1060,8 @@ export function runCustomLabEngine(
   const { tickets, variableFrequency } = executeGreedySetCover({
     ticketSpecs,
     allPoolNumbers: matrix,
+    fallbackAnchorFixed: fixedNumbers.slice(0, 5),
+    fallbackExpandedPool: matrix,
     ticketSize: size,
     explicitMaxVarCap: maxAparicoesVariavel,
     lastSet: info.lastSet,

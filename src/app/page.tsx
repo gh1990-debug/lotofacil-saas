@@ -288,10 +288,11 @@ export default function LotoEngineApp() {
     try {
       const prevNonce = Number(localStorage.getItem('loto_click_nonce') || '0') + 1;
       localStorage.setItem('loto_click_nonce', String(prevNonce));
-      const randCrypto =
+            const randCrypto =
         typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function'
           ? crypto.getRandomValues(new Uint32Array(1)).at(0) || 0
           : Math.floor(Math.random() * 1e9);
+
       const variationSeed = (Date.now() ^ randCrypto ^ (prevNonce * 2654435761)) >>> 0;
 
       const latestContest = draws.at(0)?.contest_number || 0;

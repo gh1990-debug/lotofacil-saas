@@ -18,6 +18,10 @@ import {
   scoreNumbers,
   TicketOutput,
 } from './engine-core';
+import {
+  applyOrganicExclusionAnomalies,
+  applyOrganicTicketAnomalies,
+} from './organic-anomaly-mutator';
 
 function generateCombinations(pool: number[], k: number): number[][] {
   const results: number[][] = [];
@@ -244,10 +248,11 @@ export function runSniper15Engine(
   history: DrawRecord[],
   params: EngineParams
 ): EngineResult {
-  const { sorted, regime, bankrollSensor, avgRep2, stateReason, lastDraw } =
+  const { sorted, regime, bankrollSensor, avgRep2, stateReason, lastDraw, prevDraw } =
     analyzeRegime(history);
   const scores = scoreNumbers(sorted);
   const scoreMap = new Map<number, number>(scores.map((s) => [s.num, s.score]));
+  const scoreObjMap = new Map<number, ScoredNumber>(scores.map((s) => [s.num, s]));
   const autoMisses = detectConsecutiveMatrixMisses(sorted);
   const entryAdvisory = calculateEntrySelectivity(
     regime,
@@ -264,6 +269,7 @@ export function runSniper15Engine(
   const S = Math.max(15, Math.min(20, Number(params.ticketSize || 15)));
   const diversify = Boolean(params.diversifyBolao);
   const batch = Math.max(1, Number(params.batchNumber || 1));
+  const targetConcurso = lastDraw.contest_number + 1;
 
   if (regime !== 'CACA') {
     const preview = buildStratifiedMatrix(lastDraw, scores, 18, 3, 4);
@@ -278,7 +284,7 @@ export function runSniper15Engine(
       regime,
       stateReason: 'Sniper15 exige Modo Caça (compressão térmica) ativo.',
       avgRep2,
-      targetContestNumber: lastDraw.contest_number + 1,
+      targetContestNumber: targetConcurso,
       eiNumbers: preview.eiNumbers,
       excluded6: preview.excluded,
       excluded: preview.excluded,
@@ -311,19 +317,38 @@ export function runSniper15Engine(
   let raw15: number[][] = [];
   let elasticStartIndex = Math.ceil(0.8 * K);
   let mirrorRatio = 0;
+  let exclusionPattern = 'Clássico';
 
   if (K <= 15) {
-    // SUB-MODO A: Tiro Curto Cirúrgico (Matriz 18 + 4 Fixas)
     const cutP = avgRep2 >= 10.0 ? 1 : 2;
     const cutA = avgRep2 >= 10.0 ? 6 : 5;
-    const built = buildStratifiedMatrix(lastDraw, scores, 18, cutP, cutA);
-    activeMatrix = built.matrix;
-    activeExcluded = built.excluded;
-    leaders = built.leaders;
-    satellites = built.satellites;
-    eiNumbers = built.eiNumbers;
+    if (params.disableAnomalies) {
+      const built = buildStratifiedMatrix(lastDraw, scores, 18, cutP, cutA);
+      activeMatrix = built.matrix;
+      activeExcluded = built.excluded;
+      leaders = built.leaders;
+      satellites = built.satellites;
+      eiNumbers = built.eiNumbers;
+    } else {
+      const org = applyOrganicExclusionAnomalies(
+        lastDraw.numbers,
+        prevDraw.numbers,
+        scores,
+        18,
+        cutP,
+        cutA,
+        targetConcurso
+      );
+      activeMatrix = org.matrix;
+      activeExcluded = org.excluded;
+      leaders = org.leaders;
+      satellites = org.satellites;
+      eiNumbers = org.eiNumbers;
+      exclusionPattern = org.appliedExclusionAnomaly;
+    }
 
-    fixedNumbers = selectSniperFixed(built.matItems, 4, 2, 2, diversify, batch);
+    const matItems = activeMatrix.map((n) => scoreObjMap.get(n)!);
+    fixedNumbers = selectSniperFixed(matItems, 4, 2, 2, diversify, batch);
     const vars14 = activeMatrix.filter((d) => !fixedNumbers.includes(d));
     const varCombos = generateCombinations(vars14, 11);
     const allCandidates = varCombos.map((vc) =>
@@ -344,18 +369,35 @@ export function runSniper15Engine(
       mirrorRatio = 0.2;
     }
   } else {
-    // SUB-MODO B: Bolão de Compressão (Matriz 20 + 3 Fixas Tridente)
-    const built19 = buildStratifiedMatrix(lastDraw, scores, 19, 1, 5);
-    const rescued = built19.excluded.at(0)!;
-    const matItems20 = [...built19.matItems, built19.excItems.at(0)!].sort(
-      (a, b) => b.score - a.score || a.num - b.num
-    );
-    activeMatrix = matItems20.map((i) => i.num);
-    activeExcluded = built19.excluded.slice(1);
-    leaders = activeMatrix.slice(0, 9);
-    satellites = activeMatrix.slice(9);
-    eiNumbers = activeExcluded.slice(0, 2);
+    if (params.disableAnomalies) {
+      const built19 = buildStratifiedMatrix(lastDraw, scores, 19, 1, 5);
+      const matItems20 = [...built19.matItems, built19.excItems.at(0)!].sort(
+        (a, b) => b.score - a.score || a.num - b.num
+      );
+      activeMatrix = matItems20.map((i) => i.num);
+      activeExcluded = built19.excluded.slice(1);
+      leaders = activeMatrix.slice(0, 9);
+      satellites = activeMatrix.slice(9);
+      eiNumbers = activeExcluded.slice(0, 2);
+    } else {
+      const org = applyOrganicExclusionAnomalies(
+        lastDraw.numbers,
+        prevDraw.numbers,
+        scores,
+        20,
+        1,
+        5,
+        targetConcurso
+      );
+      activeMatrix = org.matrix;
+      activeExcluded = org.excluded;
+      leaders = org.leaders;
+      satellites = org.satellites;
+      eiNumbers = org.eiNumbers;
+      exclusionPattern = org.appliedExclusionAnomaly;
+    }
 
+    const matItems20 = activeMatrix.map((n) => scoreObjMap.get(n)!);
     fixedNumbers = selectSniperFixed(matItems20, 3, 1, 1, diversify, batch);
     const vars17 = activeMatrix.filter((d) => !fixedNumbers.includes(d));
     const varCombos = generateCombinations(vars17, 12);
@@ -374,12 +416,28 @@ export function runSniper15Engine(
     elasticStartIndex = cover.elasticStartIndex;
     mirrorRatio = 0.2;
   }
-  let processed15 = raw15;
+  let mutated15 = raw15;
+  let ticketBlocks: string[] = ['Clássico (100%)'];
+  if (!params.disableAnomalies && raw15.length >= 2) {
+    const mut = applyOrganicTicketAnomalies(
+      raw15,
+      activeMatrix,
+      activeExcluded,
+      fixedNumbers,
+      scores,
+      'sniper_15',
+      targetConcurso
+    );
+    mutated15 = mut.tickets;
+    ticketBlocks = mut.appliedBlocks;
+  }
+
+  let processed15 = mutated15;
   let mirrorCardIndices: number[] = [];
 
-  if (mirrorRatio > 0 && raw15.length > 0) {
+  if (mirrorRatio > 0 && mutated15.length > 0) {
     const shield = applyMirrorShield(
-      raw15,
+      mutated15,
       activeMatrix,
       activeExcluded,
       fixedNumbers,
@@ -415,13 +473,14 @@ export function runSniper15Engine(
     98,
     Math.max(72, Math.round(65 + topAvg * 48))
   );
+  const anomalySummary = { exclusionPattern, ticketBlocks };
 
   const analysis = {
     state: regime,
     regime,
     stateReason,
     avgRep2,
-    targetContestNumber: lastDraw.contest_number + 1,
+    targetContestNumber: targetConcurso,
     eiNumbers,
     excluded6: activeExcluded,
     excluded: activeExcluded,
@@ -437,6 +496,7 @@ export function runSniper15Engine(
     bankrollSensor,
     exhaustedBlocked,
     entryAdvisory,
+    anomalySummary,
   };
 
   return {
@@ -444,5 +504,6 @@ export function runSniper15Engine(
     tickets: finalTickets,
     detailedTickets,
     entryAdvisory,
+    anomalySummary,
   };
 }

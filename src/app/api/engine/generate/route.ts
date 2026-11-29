@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { createAdminClient } from '@/lib/supabase/admin';
 import {
   HistoricalDraw,
   runBlindBacktest10,
@@ -27,7 +27,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Usuário não autenticado.' }, { status: 401 });
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = createAdminClient();
 
     const { data: profile, error: profError } = await supabase
       .from('profiles')
@@ -106,11 +106,12 @@ export async function POST(req: Request) {
       );
     }
 
+    const customObj = body.customOptions || {};
     const result =
       mode === 'custom_lab'
         ? runCustomLabEngine(draws, {
-            matrixSize: Number(body.customMatrixSize || 19),
-            fixedCount: Number(body.customFixedCount ?? 5),
+            matrixSize: Number(customObj.matrixSize ?? body.customMatrixSize ?? 19),
+            fixedCount: Number(customObj.fixedCount ?? body.customFixedCount ?? 5),
             ticketCount,
             ticketSize,
             diversifyBolao,

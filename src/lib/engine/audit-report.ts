@@ -35,7 +35,6 @@ const MIN_AUDIT_CONTEST = 3839;
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
-
 function buildStrategyDetail(
   pastSlice: HistoricalDraw[],
   actualNumbers: number[],
@@ -55,22 +54,22 @@ function buildStrategyDetail(
   const mirrorRescued = excludedLeaked.slice(0, 2);
   const pct = Math.round((matrixHits / 15) * 100);
   const regimeTxt = state === 'CACA' ? 'Modo Caça (alta pressão)' : 'Modo Cruzeiro (fluxo regular)';
-  const line1 = `1. Estratégia: Operou em ${regimeTxt}, ativando Matriz de ${matrix19.length} dezenas${
+  const line1 = `1. Estratégia: Operou em ${regimeTxt}, ativando Matriz Dinâmica de ${matrix19.length} dezenas${
     fixedNumbers.length > 0 ? ` com ${fixedNumbers.length} fixas` : ' sem fixas (teto 80%)'
   }.`;
-  const line2 = `2. Matriz: Reteve ${matrixHits}/15 dezenas sorteadas (${pct}% de aproveitamento dentro da matriz).`;
+  const line2 = `2. Matriz (${matrix19.length} dez.): Reteve ${matrixHits}/15 dezenas sorteadas (${pct}% de aproveitamento dentro da matriz).`;
   const line3 =
     fixedNumbers.length > 0
       ? `3. Fixas: Cravou ${fixedHits.length}/${fixedNumbers.length} fixas (${
           fixedHits.length > 0 ? fixedHits.map(pad2).join(', ') : 'nenhuma'
         }).`
-      : `3. Distribuição: Cobertura bifásica (70% ataque / 30% defesa) equilibrada sem âncoras.`;
+      : `3. Distribuição: Polarização gravitacional (80% ataque / 20% defesa) equilibrada sem fixas.`;
   const line4 =
     excludedLeaked.length === 0
-      ? `4. Corte Perfeito: Nenhuma das 6 excluídas saiu no sorteio oficial.`
+      ? `4. Corte Perfeito: Nenhuma das ${excluded6.length} excluídas saiu no sorteio oficial.`
       : `4. Onde Escapou: ${excludedLeaked.length} excluída(s) vazaram (${excludedLeaked
           .map(pad2)
-          .join(', ')}) — cobertas nos lotes ≥ 15 jogos com Espelho Invertido (ei).`;
+          .join(', ')}) — cobertas nos lotes com Espelho Invertido (ei).`;
 
   let verdict = 'Leitura consistente do ciclo com boa retenção estrutural na matriz.';
   if (matrixHits >= 14) {
@@ -92,7 +91,6 @@ function buildStrategyDetail(
     opinionLines: [line1, line2, line3, line4, line5],
   };
 }
-
 export function buildHistoricalAuditReports(
   drawsDesc: Array<{ contest_number: number; numbers: number[] }>,
   limit = 25
@@ -110,7 +108,7 @@ export function buildHistoricalAuditReports(
 
   for (let i = 2; i < chrono.length; i++) {
     const pastSlice = chrono.slice(0, i);
-    const current = chrono[i];
+    const current = chrono.at(i)!;
     const elastic = buildStrategyDetail(pastSlice, current.numbers, 'v4_1_elastic_full');
     matrixByContest[current.contest_number] = elastic.matrix19;
 

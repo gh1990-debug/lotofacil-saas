@@ -3,6 +3,7 @@ import {
   applyMirrorShield,
   buildStratifiedMatrix,
   calculateEntrySelectivity,
+  createSeededRng,
   detectConsecutiveMatrixMisses,
   DrawRecord,
   EngineParams,
@@ -51,19 +52,27 @@ function selectElasticFixed(
   maxPerRow: number,
   keepTopCount: number,
   diversify: boolean,
-  batch: number
+  batch: number,
+  requireAllPresent: boolean
 ): number[] {
   const safeCount = desiredCount <= 1 ? 2 : desiredCount;
+  const maxAbsentAllowed = requireAllPresent ? 0 : 1;
+
   const warmEligible = matItems.filter(
-    (item) => !item.exhaustedBlocked && item.absence < 3
+    (item) =>
+      !item.exhaustedBlocked &&
+      item.absence < 3 &&
+      (!requireAllPresent || item.wasPresent)
   );
-  const fallbackEligible = matItems.filter((item) => item.absence < 3);
+  const fallbackEligible = matItems.filter(
+    (item) => item.absence < 3 && (!requireAllPresent || item.wasPresent)
+  );
   const pool =
     warmEligible.length >= safeCount
       ? warmEligible
       : fallbackEligible.length >= safeCount
       ? fallbackEligible
-      : matItems;
+      : matItems.filter((item) => !requireAllPresent || item.wasPresent);
 
   const anchor: number[] = [];
   const rowCounts = Array.of(0, 0, 0, 0, 0);
@@ -72,7 +81,7 @@ function selectElasticFixed(
   const canPickItem = (item: ScoredNumber): boolean => {
     const r = getRow(item.num);
     if (rowCounts[r] >= maxPerRow) return false;
-    if (!item.wasPresent && absentFixedCount >= 1) return false;
+    if (!item.wasPresent && absentFixedCount >= maxAbsentAllowed) return false;
     return true;
   };
 
@@ -110,7 +119,10 @@ function selectElasticFixed(
   if (picked.length < safeCount) {
     for (const item of pool) {
       if (picked.length >= safeCount) break;
-      if (!picked.includes(item.num) && (item.wasPresent || absentFixedCount < 1)) {
+      if (
+        !picked.includes(item.num) &&
+        (item.wasPresent || absentFixedCount < maxAbsentAllowed)
+      ) {
         picked.push(item.num);
         if (!item.wasPresent) absentFixedCount++;
       }
@@ -136,10 +148,13 @@ function selectGreedyComplementCover(
   varsPool: number[],
   fixedNumbers: number[],
   scoreMap: Map<number, number>,
-  K: number
+  K: number,
+  effectiveSeed: number,
+  isDynamicClick: boolean
 ): { tickets: number[][]; elasticStartIndex: number } {
   const fixedSet = new Set(fixedNumbers);
   const varSet = new Set(varsPool);
+  const rng = createSeededRng(effectiveSeed);
 
   const enriched = allCandidates.map((card) => {
     const cardSet = new Set(card);
@@ -147,8 +162,11 @@ function selectGreedyComplementCover(
     const compVars = varsPool.filter((v) => !cardSet.has(v));
     const compKey = compVars.join('-');
     const compPairs = encodePairs(compVars);
+    const jitter = isDynamicClick ? rng() * 0.22 : 0;
     const baseScore =
-      card.reduce((acc, n) => acc + (scoreMap.get(n) || 0), 0) + getAffinityBonus(card);
+      card.reduce((acc, n) => acc + (scoreMap.get(n) || 0), 0) +
+      getAffinityBonus(card) +
+      jitter;
     return {
       card,
       cardVars,
@@ -162,6 +180,15 @@ function selectGreedyComplementCover(
 
   enriched.sort((a, b) => b.baseScore - a.baseScore);
 
+  const startOffset =
+    isDynamicClick && enriched.length > 1
+      ? Math.floor(rng() * Math.min(24, enriched.length))
+      : 0;
+  const scanPool =
+    startOffset > 0
+      ? [...enriched.slice(startOffset), ...enriched.slice(0, startOffset)]
+      : enriched;
+
   const selected: number[][] = [];
   const selectedKeys = new Set<string>();
   const varFreq = new Map<number, number>();
@@ -170,7 +197,7 @@ function selectGreedyComplementCover(
 
   const coreLimit = Math.ceil(0.8 * K);
   const strictCap = K >= 4 ? Math.max(2, Math.floor(0.8 * K)) : K;
-  const relaxedCap = K >= 4 ? Math.min(K - 1, Math.ceil(0.85 * K)) : K;
+  const relaxedCap = K >= 4 ? Math.max(2, Math.floor(0.8 * K)) : K;
   let elasticStartIndex = coreLimit;
 
   for (let i = 0; i < K; i++) {
@@ -183,12 +210,12 @@ function selectGreedyComplementCover(
       { useCore: false, cap: K - 1, hamming: 2 }
     );
 
-    let chosenItem: (typeof enriched)[number] | null = null;
+    let chosenItem: (typeof scanPool)[number] | null = null;
 
     for (const tier of tiers) {
       let bestGain = -999999;
 
-      for (const item of enriched) {
+      for (const item of scanPool) {
         const key = item.card.join('-');
         if (selectedKeys.has(key)) continue;
         if (tier.useCore ? !item.coreOk : !item.elasticOk) continue;
@@ -269,8 +296,9 @@ export function runElasticFullEngine(
   const diversify = Boolean(params.diversifyBolao);
   const batch = Math.max(1, Number(params.batchNumber || 1));
   const targetConcurso = lastDraw.contest_number + 1;
+  const isDynamicClick = params.variationSeed !== undefined;
+  const effectiveSeed = isDynamicClick ? Number(params.variationSeed) : targetConcurso;
 
-  // Matriz 19 em TODOS os regimes: 1P + 5A em CACA (14P+5A) e 2P + 4A em CRUZEIRO (13P+6A)
   const cutP = regime === 'CACA' ? 1 : 2;
   const cutA = regime === 'CACA' ? 5 : 4;
 
@@ -296,7 +324,8 @@ export function runElasticFullEngine(
       19,
       cutP,
       cutA,
-      targetConcurso
+      targetConcurso,
+      effectiveSeed
     );
     activeMatrix = org.matrix;
     activeExcluded = org.excluded;
@@ -309,8 +338,8 @@ export function runElasticFullEngine(
   const matItems = activeMatrix.map((n) => scoreObjMap.get(n)!);
   const fixedNumbers =
     regime === 'CACA'
-      ? selectElasticFixed(matItems, 4, 2, 2, diversify, batch)
-      : selectElasticFixed(matItems, 2, 1, 1, diversify, batch);
+      ? selectElasticFixed(matItems, 4, 2, 2, diversify, batch, false)
+      : selectElasticFixed(matItems, 2, 1, 1, diversify, batch, true);
 
   const varsPool = activeMatrix.filter((d) => !fixedNumbers.includes(d));
   const neededVars = 15 - fixedNumbers.length;
@@ -324,7 +353,9 @@ export function runElasticFullEngine(
     varsPool,
     fixedNumbers,
     scoreMap,
-    K
+    K,
+    effectiveSeed,
+    isDynamicClick
   );
 
   let mutated15 = cover.tickets;
@@ -337,7 +368,8 @@ export function runElasticFullEngine(
       fixedNumbers,
       scores,
       'v4_1_elastic_full',
-      targetConcurso
+      targetConcurso,
+      effectiveSeed
     );
     mutated15 = mut.tickets;
     ticketBlocks = mut.appliedBlocks;

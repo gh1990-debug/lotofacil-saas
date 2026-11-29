@@ -13,6 +13,7 @@ export interface CustomLabOptions {
   diversifyBolao?: boolean;
   batchNumber?: number;
   useMirrorShield?: boolean;
+  variationSeed?: number;
 }
 
 export interface EngineParams {
@@ -23,6 +24,7 @@ export interface EngineParams {
   batchNumber?: number;
   useMirrorShield?: boolean;
   disableAnomalies?: boolean;
+  variationSeed?: number;
   jackpotTier?: 'REGULAR' | 'ACCUMULATED' | 'SPECIAL';
   estimatedPrize?: number;
   consecutiveMatrixMisses?: number;
@@ -109,6 +111,16 @@ export interface ScoredNumber {
 }
 
 export type NumberScore = ScoredNumber;
+
+export function createSeededRng(seed: number): () => number {
+  let state = seed >>> 0;
+  return function next(): number {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 export const FRAME_SET = new Set(
   Array.of(1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25)
 );
@@ -150,8 +162,7 @@ export function getAffinityBonus(cards: number[]): number {
   if (primes >= 4 && primes <= 6) bonus += 0.15;
   if (fib >= 3 && fib <= 5) bonus += 0.15;
   return bonus;
-}
-export function passesCoreFilter(cards: number[]): boolean {
+}export function passesCoreFilter(cards: number[]): boolean {
   let sum = 0;
   let odd = 0;
   let frame = 0;
@@ -225,6 +236,7 @@ export function passesElasticFilter(cards: number[]): boolean {
     maxConsecutive <= 4
   );
 }
+
 export function analyzeRegime(history: DrawRecord[]) {
   const sorted = [...history]
     .filter((d) => Array.isArray(d.numbers) && d.numbers.length === 15)
@@ -393,7 +405,6 @@ export function buildStratifiedMatrix(
   const matItems = [...keepP, ...keepA].sort((a, b) => b.score - a.score || a.num - b.num);
   const excItems = [...dropP, ...dropA].sort((a, b) => b.score - a.score || a.num - b.num);
 
-  // Trava Anti-Extermínio de Linha + Trava Espacial (min 3 dezenas por linha -> 4-4-4-4-3)
   let guard = 0;
   while (guard < 25) {
     guard++;
@@ -490,7 +501,7 @@ export function applyMirrorShield(
     if (uniqueNext.length !== 15) continue;
 
     const others = result.filter((_, idx) => idx !== i);
-    const hammingOk = others.every((ex) => getHammingDistance(uniqueNext, ex) >= 2);
+    const hammingOk = others.every((ex) => getHammingDistance(uniqueNext, ex) >= 3);
     if (passesElasticFilter(uniqueNext) && hammingOk) {
       result[i] = uniqueNext;
       mirrorCardIndices.push(i);
@@ -560,7 +571,6 @@ export function evaluateLotQuality(
   const warnings: string[] = [];
   if (tickets.length === 0) return { score: 0, warnings: ['Nenhum bilhete gerado.'] };
 
-  // 1. Checa assimetria par/ímpar (9I/6P ou 6I/9P) quando K >= 6
   if (tickets.length >= 6) {
     const asymCount = tickets.filter((t) => {
       const odd = t.slice(0, 15).filter((n) => n % 2 !== 0).length;
@@ -572,8 +582,8 @@ export function evaluateLotQuality(
     }
   }
 
-  // 2. Checa variável não-fixa em 100% dos cartões (K >= 4) ou fixa com jejum >= 3
   const fixedSet = new Set(fixedNumbers);
+  const maxAllowedVar = tickets.length >= 4 ? Math.max(2, Math.floor(0.8 * tickets.length)) : tickets.length;
   if (tickets.length >= 4) {
     const freq = new Map<number, number>();
     for (const t of tickets) {
@@ -583,10 +593,10 @@ export function evaluateLotQuality(
         }
       }
     }
-    const falseFixed = Array.from(freq.entries()).filter(([, c]) => c >= tickets.length);
-    if (falseFixed.length > 0) {
+    const overCapped = Array.from(freq.entries()).filter(([, c]) => c > maxAllowedVar);
+    if (overCapped.length > 0) {
       score -= 1.5;
-      warnings.push('Variável não-fixa atingiu 100% do lote.');
+      warnings.push('Variável não-fixa ultrapassou o teto de 80% do lote.');
     }
   }
 
@@ -604,7 +614,6 @@ export function evaluateLotQuality(
     }
   }
 
-  // 3. Checa colisão Hamming < 3 entre qualquer par do lote
   let hammingCollision = false;
   for (let i = 0; i < tickets.length - 1 && !hammingCollision; i++) {
     for (let j = i + 1; j < tickets.length; j++) {
@@ -619,18 +628,16 @@ export function evaluateLotQuality(
     warnings.push('Colisão Hamming < 3 detectada entre bilhetes.');
   }
 
-  // 4. Checa contenção de borda (eiNumbers) na cauda quando K >= 8
   if (tickets.length >= 8 && excluded.length >= 1) {
     const excSet = new Set(excluded);
     const tail = tickets.slice(-2);
-    const hasEdge = tail.some((t) => t.some((n) => excSet.has(n)));
-    if (!hasEdge) {
+    const bothHaveEdge = tail.every((t) => t.some((n) => excSet.has(n)));
+    if (!bothHaveEdge) {
       score -= 1.0;
-      warnings.push('Cauda sem contenção de borda (eiNumbers).');
+      warnings.push('Os 2 bilhetes finais devem conter contenção de borda (eiNumbers).');
     }
   }
 
-  // 5. Checa proporção Presentes/Ausentes na matriz 19 (14P+5A ou 13P+6A)
   const lastSet = new Set(lastDraw.numbers);
   const presInMat = matrix.filter((n) => lastSet.has(n)).length;
   if (matrix.length === 19 && presInMat !== 14 && presInMat !== 13) {
@@ -642,7 +649,8 @@ export function evaluateLotQuality(
     score: Number(Math.max(0, score).toFixed(1)),
     warnings,
   };
-}export function detectConsecutiveMatrixMisses(sorted: DrawRecord[]): number {
+}
+export function detectConsecutiveMatrixMisses(sorted: DrawRecord[]): number {
   if (sorted.length < 5) return 0;
   let misses = 0;
   for (let offset = 0; offset < 2; offset++) {
@@ -773,4 +781,3 @@ export function calculateEntrySelectivity(
 
   return base;
 }
-

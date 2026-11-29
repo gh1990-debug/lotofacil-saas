@@ -54,6 +54,11 @@ interface ModeResult {
    exclusionPattern: string;
    ticketBlocks: string[];
  };
+     lotQuality?: {
+   score: number;
+   warnings: string[];
+ };
+    
     
   };
   tickets: number[][];
@@ -1166,6 +1171,19 @@ export default function LotoEngineApp() {
                    {currentResult.analysis.anomalySummary.ticketBlocks.join(' | ')}
                  </div>
                )}
+                                    {currentResult.analysis.lotQuality && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem', paddingTop: '0.35rem', borderTop: '1px solid #3b1747', fontSize: '0.72rem' }}>
+                      <strong style={{ color: currentResult.analysis.lotQuality.score >= 9.5 ? '#4ade80' : '#fbbf24' }}>
+                        🏅 Qualidade Auditada do Lote: {currentResult.analysis.lotQuality.score.toFixed(1)} / 10.0
+                      </strong>
+                      {currentResult.analysis.lotQuality.warnings.length > 0 && (
+                        <span style={{ color: '#fca5a5', fontSize: '0.68rem' }}>
+                          {currentResult.analysis.lotQuality.warnings.join(' • ')}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                 </div>
                 {currentResult.tickets.length > 0 && (() => {
                   const mirrorSet = new Set(currentResult.analysis.mirrorCardIndices || []);

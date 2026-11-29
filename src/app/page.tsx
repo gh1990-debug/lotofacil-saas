@@ -469,7 +469,8 @@ export default function LotoEngineApp() {
   const currentResult = resultsByMode[mode];
   const latestDraw = draws.at(0);
   const nextContestNum = latestDraw ? latestDraw.contest_number + 1 : 1;
-  const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || TICKET_SIZE_METRICS.at(15) || { gainLabel: 'Base padrão (1x)', minPlanLabel: 'Todos' };
+  const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || { combos: 1, gainLabel: 'Base padrão (1x)', minPlanLabel: 'Todos', minRank: 1 };
+
   const sizeOptions = Array.of(15, 16, 17, 18, 19, 20);
 
   const upcomingEngineState: 'CACA' | 'CRUZEIRO' = (() => {

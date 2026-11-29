@@ -24,7 +24,7 @@ export interface PlanDefinition {
 export const SUPPORT_CONTACTS = {
   salesEmail: 'lotoenginesupport@gmail.com',
   supportEmail: 'lotoenginesupport@gmail.com',
-  whatsappGroupUrl: 'https://whatsapp.com',
+  whatsappGroupUrl: 'https://chat.whatsapp.com/DSs5KFGwuIPAvGLyF5LZbe?s=cl&p=a&iam=2',
   instagramUrl: '',
   facebookUrl: '',
 };
@@ -49,7 +49,6 @@ export const TICKET_SIZE_METRICS: Record<
   19: { combos: 3876, gainLabel: '+387.500% de cobertura (3.876x)', minPlanLabel: 'Anual', minRank: 5 },
   20: { combos: 15504, gainLabel: '+1.550.300% de cobertura (15.504x)', minPlanLabel: 'Anual', minRank: 5 },
 };
-
 export const SUBSCRIPTION_PLANS: PlanDefinition[] = [
   {
     id: 'free',

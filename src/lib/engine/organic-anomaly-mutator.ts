@@ -436,13 +436,27 @@ function mutateSingleTicket(
   anomId: string,
   allTickets: number[][],
   cardIdx: number,
-  preferOddAsym: boolean
+  preferOddAsym: boolean,
+  maxNonFixedCap: number
 ): number[] {
   const removable = baseCard
     .filter((n) => !fixedSet.has(n))
     .sort((a, b) => (scoreMap.get(a) || 0) - (scoreMap.get(b) || 0));
 
   if (removable.length < 2) return baseCard;
+
+  const respectsVarCap = (cand: number[]): boolean => {
+    if (allTickets.length < 4) return true;
+    for (const n of cand) {
+      if (fixedSet.has(n)) continue;
+      let count = 1;
+      for (let idx = 0; idx < allTickets.length; idx++) {
+        if (idx !== cardIdx && allTickets.at(idx)!.includes(n)) count++;
+      }
+      if (count > maxNonFixedCap) return false;
+    }
+    return true;
+  };
 
   if (anomId === 'ANOM-15' && eiPriority.length >= 2) {
     const ei1 = eiPriority.at(0)!;
@@ -458,6 +472,7 @@ function mutateSingleTicket(
         if (
           cand.length === 15 &&
           isTicketSane(cand) &&
+          respectsVarCap(cand) &&
           allTickets.every((o, idx) => idx === cardIdx || getHammingDistance(cand, o) >= 3)
         ) {
           return cand;
@@ -542,7 +557,7 @@ function mutateSingleTicket(
         .filter((n) => n !== drop)
         .concat(Array.of(add))
         .sort((a, b) => a - b);
-      if (!isTicketSane(next)) continue;
+      if (!isTicketSane(next) || !respectsVarCap(next)) continue;
       if (!allTickets.every((o, i) => i === cardIdx || getHammingDistance(next, o) >= 3)) {
         continue;
       }
@@ -563,7 +578,7 @@ function mutateSingleTicket(
           .filter((n) => n !== dropA && n !== dropB)
           .concat(Array.of(available.at(i)!, available.at(j)!))
           .sort((a, b) => a - b);
-        if (!isTicketSane(next)) continue;
+        if (!isTicketSane(next) || !respectsVarCap(next)) continue;
         if (!allTickets.every((o, idx) => idx === cardIdx || getHammingDistance(next, o) >= 3)) {
           continue;
         }
@@ -614,6 +629,7 @@ export function applyOrganicTicketAnomalies(
   const leadersTop9 = matrix.slice(0, 9);
   const oddInLeaders = leadersTop9.filter((n) => n % 2 !== 0).length;
   const preferOddAsym = oddInLeaders >= 5;
+  const maxNonFixedCap = K >= 4 ? Math.max(2, Math.floor(0.8 * K)) : K;
 
   const numAnomBlocks = K >= 15 ? Math.min(5, anomTotal) : Math.min(3, anomTotal);
   const blockSizes: number[] = [];
@@ -630,12 +646,15 @@ export function applyOrganicTicketAnomalies(
 
   for (let b = 0; b < blockSizes.length; b++) {
     let chosenId: string;
-    if (K >= 6 && b === 0) {
+    if (K >= 6 && blockSizes.length >= 2 && b === 1) {
+      chosenId = 'ANOM-02';
+    } else if (K >= 6 && blockSizes.length === 1 && b === 0) {
       chosenId = 'ANOM-02';
     } else if (K >= 8 && b === blockSizes.length - 1) {
       chosenId = 'ANOM-15';
     } else {
       const forbid = new Set(usedAnomIds);
+      if (K >= 6) forbid.add('ANOM-02');
       if (K >= 8) forbid.add('ANOM-15');
       chosenId = seededPickWeighted(
         ANOM_WEIGHTS,
@@ -667,7 +686,8 @@ export function applyOrganicTicketAnomalies(
         anomId,
         result,
         cursor,
-        preferOddAsym
+        preferOddAsym,
+        maxNonFixedCap
       );
       cursor++;
     }

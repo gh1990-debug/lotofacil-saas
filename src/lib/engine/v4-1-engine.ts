@@ -11,6 +11,7 @@ import {
   EngineParams,
   EngineResult,
   EngineRunOutput,
+  evaluateLotQuality,
   expandTicketSize,
   FRAME_SET,
   getAffinityBonus,
@@ -212,11 +213,14 @@ function selectCustomFixed(
   batch: number
 ): number[] {
   if (desiredCount <= 0) return [];
-  const eligible = matItems.filter((item) => !item.exhaustedBlocked);
-  const pool = eligible.length >= desiredCount ? eligible : matItems;
+  const safeCount = desiredCount === 1 ? 2 : desiredCount;
+  const eligible = matItems.filter(
+    (item) => !item.exhaustedBlocked && item.absence < 3
+  );
+  const pool = eligible.length >= safeCount ? eligible : matItems;
 
   const offset =
-    diversify && batch >= 2 && pool.length > desiredCount
+    diversify && batch >= 2 && pool.length > safeCount
       ? ((batch - 1) * 2) % pool.length
       : 0;
   const rotated =
@@ -226,7 +230,7 @@ function selectCustomFixed(
   const rowCounts = Array.of(0, 0, 0, 0, 0);
 
   for (const item of rotated) {
-    if (picked.length >= desiredCount) break;
+    if (picked.length >= safeCount) break;
     const r = getRow(item.num);
     if (rowCounts[r] < 2) {
       picked.push(item.num);
@@ -235,7 +239,7 @@ function selectCustomFixed(
   }
 
   for (const item of rotated) {
-    if (picked.length >= desiredCount) break;
+    if (picked.length >= safeCount) break;
     if (!picked.includes(item.num)) picked.push(item.num);
   }
 
@@ -359,6 +363,15 @@ function runCustomLabInternal(
     mirrorCardIndices = shield.mirrorCardIndices;
   }
 
+  const lotQuality = evaluateLotQuality(
+    processed15,
+    activeMatrix,
+    activeExcluded,
+    fixedNumbers,
+    lastDraw,
+    scores
+  );
+
   const mirrorSet = new Set(mirrorCardIndices);
   const finalTickets =
     S > 15
@@ -404,9 +417,16 @@ function runCustomLabInternal(
     bankrollSensor,
     exhaustedBlocked,
     entryAdvisory,
+    lotQuality,
   };
 
-  return { analysis, tickets: finalTickets, detailedTickets, entryAdvisory };
+  return {
+    analysis,
+    tickets: finalTickets,
+    detailedTickets,
+    entryAdvisory,
+    lotQuality,
+  };
 }
 function runPureGravitationalInternal(
   history: DrawRecord[],
@@ -513,6 +533,15 @@ function runPureGravitationalInternal(
     mirrorCardIndices = shield.mirrorCardIndices;
   }
 
+  const lotQuality = evaluateLotQuality(
+    processed15,
+    activeMatrix,
+    activeExcluded,
+    [],
+    lastDraw,
+    scores
+  );
+
   const mirrorSet = new Set(mirrorCardIndices);
   const finalTickets =
     S > 15
@@ -560,6 +589,7 @@ function runPureGravitationalInternal(
     exhaustedBlocked,
     entryAdvisory,
     anomalySummary,
+    lotQuality,
   };
 
   return {
@@ -568,6 +598,7 @@ function runPureGravitationalInternal(
     detailedTickets,
     entryAdvisory,
     anomalySummary,
+    lotQuality,
   };
 }
 export function runV41Engine(

@@ -255,7 +255,7 @@ export function DrawsTab({
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem', textAlign: 'center' }}>
                 <div style={{ padding: '0.5rem', borderRadius: '0.5rem', backgroundColor: '#faf5ff', border: '1px solid #d8b4fe' }}>
-                  <span style={{ display: 'block', fontSize: '0.66rem', color: '#581c87', fontWeight: 700 }}>Média Matriz 19</span>
+                  <span style={{ display: 'block', fontSize: '0.66rem', color: '#581c87', fontWeight: 700 }}>Média Matriz Dinâmica</span>
                   <strong style={{ fontSize: '0.9rem', color: '#6b21a8' }}>
                     {analysisEngine === 'elastic' ? auditSummary.elasticAvgMatrixHits : auditSummary.pureAvgMatrixHits} / 15 pts
                   </strong>
@@ -359,7 +359,7 @@ export function DrawsTab({
                         {detail.state === 'CACA' ? '🔥 Modo Caça' : '🌊 Modo Cruzeiro'}
                       </strong>
                       <span style={{ fontSize: '0.74rem', fontWeight: 700, color: detail.matrixHits >= 12 ? '#15803d' : '#b45309' }}>
-                        🧬 Matriz 19: {detail.matrixHits}/15 acertos
+                        🧬 Matriz {detail.matrix19.length}: {detail.matrixHits}/15 acertos
                         {detail.fixedNumbers.length > 0
                           ? ` • 📌 Fixas: ${detail.fixedHits.length}/${detail.fixedNumbers.length}`
                           : ''}
@@ -420,6 +420,7 @@ export function DrawsTab({
                           })}
                         </div>
                       </div>
+
                       {detail.fixedNumbers.length > 0 && (
                         <div>
                           <strong style={{ display: 'block', marginBottom: '0.3rem', color: '#b45309' }}>
@@ -451,7 +452,7 @@ export function DrawsTab({
 
                       <div>
                         <strong style={{ display: 'block', marginBottom: '0.3rem', color: '#b91c1c' }}>
-                          ✂️ Auditoria das 6 Excluídas (Verde = corte certeiro | Vermelho = escapou):
+                          ✂️ Auditoria das {detail.excluded6.length} Excluídas (Verde = corte certeiro | Vermelho = escapou):
                         </strong>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
                           {detail.excluded6.map((n) => {

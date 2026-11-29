@@ -67,14 +67,22 @@ function selectSniperFixed(
 
   const anchor: number[] = [];
   const rowCounts = Array.of(0, 0, 0, 0, 0);
+  let absentFixedCount = 0;
+
+  const canPickItem = (item: ScoredNumber): boolean => {
+    const r = getRow(item.num);
+    if (rowCounts[r] >= maxPerRow) return false;
+    if (!item.wasPresent && absentFixedCount >= 1) return false;
+    return true;
+  };
 
   if (diversify && batch >= 2 && keepTopCount > 0) {
     for (const item of pool) {
       if (anchor.length >= keepTopCount) break;
-      const r = getRow(item.num);
-      if (rowCounts[r] < maxPerRow) {
+      if (canPickItem(item)) {
         anchor.push(item.num);
-        rowCounts[r]++;
+        rowCounts[getRow(item.num)]++;
+        if (!item.wasPresent) absentFixedCount++;
       }
     }
   }
@@ -92,17 +100,20 @@ function selectSniperFixed(
   const picked = [...anchor];
   for (const item of rotated) {
     if (picked.length >= safeCount) break;
-    const r = getRow(item.num);
-    if (rowCounts[r] < maxPerRow) {
+    if (canPickItem(item)) {
       picked.push(item.num);
-      rowCounts[r]++;
+      rowCounts[getRow(item.num)]++;
+      if (!item.wasPresent) absentFixedCount++;
     }
   }
 
   if (picked.length < safeCount) {
     for (const item of pool) {
       if (picked.length >= safeCount) break;
-      if (!picked.includes(item.num)) picked.push(item.num);
+      if (!picked.includes(item.num) && (item.wasPresent || absentFixedCount < 1)) {
+        picked.push(item.num);
+        if (!item.wasPresent) absentFixedCount++;
+      }
     }
   }
 
@@ -176,8 +187,8 @@ function selectComplementSetCover(
   const coveredTriples = new Set<number>();
 
   const coreLimit = Math.ceil(0.8 * K);
-  const strictCap = K >= 4 ? Math.max(2, Math.ceil(0.85 * K)) : K;
-  const relaxedCap = K >= 4 ? Math.max(2, Math.ceil(0.92 * K)) : K;
+  const strictCap = K >= 4 ? Math.max(2, Math.floor(0.8 * K)) : K;
+  const relaxedCap = K >= 4 ? Math.min(K - 1, Math.ceil(0.85 * K)) : K;
   let elasticStartIndex = coreLimit;
 
   for (let i = 0; i < K; i++) {
@@ -187,7 +198,7 @@ function selectComplementSetCover(
       { useCore: wantCore, cap: relaxedCap, hamming: 3 },
       { useCore: false, cap: relaxedCap, hamming: 3 },
       { useCore: false, cap: relaxedCap, hamming: 2 },
-      { useCore: false, cap: K, hamming: 2 }
+      { useCore: false, cap: K - 1, hamming: 2 }
     );
 
     let chosenItem: (typeof enriched)[number] | null = null;
@@ -202,7 +213,7 @@ function selectComplementSetCover(
 
         let capOk = true;
         for (const v of item.cardVars) {
-          if (!fixedSet.has(v) && (varFreq.get(v) || 0) + 1 > tier.cap) {
+          if (!fixedSet.has(v) && (varFreq.get(v) || 0) + 1 > Math.max(1, tier.cap)) {
             capOk = false;
             break;
           }
@@ -282,7 +293,7 @@ export function runSniper15Engine(
   const targetConcurso = lastDraw.contest_number + 1;
 
   if (regime !== 'CACA') {
-    const preview = buildStratifiedMatrix(lastDraw, scores, 18, 3, 4);
+    const preview = buildStratifiedMatrix(lastDraw, scores, 19, 2, 4);
     const blockedAdvisory = {
       ...entryAdvisory,
       headline: '🔒 SNIPER15 BLOQUEADO (AGUARDANDO MODO CAÇA)',
@@ -318,114 +329,67 @@ export function runSniper15Engine(
       entryAdvisory: blockedAdvisory,
     };
   }
+  // Sniper15 opera em CACA com Matriz de 20 dezenas (matrix19 + 1a de eiNumbers)
   let activeMatrix: number[] = [];
   let activeExcluded: number[] = [];
-  let fixedNumbers: number[] = [];
   let leaders: number[] = [];
   let satellites: number[] = [];
   let eiNumbers: number[] = [];
-  let raw15: number[][] = [];
-  let elasticStartIndex = Math.ceil(0.8 * K);
-  let mirrorRatio = 0;
   let exclusionPattern = 'Clássico';
 
-  if (K <= 15) {
-    const cutP = avgRep2 >= 10.0 ? 1 : 2;
-    const cutA = avgRep2 >= 10.0 ? 6 : 5;
-    if (params.disableAnomalies) {
-      const built = buildStratifiedMatrix(lastDraw, scores, 18, cutP, cutA);
-      activeMatrix = built.matrix;
-      activeExcluded = built.excluded;
-      leaders = built.leaders;
-      satellites = built.satellites;
-      eiNumbers = built.eiNumbers;
-    } else {
-      const org = applyOrganicExclusionAnomalies(
-        lastDraw.numbers,
-        prevDraw.numbers,
-        scores,
-        18,
-        cutP,
-        cutA,
-        targetConcurso
-      );
-      activeMatrix = org.matrix;
-      activeExcluded = org.excluded;
-      leaders = org.leaders;
-      satellites = org.satellites;
-      eiNumbers = org.eiNumbers;
-      exclusionPattern = org.appliedExclusionAnomaly;
-    }
-
-    const matItems = activeMatrix.map((n) => scoreObjMap.get(n)!);
-    fixedNumbers = selectSniperFixed(matItems, 4, 2, 2, diversify, batch);
-    const vars14 = activeMatrix.filter((d) => !fixedNumbers.includes(d));
-    const varCombos = generateCombinations(vars14, 11);
-    const allCandidates = varCombos.map((vc) =>
-      [...fixedNumbers, ...vc].sort((a, b) => a - b)
+  if (params.disableAnomalies) {
+    const built19 = buildStratifiedMatrix(lastDraw, scores, 19, 1, 5);
+    const rescued = built19.eiNumbers.at(0) || built19.excluded.at(0)!;
+    const matItems20 = [...built19.matItems, scoreObjMap.get(rescued)!].sort(
+      (a, b) => b.score - a.score || a.num - b.num
     );
-
-    const cover = selectComplementSetCover(
-      allCandidates,
-      vars14,
-      fixedNumbers,
-      scoreMap,
-      K
-    );
-    raw15 = cover.tickets;
-    elasticStartIndex = cover.elasticStartIndex;
-
-    if (K === 15 || (K >= 6 && K <= 14 && Boolean(params.useMirrorShield))) {
-      mirrorRatio = 0.2;
-    }
+    activeMatrix = matItems20.map((i) => i.num);
+    activeExcluded = built19.excluded.filter((n) => n !== rescued);
+    leaders = activeMatrix.slice(0, 9);
+    satellites = activeMatrix.slice(9);
+    eiNumbers = activeExcluded.slice(0, 2);
   } else {
-    if (params.disableAnomalies) {
-      const built19 = buildStratifiedMatrix(lastDraw, scores, 19, 1, 5);
-      const matItems20 = [...built19.matItems, built19.excItems.at(0)!].sort(
-        (a, b) => b.score - a.score || a.num - b.num
-      );
-      activeMatrix = matItems20.map((i) => i.num);
-      activeExcluded = built19.excluded.slice(1);
-      leaders = activeMatrix.slice(0, 9);
-      satellites = activeMatrix.slice(9);
-      eiNumbers = activeExcluded.slice(0, 2);
-    } else {
-      const org = applyOrganicExclusionAnomalies(
-        lastDraw.numbers,
-        prevDraw.numbers,
-        scores,
-        20,
-        1,
-        5,
-        targetConcurso
-      );
-      activeMatrix = org.matrix;
-      activeExcluded = org.excluded;
-      leaders = org.leaders;
-      satellites = org.satellites;
-      eiNumbers = org.eiNumbers;
-      exclusionPattern = org.appliedExclusionAnomaly;
-    }
-
-    const matItems20 = activeMatrix.map((n) => scoreObjMap.get(n)!);
-    fixedNumbers = selectSniperFixed(matItems20, 3, 1, 1, diversify, batch);
-    const vars17 = activeMatrix.filter((d) => !fixedNumbers.includes(d));
-    const varCombos = generateCombinations(vars17, 12);
-    const allCandidates = varCombos.map((vc) =>
-      [...fixedNumbers, ...vc].sort((a, b) => a - b)
+    const org = applyOrganicExclusionAnomalies(
+      lastDraw.numbers,
+      prevDraw.numbers,
+      scores,
+      20,
+      1,
+      5,
+      targetConcurso
     );
-
-    const cover = selectComplementSetCover(
-      allCandidates,
-      vars17,
-      fixedNumbers,
-      scoreMap,
-      K
-    );
-    raw15 = cover.tickets;
-    elasticStartIndex = cover.elasticStartIndex;
-    mirrorRatio = 0.2;
+    activeMatrix = org.matrix;
+    activeExcluded = org.excluded;
+    leaders = org.leaders;
+    satellites = org.satellites;
+    eiNumbers = org.eiNumbers;
+    exclusionPattern = org.appliedExclusionAnomaly;
   }
+
+  const matItems20 = activeMatrix.map((n) => scoreObjMap.get(n)!);
+  const fixedNumbers =
+    K <= 15
+      ? selectSniperFixed(matItems20, 4, 2, 2, diversify, batch)
+      : selectSniperFixed(matItems20, 3, 1, 1, diversify, batch);
+
+  const varsPool = activeMatrix.filter((d) => !fixedNumbers.includes(d));
+  const neededVars = 15 - fixedNumbers.length;
+  const varCombos = generateCombinations(varsPool, neededVars);
+  const allCandidates = varCombos.map((vc) =>
+    [...fixedNumbers, ...vc].sort((a, b) => a - b)
+  );
+
+  const cover = selectComplementSetCover(
+    allCandidates,
+    varsPool,
+    fixedNumbers,
+    scoreMap,
+    K
+  );
+  const raw15 = cover.tickets;
+  const elasticStartIndex = cover.elasticStartIndex;
+  const mirrorRatio =
+    K >= 15 || (K >= 6 && K <= 14 && Boolean(params.useMirrorShield)) ? 0.2 : 0;
   let mutated15 = raw15;
   let ticketBlocks: string[] = ['Clássico (100%)'];
   if (!params.disableAnomalies && raw15.length >= 2) {

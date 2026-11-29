@@ -47,7 +47,7 @@ function parseSmartNumbers(raw: string): number[] {
 
 function parseBrDate(raw: string): string {
   const parts = String(raw || '').split('/');
-  if (parts.length === 3) return `${parts[2]}-${parts[1]}-${parts[0]}`;
+  if (parts.length === 3) return `${parts.at(2)}-${parts.at(1)}-${parts.at(0)}`;
   return new Date().toISOString().slice(0, 10);
 }
 export function DrawsTab({
@@ -420,7 +420,6 @@ export function DrawsTab({
                           })}
                         </div>
                       </div>
-
                       {detail.fixedNumbers.length > 0 && (
                         <div>
                           <strong style={{ display: 'block', marginBottom: '0.3rem', color: '#b45309' }}>

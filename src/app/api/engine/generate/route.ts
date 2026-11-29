@@ -49,8 +49,7 @@ export async function POST(request: Request) {
     const paywallEnabled = Boolean(settings?.paywall_enabled);
     const baseBetCost = Number(settings?.base_bet_cost ?? 3.5);
     const currentPlan = getPlanById(profile?.plan_tier || 'free');
-
-      if (!isAdmin && currentPlan.id === 'free') {
+    if (!isAdmin && currentPlan.id === 'free') {
       return NextResponse.json(
         {
           success: false,
@@ -108,7 +107,6 @@ export async function POST(request: Request) {
         { status: 403 }
       );
     }
-
     const maxAllowedTickets = isAdmin ? 100 : currentPlan.maxTicketsPerClick;
     if (requestedCount > maxAllowedTickets) {
       return NextResponse.json(
@@ -131,7 +129,7 @@ export async function POST(request: Request) {
       );
     }
 
-      const { data: draws, error: drawsError } = await supabase
+    const { data: draws, error: drawsError } = await supabase
       .from('draws')
       .select('contest_number, numbers')
       .order('contest_number', { ascending: true });
@@ -167,11 +165,9 @@ export async function POST(request: Request) {
         batchNumber
       );
     }
-
     if (saveToLedger && output.tickets.length > 0) {
-      const defaultMetric = TICKET_SIZE_METRICS;
-      const sizeMetric = TICKET_SIZE_METRICS[requestedSize] || defaultMetric;
-      const singleTicketCost = Number((sizeMetric.combos * baseBetCost).toFixed(2));
+      const combosCount = TICKET_SIZE_METRICS[requestedSize]?.combos ?? 1;
+      const singleTicketCost = Number((combosCount * baseBetCost).toFixed(2));
       const totalCost = Number((output.tickets.length * singleTicketCost).toFixed(2));
 
       let { data: activeCycle } = await supabase

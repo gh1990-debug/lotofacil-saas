@@ -45,6 +45,11 @@ export interface AnomalySummary {
   ticketBlocks: string[];
 }
 
+export interface LotQualityReport {
+  score: number;
+  warnings: string[];
+}
+
 export interface TicketOutput {
   numbers: number[];
   layer: 'Núcleo' | 'Banda Elástica' | 'Espelho ei';
@@ -79,6 +84,7 @@ export interface EngineAnalysisResult {
   exhaustedBlocked: number[];
   entryAdvisory: EntryAdvisory;
   anomalySummary?: AnomalySummary;
+  lotQuality?: LotQualityReport;
 }
 
 export interface EngineRunOutput {
@@ -87,6 +93,7 @@ export interface EngineRunOutput {
   detailedTickets?: TicketOutput[];
   entryAdvisory: EntryAdvisory;
   anomalySummary?: AnomalySummary;
+  lotQuality?: LotQualityReport;
 }
 
 export type EngineResult = EngineRunOutput;
@@ -364,28 +371,49 @@ export function buildStratifiedMatrix(
   cutP: number,
   cutA: number
 ) {
+  let safeCutP = cutP;
+  let safeCutA = cutA;
+  if (targetSize === 18) {
+    safeCutP = 3;
+    safeCutA = 4;
+  } else if (targetSize === 17 && safeCutP + safeCutA !== 8) {
+    safeCutP = 3;
+    safeCutA = 5;
+  }
+
   const lastSet = new Set(lastDraw.numbers);
   const groupP = scores.filter((s) => lastSet.has(s.num));
   const groupA = scores.filter((s) => !lastSet.has(s.num));
 
-  const keepP = groupP.slice(0, Math.max(0, groupP.length - cutP));
-  const dropP = groupP.slice(Math.max(0, groupP.length - cutP));
-  const keepA = groupA.slice(0, Math.max(0, groupA.length - cutA));
-  const dropA = groupA.slice(Math.max(0, groupA.length - cutA));
+  const keepP = groupP.slice(0, Math.max(0, groupP.length - safeCutP));
+  const dropP = groupP.slice(Math.max(0, groupP.length - safeCutP));
+  const keepA = groupA.slice(0, Math.max(0, groupA.length - safeCutA));
+  const dropA = groupA.slice(Math.max(0, groupA.length - safeCutA));
 
   const matItems = [...keepP, ...keepA].sort((a, b) => b.score - a.score || a.num - b.num);
   const excItems = [...dropP, ...dropA].sort((a, b) => b.score - a.score || a.num - b.num);
 
+  // Trava Anti-Extermínio de Linha + Trava Espacial (min 3 dezenas por linha)
   let guard = 0;
-  while (guard < 20) {
+  while (guard < 25) {
     guard++;
     const rowCounts = Array.of(0, 0, 0, 0, 0);
+    const presentCutByRow = Array.of(0, 0, 0, 0, 0);
     for (const item of matItems) rowCounts[getRow(item.num)]++;
+    for (const item of excItems) {
+      if (item.wasPresent) presentCutByRow[getRow(item.num)]++;
+    }
 
-    const deficientRow = rowCounts.findIndex((c) => c <= 2);
+    const overCutRow = presentCutByRow.findIndex((c) => c >= 3);
+    const deficientRow =
+      overCutRow !== -1 ? overCutRow : rowCounts.findIndex((c) => c <= 2);
     if (deficientRow === -1) break;
 
-    const promoteIdx = excItems.findIndex((item) => getRow(item.num) === deficientRow);
+    const promoteIdx = excItems.findIndex(
+      (item) =>
+        getRow(item.num) === deficientRow &&
+        (overCutRow === -1 || item.wasPresent)
+    );
     if (promoteIdx === -1) break;
 
     const candidatePromote = excItems.at(promoteIdx)!;
@@ -393,17 +421,11 @@ export function buildStratifiedMatrix(
 
     for (let i = matItems.length - 1; i >= 0; i--) {
       const m = matItems.at(i)!;
-      if (rowCounts[getRow(m.num)] >= 4 && m.wasPresent === candidatePromote.wasPresent) {
+      const rM = getRow(m.num);
+      const safeRow = overCutRow !== -1 ? presentCutByRow[rM] <= 1 : rowCounts[rM] >= 4;
+      if (safeRow && m.wasPresent === candidatePromote.wasPresent) {
         demoteIdx = i;
         break;
-      }
-    }
-    if (demoteIdx === -1) {
-      for (let i = matItems.length - 1; i >= 0; i--) {
-        if (rowCounts[getRow(matItems.at(i)!.num)] >= 4) {
-          demoteIdx = i;
-          break;
-        }
       }
     }
     if (demoteIdx === -1) break;
@@ -422,7 +444,10 @@ export function buildStratifiedMatrix(
   const leaderCount = targetSize === 17 ? 8 : 9;
   const leaders = matrix.slice(0, leaderCount);
   const satellites = matrix.slice(leaderCount);
-  const eiNumbers = excluded.slice(0, 2);
+  const eiNumbers = [...excItems]
+    .sort((a, b) => Number(b.wasPresent) - Number(a.wasPresent) || b.score - a.score)
+    .slice(0, 2)
+    .map((i) => i.num);
 
   return { matrix, leaders, satellites, excluded, eiNumbers, matItems, excItems };
 }
@@ -523,6 +548,83 @@ export function expandTicketSize(
   });
 }
 
+export function evaluateLotQuality(
+  tickets: number[][],
+  matrix: number[],
+  excluded: number[],
+  fixedNumbers: number[],
+  lastDraw: DrawRecord,
+  scores?: ScoredNumber[]
+): LotQualityReport {
+  let score = 10.0;
+  const warnings: string[] = [];
+  if (tickets.length === 0) return { score: 0, warnings: ['Nenhum bilhete gerado.'] };
+
+  // 1. Checa assimetria par/ímpar (9I/6P ou 6I/9P) quando K >= 6
+  if (tickets.length >= 6) {
+    const asymCount = tickets.filter((t) => {
+      const odd = t.slice(0, 15).filter((n) => n % 2 !== 0).length;
+      return odd === 9 || odd === 6;
+    }).length;
+    if (asymCount === 0) {
+      score -= 1.5;
+      warnings.push('0% dos bilhetes possuem assimetria 9I/6P ou 6I/9P.');
+    }
+  }
+
+  // 2. Checa fixa única isolada ou fixa em jejum >= 3
+  if (fixedNumbers.length === 1) {
+    score -= 1.5;
+    warnings.push('Fixa única isolada detectada (proibido).');
+  }
+  if (scores && fixedNumbers.length > 0) {
+    const sMap = new Map<number, ScoredNumber>(scores.map((s) => [s.num, s]));
+    const coldFixed = fixedNumbers.filter((f) => (sMap.get(f)?.absence || 0) >= 3);
+    if (coldFixed.length > 0) {
+      score -= 1.5;
+      warnings.push(`Fixa(s) com jejum >= 3 jogos: ${coldFixed.join(', ')}.`);
+    }
+  }
+
+  // 3. Checa colisão Hamming < 3 entre qualquer par do lote
+  let hammingCollision = false;
+  for (let i = 0; i < tickets.length - 1 && !hammingCollision; i++) {
+    for (let j = i + 1; j < tickets.length; j++) {
+      if (getHammingDistance(tickets.at(i)!, tickets.at(j)!) < 3) {
+        hammingCollision = true;
+        break;
+      }
+    }
+  }
+  if (hammingCollision) {
+    score -= 1.5;
+    warnings.push('Colisão Hamming < 3 detectada entre bilhetes.');
+  }
+
+  // 4. Checa contenção de borda (eiNumbers) na cauda quando K >= 8
+  if (tickets.length >= 8 && excluded.length >= 1) {
+    const excSet = new Set(excluded);
+    const tail = tickets.slice(-2);
+    const hasEdge = tail.some((t) => t.some((n) => excSet.has(n)));
+    if (!hasEdge) {
+      score -= 1.0;
+      warnings.push('Cauda sem contenção de borda (eiNumbers).');
+    }
+  }
+
+  // 5. Checa proporção Presentes/Ausentes na matriz
+  const lastSet = new Set(lastDraw.numbers);
+  const presInMat = matrix.filter((n) => lastSet.has(n)).length;
+  if (matrix.length === 18 && presInMat !== 12) {
+    score -= 0.5;
+    warnings.push(`Matriz 18 fora da proporção 12P+6A (${presInMat}P).`);
+  }
+
+  return {
+    score: Number(Math.max(0, score).toFixed(1)),
+    warnings,
+  };
+}
 export function detectConsecutiveMatrixMisses(sorted: DrawRecord[]): number {
   if (sorted.length < 5) return 0;
   let misses = 0;

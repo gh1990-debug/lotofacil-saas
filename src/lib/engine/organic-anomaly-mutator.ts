@@ -744,5 +744,7 @@ export function applyOrganicTicketAnomalies(
     }
   }
 
-  return { tickets: result, appliedBlocks };
+    const sortedResult = result.map((card) => [...card].sort((a, b) => a - b));
+  return { tickets: sortedResult, appliedBlocks };
 }
+

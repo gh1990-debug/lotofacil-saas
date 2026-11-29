@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { LegalModal } from '@/components/LegalModal';
 import { InstallAppBanner } from '@/components/InstallAppBanner';
+import { WhatsappGroupModal } from '@/components/WhatsappGroupModal';
 import {
   formatBRL,
   PAID_SUBSCRIPTION_PLANS,
@@ -25,6 +26,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
   const [paymentMethod, setPaymentMethod] = useState<'card_recurring' | 'pix'>('pix');
   const [showAllPlans, setShowAllPlans] = useState(false);
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy' | 'responsible' | null>(null);
+  const [waModalOpen, setWaModalOpen] = useState(false);
 
   const [fullName, setFullName] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
@@ -34,7 +36,6 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
   const [feedback, setFeedback] = useState<{ type: 'err' | 'ok'; text: string } | null>(null);
 
   const [spotsMap, setSpotsMap] = useState<Record<string, number>>({});
-
   useEffect(() => {
     try {
       const savedRaw = localStorage.getItem(SPOTS_STORAGE_KEY);
@@ -150,10 +151,10 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
   const visiblePlans = showAllPlans
     ? PAID_SUBSCRIPTION_PLANS
     : PAID_SUBSCRIPTION_PLANS.filter((p) => p.featuredInTop3);
-
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', padding: '1.5rem 1rem 3rem 1rem', backgroundImage: 'radial-gradient(circle at top, #360940 0%, #07050a 55%)' }}>
       <InstallAppBanner />
+      <WhatsappGroupModal isOpen={waModalOpen} onClose={() => setWaModalOpen(false)} />
       <LegalModal
         isOpen={legalTab !== null}
         initialTab={legalTab || 'terms'}
@@ -257,13 +258,12 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
             )}
           </div>
         </div>
-
-                {SUPPORT_CONTACTS.whatsappGroupUrl && (
-          <a
-            href={SUPPORT_CONTACTS.whatsappGroupUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+        {SUPPORT_CONTACTS.whatsappInviteCode && (
+          <button
+            type="button"
+            onClick={() => setWaModalOpen(true)}
             style={{
+              width: '100%',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -271,8 +271,9 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
               borderRadius: '0.85rem',
               backgroundColor: '#f0fdf4',
               border: '1.5px solid #16a34a',
-              textDecoration: 'none',
               color: '#14532d',
+              cursor: 'pointer',
+              textAlign: 'left',
             }}
           >
             <div>
@@ -286,7 +287,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
             <span style={{ backgroundColor: '#16a34a', color: '#fff', padding: '0.35rem 0.65rem', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800, flexShrink: 0 }}>
               Entrar →
             </span>
-          </a>
+          </button>
         )}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>

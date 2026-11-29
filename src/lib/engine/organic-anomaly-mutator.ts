@@ -14,18 +14,23 @@ const DIAG_SET = new Set(Array.of(1, 7, 13, 19, 25, 5, 9, 17, 21));
 
 function seededPickWeighted(
   items: Array<{ id: string; weight: number }>,
-  seedBase: number
+  seedBase: number,
+  excludeIds?: Set<string>
 ): string {
-  const totalWeight = items.reduce((acc, it) => acc + it.weight, 0);
+  const pool = excludeIds
+    ? items.filter((it) => !excludeIds.has(it.id))
+    : items;
+  const active = pool.length > 0 ? pool : items;
+  const totalWeight = active.reduce((acc, it) => acc + it.weight, 0);
   let s = Math.abs(Math.imul(seedBase, 1664525) + 1013904223) % 4294967296;
   s = Math.abs(Math.imul(s, 22695477) + 1) % 4294967296;
   const roll = (s / 4294967296) * totalWeight;
   let acc = 0;
-  for (const it of items) {
+  for (const it of active) {
     acc += it.weight;
     if (roll <= acc) return it.id;
   }
-  return items.at(0)!.id;
+  return active.at(0)!.id;
 }
 
 const EXCL_WEIGHTS = Array.of(
@@ -68,27 +73,47 @@ function swapBoundaryNumbers(
   excSet: Set<number>,
   scoreMap: Map<number, number>,
   protectedTop: Set<number>,
+  lastSet: Set<number>,
   wantToExclude: (n: number) => boolean,
   canPromote: (n: number) => boolean,
   maxSwaps: number
 ) {
   let swaps = 0;
   while (swaps < maxSwaps) {
+    const presCutByRow = Array.of(0, 0, 0, 0, 0);
+    for (const e of excSet) {
+      if (lastSet.has(e)) presCutByRow[getRow(e)]++;
+    }
+
     const outCands = Array.from(matSet)
-      .filter((n) => !protectedTop.has(n) && wantToExclude(n))
+      .filter((n) => {
+        if (protectedTop.has(n) || !wantToExclude(n)) return false;
+        if (lastSet.has(n) && presCutByRow[getRow(n)] >= 2) return false;
+        return true;
+      })
       .sort((a, b) => (scoreMap.get(a) || 0) - (scoreMap.get(b) || 0));
 
-    const inCands = Array.from(excSet)
-      .filter((n) => canPromote(n))
-      .sort((a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0));
+    let chosenOut = -1;
+    let chosenIn = -1;
 
-    if (outCands.length === 0 || inCands.length === 0) break;
-    const drop = outCands.at(0)!;
-    const add = inCands.at(0)!;
-    matSet.delete(drop);
-    excSet.add(drop);
-    excSet.delete(add);
-    matSet.add(add);
+    for (const drop of outCands) {
+      const samePresence = lastSet.has(drop);
+      const inCands = Array.from(excSet)
+        .filter((n) => lastSet.has(n) === samePresence && canPromote(n))
+        .sort((a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0));
+
+      if (inCands.length > 0) {
+        chosenOut = drop;
+        chosenIn = inCands.at(0)!;
+        break;
+      }
+    }
+
+    if (chosenOut === -1 || chosenIn === -1) break;
+    matSet.delete(chosenOut);
+    excSet.add(chosenOut);
+    excSet.delete(chosenIn);
+    matSet.add(chosenIn);
     swaps++;
   }
 }
@@ -129,9 +154,7 @@ export function applyOrganicExclusionAnomalies(
 
   const scoreMap = new Map<number, number>(scores.map((s) => [s.num, s.score]));
   const scoreObjMap = new Map<number, NumberScore>(scores.map((s) => [s.num, s]));
-  const protectedTop = new Set<number>(
-    scores.slice(0, 7).map((s) => s.num)
-  );
+  const protectedTop = new Set<number>(scores.slice(0, 7).map((s) => s.num));
   const lastSet = new Set<number>(lastDraw);
   const prevSet = new Set<number>(prevDraw);
 
@@ -145,6 +168,7 @@ export function applyOrganicExclusionAnomalies(
         excSet,
         scoreMap,
         protectedTop,
+        lastSet,
         doubleAbsent,
         (n) => !doubleAbsent(n),
         3 - currDouble
@@ -157,8 +181,9 @@ export function applyOrganicExclusionAnomalies(
       excSet,
       scoreMap,
       protectedTop,
+      lastSet,
       (n) => lastSet.has(n) && (halfLow ? n <= 13 : n >= 13),
-      (n) => !lastSet.has(n),
+      (n) => lastSet.has(n) && (halfLow ? n > 13 : n < 13),
       2
     );
   } else if (anomalyId === 'EXCL-03' || anomalyId === 'EXCL-04') {
@@ -167,6 +192,7 @@ export function applyOrganicExclusionAnomalies(
       excSet,
       scoreMap,
       protectedTop,
+      lastSet,
       (n) => excSet.has(n - 1) || excSet.has(n + 1),
       (n) => !excSet.has(n - 1) && !excSet.has(n + 1),
       2
@@ -179,6 +205,7 @@ export function applyOrganicExclusionAnomalies(
       excSet,
       scoreMap,
       protectedTop,
+      lastSet,
       (n) => (cutOdd ? n % 2 !== 0 : n % 2 === 0),
       (n) => (cutOdd ? n % 2 === 0 : n % 2 !== 0),
       2
@@ -190,6 +217,7 @@ export function applyOrganicExclusionAnomalies(
       excSet,
       scoreMap,
       protectedTop,
+      lastSet,
       (n) => (topHalf ? getRow(n) <= 1 : getRow(n) >= 3),
       (n) => (topHalf ? getRow(n) >= 2 : getRow(n) <= 2),
       2
@@ -210,6 +238,7 @@ export function applyOrganicExclusionAnomalies(
       excSet,
       scoreMap,
       protectedTop,
+      lastSet,
       (n) => getRow(n) !== bestRow,
       (n) => getRow(n) === bestRow,
       3
@@ -230,6 +259,7 @@ export function applyOrganicExclusionAnomalies(
       excSet,
       scoreMap,
       protectedTop,
+      lastSet,
       (n) => getCol(n) !== bestCol,
       (n) => getCol(n) === bestCol,
       3
@@ -241,6 +271,7 @@ export function applyOrganicExclusionAnomalies(
       excSet,
       scoreMap,
       protectedTop,
+      lastSet,
       (n) => (scoreObjMap.get(n)?.streak || 0) >= 4,
       (n) => (scoreObjMap.get(n)?.streak || 0) <= 1,
       2
@@ -251,6 +282,7 @@ export function applyOrganicExclusionAnomalies(
       excSet,
       scoreMap,
       protectedTop,
+      lastSet,
       (n) => MIOLO_SET.has(n),
       (n) => !MIOLO_SET.has(n),
       2
@@ -262,6 +294,7 @@ export function applyOrganicExclusionAnomalies(
       excSet,
       scoreMap,
       protectedTop,
+      lastSet,
       (n) => (lowTail ? n <= 10 : n >= 16),
       (n) => (lowTail ? n > 10 : n < 16),
       2
@@ -272,6 +305,7 @@ export function applyOrganicExclusionAnomalies(
       excSet,
       scoreMap,
       protectedTop,
+      lastSet,
       (n) => {
         const abs = scoreObjMap.get(n)?.absence || 0;
         return abs === 1 || abs === 2;
@@ -295,6 +329,7 @@ export function applyOrganicExclusionAnomalies(
       excSet,
       scoreMap,
       protectedTop,
+      lastSet,
       (n) => getRow(n) === coldRow,
       (n) => getRow(n) !== coldRow,
       2
@@ -315,6 +350,7 @@ export function applyOrganicExclusionAnomalies(
       excSet,
       scoreMap,
       protectedTop,
+      lastSet,
       (n) => getCol(n) === coldCol,
       (n) => getCol(n) !== coldCol,
       2
@@ -325,6 +361,7 @@ export function applyOrganicExclusionAnomalies(
       excSet,
       scoreMap,
       protectedTop,
+      lastSet,
       (n) => CORNERS_SET.has(n) || DIAG_SET.has(n),
       (n) => !CORNERS_SET.has(n) && !DIAG_SET.has(n),
       2
@@ -338,13 +375,16 @@ export function applyOrganicExclusionAnomalies(
     (a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0) || a - b
   );
   const leaderCount = targetMatrixSize === 17 ? 8 : 9;
+  const eiNumbers = [...excluded]
+    .sort((a, b) => Number(lastSet.has(b)) - Number(lastSet.has(a)) || (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0))
+    .slice(0, 2);
 
   return {
     matrix,
     leaders: matrix.slice(0, leaderCount),
     satellites: matrix.slice(leaderCount),
     excluded,
-    eiNumbers: excluded.slice(0, 2),
+    eiNumbers,
     appliedExclusionAnomaly: anomalyId,
   };
 }
@@ -389,13 +429,14 @@ function isTicketSane(card: number[]): boolean {
 function mutateSingleTicket(
   baseCard: number[],
   matrix: number[],
-  excluded: number[],
+  eiPriority: number[],
   fixedSet: Set<number>,
   scoreMap: Map<number, number>,
   scoreObjMap: Map<number, NumberScore>,
   anomId: string,
   allTickets: number[][],
-  cardIdx: number
+  cardIdx: number,
+  preferOddAsym: boolean
 ): number[] {
   const removable = baseCard
     .filter((n) => !fixedSet.has(n))
@@ -403,20 +444,25 @@ function mutateSingleTicket(
 
   if (removable.length < 2) return baseCard;
 
-  if (anomId === 'ANOM-15' && excluded.length >= 2) {
-    const drop1 = removable.at(0)!;
-    const drop2 = removable.at(1)!;
-    const cand = baseCard
-      .filter((n) => n !== drop1 && n !== drop2)
-      .concat(Array.of(excluded.at(0)!, excluded.at(1)!))
-      .sort((a, b) => a - b);
-    const uniq = Array.from(new Set(cand));
-    if (
-      uniq.length === 15 &&
-      isTicketSane(uniq) &&
-      allTickets.every((o, i) => i === cardIdx || getHammingDistance(uniq, o) >= 3)
-    ) {
-      return uniq;
+  if (anomId === 'ANOM-15' && eiPriority.length >= 2) {
+    const ei1 = eiPriority.at(0)!;
+    const ei2 = eiPriority.at(1)!;
+    for (let i = 0; i < Math.min(4, removable.length - 1); i++) {
+      for (let j = i + 1; j < Math.min(5, removable.length); j++) {
+        const drop1 = removable.at(i)!;
+        const drop2 = removable.at(j)!;
+        const cand = baseCard
+          .filter((n) => n !== drop1 && n !== drop2 && n !== ei1 && n !== ei2)
+          .concat(Array.of(ei1, ei2))
+          .sort((a, b) => a - b);
+        if (
+          cand.length === 15 &&
+          isTicketSane(cand) &&
+          allTickets.every((o, idx) => idx === cardIdx || getHammingDistance(cand, o) >= 3)
+        ) {
+          return cand;
+        }
+      }
     }
   }
 
@@ -455,7 +501,10 @@ function mutateSingleTicket(
     }
 
     if (anomId === 'ANOM-01') return maxRun >= 5 ? 20 + maxRun : maxRun * 2;
-    if (anomId === 'ANOM-02') return Math.abs(odd - 7.5) * 6;
+    if (anomId === 'ANOM-02') {
+      const targetOdd = preferOddAsym ? 9 : 6;
+      return odd === targetOdd ? 30 : Math.abs(odd - 7.5) * 6;
+    }
     if (anomId === 'ANOM-03') return sum <= 174 || sum >= 216 ? 25 : Math.abs(sum - 195);
     if (anomId === 'ANOM-04') return runs3 * 8;
     if (anomId === 'ANOM-05') return Math.max(rows.at(0)! + rows.at(1)!, rows.at(3)! + rows.at(4)!) * 4;
@@ -487,7 +536,6 @@ function mutateSingleTicket(
   let bestCard = baseCard;
   let bestMetric = scoreByAnom(baseCard);
 
-  // Tenta trocas simples (1x1)
   for (const drop of removable.slice(0, 6)) {
     for (const add of available) {
       const next = baseCard
@@ -506,7 +554,6 @@ function mutateSingleTicket(
     }
   }
 
-  // Tenta trocas duplas (2x2) se precisar reforçar
   if (bestCard === baseCard && removable.length >= 2 && available.length >= 2) {
     const dropA = removable.at(0)!;
     const dropB = removable.at(1)!;
@@ -554,6 +601,20 @@ export function applyOrganicTicketAnomalies(
     return { tickets, appliedBlocks: [`Clássico (${K})`] };
   }
 
+  const fixedSet = new Set(fixedNumbers);
+  const scoreMap = new Map<number, number>(scores.map((s) => [s.num, s.score]));
+  const scoreObjMap = new Map<number, NumberScore>(scores.map((s) => [s.num, s]));
+  const eiPriority = [...excluded].sort(
+    (a, b) =>
+      Number(scoreObjMap.get(b)?.wasPresent || false) -
+        Number(scoreObjMap.get(a)?.wasPresent || false) ||
+      (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0)
+  );
+
+  const leadersTop9 = matrix.slice(0, 9);
+  const oddInLeaders = leadersTop9.filter((n) => n % 2 !== 0).length;
+  const preferOddAsym = oddInLeaders >= 5;
+
   const numAnomBlocks = K >= 15 ? Math.min(5, anomTotal) : Math.min(3, anomTotal);
   const blockSizes: number[] = [];
   let rem = anomTotal;
@@ -564,32 +625,49 @@ export function applyOrganicTicketAnomalies(
     rem -= sz;
   }
 
-  const fixedSet = new Set(fixedNumbers);
-  const scoreMap = new Map<number, number>(scores.map((s) => [s.num, s.score]));
-  const scoreObjMap = new Map<number, NumberScore>(scores.map((s) => [s.num, s]));
+  const usedAnomIds = new Set<string>();
+  const blockAnomIds: string[] = [];
+
+  for (let b = 0; b < blockSizes.length; b++) {
+    let chosenId: string;
+    if (K >= 6 && b === 0) {
+      chosenId = 'ANOM-02';
+    } else if (K >= 8 && b === blockSizes.length - 1) {
+      chosenId = 'ANOM-15';
+    } else {
+      const forbid = new Set(usedAnomIds);
+      if (K >= 8) forbid.add('ANOM-15');
+      chosenId = seededPickWeighted(
+        ANOM_WEIGHTS,
+        targetConcurso * 97 + (b + 1) * 17,
+        forbid
+      );
+    }
+    usedAnomIds.add(chosenId);
+    blockAnomIds.push(chosenId);
+  }
+
   const result = tickets.map((t) => [...t]);
   const appliedBlocks: string[] = [`Clássico (${classicCount})`];
 
   let cursor = classicCount;
   for (let b = 0; b < blockSizes.length; b++) {
     const countInBlock = blockSizes.at(b)!;
-    const anomId = seededPickWeighted(
-      ANOM_WEIGHTS,
-      targetConcurso * 97 + (b + 1) * 17
-    );
+    const anomId = blockAnomIds.at(b)!;
     appliedBlocks.push(`${anomId} (${countInBlock})`);
 
     for (let step = 0; step < countInBlock && cursor < K; step++) {
       result[cursor] = mutateSingleTicket(
         result.at(cursor)!,
         matrix,
-        excluded,
+        eiPriority,
         fixedSet,
         scoreMap,
         scoreObjMap,
         anomId,
         result,
-        cursor
+        cursor,
+        preferOddAsym
       );
       cursor++;
     }

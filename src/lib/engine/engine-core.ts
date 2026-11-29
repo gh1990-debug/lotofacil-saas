@@ -373,12 +373,12 @@ export function buildStratifiedMatrix(
 ) {
   let safeCutP = cutP;
   let safeCutA = cutA;
-  if (targetSize === 18) {
+  if (targetSize === 19 && safeCutP + safeCutA !== 6) {
+    safeCutP = 2;
+    safeCutA = 4;
+  } else if (targetSize === 18 && safeCutP + safeCutA !== 7) {
     safeCutP = 3;
     safeCutA = 4;
-  } else if (targetSize === 17 && safeCutP + safeCutA !== 8) {
-    safeCutP = 3;
-    safeCutA = 5;
   }
 
   const lastSet = new Set(lastDraw.numbers);
@@ -393,7 +393,7 @@ export function buildStratifiedMatrix(
   const matItems = [...keepP, ...keepA].sort((a, b) => b.score - a.score || a.num - b.num);
   const excItems = [...dropP, ...dropA].sort((a, b) => b.score - a.score || a.num - b.num);
 
-  // Trava Anti-Extermínio de Linha + Trava Espacial (min 3 dezenas por linha)
+  // Trava Anti-Extermínio de Linha + Trava Espacial (min 3 dezenas por linha -> 4-4-4-4-3)
   let guard = 0;
   while (guard < 25) {
     guard++;
@@ -572,11 +572,29 @@ export function evaluateLotQuality(
     }
   }
 
-  // 2. Checa fixa única isolada ou fixa em jejum >= 3
+  // 2. Checa variável não-fixa em 100% dos cartões (K >= 4) ou fixa com jejum >= 3
+  const fixedSet = new Set(fixedNumbers);
+  if (tickets.length >= 4) {
+    const freq = new Map<number, number>();
+    for (const t of tickets) {
+      for (const n of t) {
+        if (!fixedSet.has(n)) {
+          freq.set(n, (freq.get(n) || 0) + 1);
+        }
+      }
+    }
+    const falseFixed = Array.from(freq.entries()).filter(([, c]) => c >= tickets.length);
+    if (falseFixed.length > 0) {
+      score -= 1.5;
+      warnings.push('Variável não-fixa atingiu 100% do lote.');
+    }
+  }
+
   if (fixedNumbers.length === 1) {
     score -= 1.5;
-    warnings.push('Fixa única isolada detectada (proibido).');
+    warnings.push('Fixa única isolada detectada.');
   }
+
   if (scores && fixedNumbers.length > 0) {
     const sMap = new Map<number, ScoredNumber>(scores.map((s) => [s.num, s]));
     const coldFixed = fixedNumbers.filter((f) => (sMap.get(f)?.absence || 0) >= 3);
@@ -612,20 +630,19 @@ export function evaluateLotQuality(
     }
   }
 
-  // 5. Checa proporção Presentes/Ausentes na matriz
+  // 5. Checa proporção Presentes/Ausentes na matriz 19 (14P+5A ou 13P+6A)
   const lastSet = new Set(lastDraw.numbers);
   const presInMat = matrix.filter((n) => lastSet.has(n)).length;
-  if (matrix.length === 18 && presInMat !== 12) {
+  if (matrix.length === 19 && presInMat !== 14 && presInMat !== 13) {
     score -= 0.5;
-    warnings.push(`Matriz 18 fora da proporção 12P+6A (${presInMat}P).`);
+    warnings.push(`Matriz 19 fora da proporção 14P+5A / 13P+6A (${presInMat}P).`);
   }
 
   return {
     score: Number(Math.max(0, score).toFixed(1)),
     warnings,
   };
-}
-export function detectConsecutiveMatrixMisses(sorted: DrawRecord[]): number {
+}export function detectConsecutiveMatrixMisses(sorted: DrawRecord[]): number {
   if (sorted.length < 5) return 0;
   let misses = 0;
   for (let offset = 0; offset < 2; offset++) {
@@ -633,12 +650,12 @@ export function detectConsecutiveMatrixMisses(sorted: DrawRecord[]): number {
     if (targetIdx < 3) break;
     const past = sorted.slice(0, targetIdx);
     const actualSet = new Set(sorted.at(targetIdx)!.numbers);
-    const { regime, avgRep2, lastDraw } = analyzeRegime(past);
+    const { regime, lastDraw } = analyzeRegime(past);
     const scores = scoreNumbers(past);
     const mat =
       regime === 'CACA'
-        ? buildStratifiedMatrix(lastDraw, scores, 17, avgRep2 >= 10.0 ? 2 : 3, avgRep2 >= 10.0 ? 6 : 5).matrix
-        : buildStratifiedMatrix(lastDraw, scores, 18, 3, 4).matrix;
+        ? buildStratifiedMatrix(lastDraw, scores, 19, 1, 5).matrix
+        : buildStratifiedMatrix(lastDraw, scores, 19, 2, 4).matrix;
     const hits = mat.filter((n) => actualSet.has(n)).length;
     if (hits < 11) misses++;
     else break;
@@ -756,3 +773,4 @@ export function calculateEntrySelectivity(
 
   return base;
 }
+

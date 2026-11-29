@@ -47,8 +47,7 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-
-      const supabase = createAdminClient();
+    const supabase = createAdminClient();
 
     const [{ data: profile }, { data: settings }] = await Promise.all([
       supabase
@@ -133,13 +132,11 @@ export async function POST(request: Request) {
       }
       activeCycle = createdCycle;
     }
-
-      const defaultMetric = TICKET_SIZE_METRICS;
     let totalCost = 0;
 
     const rowsToInsert = parsedTickets.map((nums) => {
-      const metric = TICKET_SIZE_METRICS[nums.length] || defaultMetric;
-      const cost = Number((metric.combos * baseBetCost).toFixed(2));
+      const combosCount = TICKET_SIZE_METRICS[nums.length]?.combos ?? 1;
+      const cost = Number((combosCount * baseBetCost).toFixed(2));
       totalCost += cost;
       return {
         user_id: userId,

@@ -429,6 +429,20 @@ function isTicketSane(card: number[]): boolean {
   );
 }
 
+function countInOtherTickets(
+  num: number,
+  allTickets: number[][],
+  excludeIdx: number
+): number {
+  let count = 0;
+  for (let idx = 0; idx < allTickets.length; idx++) {
+    if (idx !== excludeIdx && allTickets.at(idx)!.includes(num)) {
+      count++;
+    }
+  }
+  return count;
+}
+
 function mutateSingleTicket(
   baseCard: number[],
   matrix: number[],
@@ -442,21 +456,24 @@ function mutateSingleTicket(
   preferOddAsym: boolean,
   maxNonFixedCap: number
 ): number[] {
-  const removable = baseCard
+  const sortedBase = [...baseCard].sort((a, b) => a - b);
+  const removable = sortedBase
     .filter((n) => !fixedSet.has(n))
     .sort((a, b) => (scoreMap.get(a) || 0) - (scoreMap.get(b) || 0));
 
-  if (removable.length < 2) return baseCard;
+  if (removable.length < 2) return sortedBase;
 
-  const respectsVarCap = (cand: number[]): boolean => {
+  const canAddNum = (n: number): boolean => {
+    if (fixedSet.has(n)) return true;
     if (allTickets.length < 4) return true;
-    for (const n of cand) {
-      if (fixedSet.has(n)) continue;
-      let count = 1;
-      for (let idx = 0; idx < allTickets.length; idx++) {
-        if (idx !== cardIdx && allTickets.at(idx)!.includes(n)) count++;
+    return countInOtherTickets(n, allTickets, cardIdx) < maxNonFixedCap;
+  };
+
+  const passesAllHamming = (cand: number[]): boolean => {
+    for (let idx = 0; idx < allTickets.length; idx++) {
+      if (idx !== cardIdx && getHammingDistance(cand, allTickets.at(idx)!) < 3) {
+        return false;
       }
-      if (count > maxNonFixedCap) return false;
     }
     return true;
   };
@@ -464,29 +481,40 @@ function mutateSingleTicket(
   if (anomId === 'ANOM-15' && eiPriority.length >= 2) {
     const ei1 = eiPriority.at(0)!;
     const ei2 = eiPriority.at(1)!;
-    for (let i = 0; i < Math.min(6, removable.length - 1); i++) {
-      for (let j = i + 1; j < Math.min(7, removable.length); j++) {
-        const drop1 = removable.at(i)!;
-        const drop2 = removable.at(j)!;
-        const cand = baseCard
-          .filter((n) => n !== drop1 && n !== drop2 && n !== ei1 && n !== ei2)
-          .concat(Array.of(ei1, ei2))
+    // Tenta primeiro injetar as 2 dezenas de eiNumbers (ei1 e ei2)
+    if (canAddNum(ei1) && canAddNum(ei2)) {
+      for (let i = 0; i < Math.min(8, removable.length - 1); i++) {
+        for (let j = i + 1; j < Math.min(9, removable.length); j++) {
+          const drop1 = removable.at(i)!;
+          const drop2 = removable.at(j)!;
+          const cand = sortedBase
+            .filter((n) => n !== drop1 && n !== drop2 && n !== ei1 && n !== ei2)
+            .concat(Array.of(ei1, ei2))
+            .sort((a, b) => a - b);
+          if (cand.length === 15 && isTicketSane(cand) && passesAllHamming(cand)) {
+            return cand;
+          }
+        }
+      }
+    }
+    // Fallback garantido: injeta ao menos 1 dezena de eiNumbers (ei1 ou ei2)
+    for (const eiSingle of Array.of(ei1, ei2)) {
+      if (!canAddNum(eiSingle) || sortedBase.includes(eiSingle)) continue;
+      for (const drop of removable) {
+        const cand = sortedBase
+          .filter((n) => n !== drop)
+          .concat(Array.of(eiSingle))
           .sort((a, b) => a - b);
-        if (
-          cand.length === 15 &&
-          isTicketSane(cand) &&
-          respectsVarCap(cand) &&
-          allTickets.every((o, idx) => idx === cardIdx || getHammingDistance(cand, o) >= 3)
-        ) {
+        if (cand.length === 15 && isTicketSane(cand) && passesAllHamming(cand)) {
           return cand;
         }
       }
     }
   }
 
-  const cardSet = new Set(baseCard);
-  const available = matrix.filter((n) => !cardSet.has(n));
-  if (available.length === 0) return baseCard;
+  const cardSet = new Set(sortedBase);
+  const available = matrix.filter((n) => !cardSet.has(n) && canAddNum(n));
+  if (available.length === 0) return sortedBase;
 
   const scoreByAnom = (candCard: number[]): number => {
     const odd = candCard.filter((n) => n % 2 !== 0).length;
@@ -551,19 +579,17 @@ function mutateSingleTicket(
     if (anomId === 'ANOM-14') return primes >= 7 || primes <= 3 ? 22 : Math.abs(primes - 5) * 4;
     return Math.abs(odd - 7.5) * 7;
   };
-  let bestCard = baseCard;
-  let bestMetric = scoreByAnom(baseCard);
+  let bestCard = sortedBase;
+  let bestMetric = scoreByAnom(sortedBase);
 
-  for (const drop of removable.slice(0, 6)) {
+  for (const drop of removable.slice(0, 7)) {
     for (const add of available) {
-      const next = baseCard
+      if (!canAddNum(add)) continue;
+      const next = sortedBase
         .filter((n) => n !== drop)
         .concat(Array.of(add))
         .sort((a, b) => a - b);
-      if (!isTicketSane(next) || !respectsVarCap(next)) continue;
-      if (!allTickets.every((o, i) => i === cardIdx || getHammingDistance(next, o) >= 3)) {
-        continue;
-      }
+      if (!isTicketSane(next) || !passesAllHamming(next)) continue;
       const m = scoreByAnom(next);
       if (m > bestMetric) {
         bestMetric = m;
@@ -572,19 +598,20 @@ function mutateSingleTicket(
     }
   }
 
-  if (bestCard === baseCard && removable.length >= 2 && available.length >= 2) {
+  if (bestCard === sortedBase && removable.length >= 2 && available.length >= 2) {
     const dropA = removable.at(0)!;
     const dropB = removable.at(1)!;
     for (let i = 0; i < available.length - 1; i++) {
+      const addA = available.at(i)!;
+      if (!canAddNum(addA)) continue;
       for (let j = i + 1; j < available.length; j++) {
-        const next = baseCard
+        const addB = available.at(j)!;
+        if (!canAddNum(addB)) continue;
+        const next = sortedBase
           .filter((n) => n !== dropA && n !== dropB)
-          .concat(Array.of(available.at(i)!, available.at(j)!))
+          .concat(Array.of(addA, addB))
           .sort((a, b) => a - b);
-        if (!isTicketSane(next) || !respectsVarCap(next)) continue;
-        if (!allTickets.every((o, idx) => idx === cardIdx || getHammingDistance(next, o) >= 3)) {
-          continue;
-        }
+        if (!isTicketSane(next) || !passesAllHamming(next)) continue;
         const m = scoreByAnom(next);
         if (m > bestMetric) {
           bestMetric = m;
@@ -608,7 +635,10 @@ export function applyOrganicTicketAnomalies(
 ): { tickets: number[][]; appliedBlocks: string[] } {
   const K = tickets.length;
   if (K < 2) {
-    return { tickets, appliedBlocks: ['Clássico (100%)'] };
+    return {
+      tickets: tickets.map((t) => [...t].sort((a, b) => a - b)),
+      appliedBlocks: ['Clássico (100%)'],
+    };
   }
 
   const seedBase = effectiveSeed !== undefined ? effectiveSeed : targetConcurso;
@@ -618,7 +648,10 @@ export function applyOrganicTicketAnomalies(
   const anomTotal = Math.max(0, K - classicCount);
 
   if (anomTotal === 0) {
-    return { tickets, appliedBlocks: [`Clássico (${K})`] };
+    return {
+      tickets: tickets.map((t) => [...t].sort((a, b) => a - b)),
+      appliedBlocks: [`Clássico (${K})`],
+    };
   }
 
   const fixedSet = new Set(fixedNumbers);
@@ -671,7 +704,7 @@ export function applyOrganicTicketAnomalies(
     blockAnomIds.push(chosenId);
   }
 
-  const result = tickets.map((t) => [...t]);
+  const result = tickets.map((t) => [...t].sort((a, b) => a - b));
   const appliedBlocks: string[] = [`Clássico (${classicCount})`];
 
   let cursor = classicCount;
@@ -698,7 +731,7 @@ export function applyOrganicTicketAnomalies(
     }
   }
 
-  // Contenção Obrigatória nos 2 Bilhetes Finais (K - 2 e K - 1) quando K >= 8
+  // Injeção Obrigatória de eiNumbers nos 2 Bilhetes Finais (#09 e #10, K >= 8)
   if (K >= 8 && eiPriority.length >= 2) {
     for (let tailIdx = K - 2; tailIdx < K; tailIdx++) {
       result[tailIdx] = mutateSingleTicket(
@@ -717,7 +750,7 @@ export function applyOrganicTicketAnomalies(
     }
   }
 
-  // Trava Final Anti-Colisão Pós-Mutação (garante Hamming >= 3 em 100% dos pares)
+  // Trava Final Anti-Colisão Pós-Mutação (Hamming >= 3 em 100% dos pares)
   for (let i = 1; i < K; i++) {
     let collides = false;
     for (let j = 0; j < i; j++) {
@@ -744,7 +777,6 @@ export function applyOrganicTicketAnomalies(
     }
   }
 
-    const sortedResult = result.map((card) => [...card].sort((a, b) => a - b));
+  const sortedResult = result.map((card) => [...card].sort((a, b) => a - b));
   return { tickets: sortedResult, appliedBlocks };
 }
-

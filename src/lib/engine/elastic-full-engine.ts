@@ -67,14 +67,22 @@ function selectElasticFixed(
 
   const anchor: number[] = [];
   const rowCounts = Array.of(0, 0, 0, 0, 0);
+  let absentFixedCount = 0;
+
+  const canPickItem = (item: ScoredNumber): boolean => {
+    const r = getRow(item.num);
+    if (rowCounts[r] >= maxPerRow) return false;
+    if (!item.wasPresent && absentFixedCount >= 1) return false;
+    return true;
+  };
 
   if (diversify && batch >= 2 && keepTopCount > 0) {
     for (const item of pool) {
       if (anchor.length >= keepTopCount) break;
-      const r = getRow(item.num);
-      if (rowCounts[r] < maxPerRow) {
+      if (canPickItem(item)) {
         anchor.push(item.num);
-        rowCounts[r]++;
+        rowCounts[getRow(item.num)]++;
+        if (!item.wasPresent) absentFixedCount++;
       }
     }
   }
@@ -92,17 +100,20 @@ function selectElasticFixed(
   const picked = [...anchor];
   for (const item of rotated) {
     if (picked.length >= safeCount) break;
-    const r = getRow(item.num);
-    if (rowCounts[r] < maxPerRow) {
+    if (canPickItem(item)) {
       picked.push(item.num);
-      rowCounts[r]++;
+      rowCounts[getRow(item.num)]++;
+      if (!item.wasPresent) absentFixedCount++;
     }
   }
 
   if (picked.length < safeCount) {
     for (const item of pool) {
       if (picked.length >= safeCount) break;
-      if (!picked.includes(item.num)) picked.push(item.num);
+      if (!picked.includes(item.num) && (item.wasPresent || absentFixedCount < 1)) {
+        picked.push(item.num);
+        if (!item.wasPresent) absentFixedCount++;
+      }
     }
   }
 
@@ -158,8 +169,8 @@ function selectGreedyComplementCover(
   const coveredCompPairs = new Set<number>();
 
   const coreLimit = Math.ceil(0.8 * K);
-  const strictCap = K >= 4 ? Math.max(2, Math.floor(0.85 * K)) : K;
-  const relaxedCap = K >= 4 ? Math.max(2, Math.ceil(0.92 * K)) : K;
+  const strictCap = K >= 4 ? Math.max(2, Math.floor(0.8 * K)) : K;
+  const relaxedCap = K >= 4 ? Math.min(K - 1, Math.ceil(0.85 * K)) : K;
   let elasticStartIndex = coreLimit;
 
   for (let i = 0; i < K; i++) {
@@ -169,7 +180,7 @@ function selectGreedyComplementCover(
       { useCore: wantCore, cap: relaxedCap, hamming: 3 },
       { useCore: false, cap: relaxedCap, hamming: 3 },
       { useCore: false, cap: relaxedCap, hamming: 2 },
-      { useCore: false, cap: K, hamming: 2 }
+      { useCore: false, cap: K - 1, hamming: 2 }
     );
 
     let chosenItem: (typeof enriched)[number] | null = null;
@@ -184,7 +195,7 @@ function selectGreedyComplementCover(
 
         let capOk = true;
         for (const v of item.cardVars) {
-          if (!fixedSet.has(v) && (varFreq.get(v) || 0) + 1 > tier.cap) {
+          if (!fixedSet.has(v) && (varFreq.get(v) || 0) + 1 > Math.max(1, tier.cap)) {
             capOk = false;
             break;
           }
@@ -259,79 +270,51 @@ export function runElasticFullEngine(
   const batch = Math.max(1, Number(params.batchNumber || 1));
   const targetConcurso = lastDraw.contest_number + 1;
 
+  // Matriz 19 em TODOS os regimes: 1P + 5A em CACA (14P+5A) e 2P + 4A em CRUZEIRO (13P+6A)
+  const cutP = regime === 'CACA' ? 1 : 2;
+  const cutA = regime === 'CACA' ? 5 : 4;
+
   let activeMatrix: number[] = [];
   let activeExcluded: number[] = [];
-  let fixedNumbers: number[] = [];
   let leaders: number[] = [];
   let satellites: number[] = [];
   let eiNumbers: number[] = [];
-  let varsPool: number[] = [];
-  let varCombos: number[][] = [];
   let exclusionPattern = 'Clássico';
 
-  if (regime === 'CACA') {
-    const cutP = avgRep2 >= 10.0 ? 2 : 3;
-    const cutA = avgRep2 >= 10.0 ? 6 : 5;
-    if (params.disableAnomalies) {
-      const built = buildStratifiedMatrix(lastDraw, scores, 17, cutP, cutA);
-      activeMatrix = built.matrix;
-      activeExcluded = built.excluded;
-      leaders = built.leaders;
-      satellites = built.satellites;
-      eiNumbers = built.eiNumbers;
-    } else {
-      const org = applyOrganicExclusionAnomalies(
-        lastDraw.numbers,
-        prevDraw.numbers,
-        scores,
-        17,
-        cutP,
-        cutA,
-        targetConcurso
-      );
-      activeMatrix = org.matrix;
-      activeExcluded = org.excluded;
-      leaders = org.leaders;
-      satellites = org.satellites;
-      eiNumbers = org.eiNumbers;
-      exclusionPattern = org.appliedExclusionAnomaly;
-    }
-
-    const matItems = activeMatrix.map((n) => scoreObjMap.get(n)!);
-    fixedNumbers = selectElasticFixed(matItems, 4, 2, 2, diversify, batch);
-    varsPool = activeMatrix.filter((d) => !fixedNumbers.includes(d));
-    varCombos = generateCombinations(varsPool, 11);
+  if (params.disableAnomalies) {
+    const built = buildStratifiedMatrix(lastDraw, scores, 19, cutP, cutA);
+    activeMatrix = built.matrix;
+    activeExcluded = built.excluded;
+    leaders = built.leaders;
+    satellites = built.satellites;
+    eiNumbers = built.eiNumbers;
   } else {
-    if (params.disableAnomalies) {
-      const built = buildStratifiedMatrix(lastDraw, scores, 18, 3, 4);
-      activeMatrix = built.matrix;
-      activeExcluded = built.excluded;
-      leaders = built.leaders;
-      satellites = built.satellites;
-      eiNumbers = built.eiNumbers;
-    } else {
-      const org = applyOrganicExclusionAnomalies(
-        lastDraw.numbers,
-        prevDraw.numbers,
-        scores,
-        18,
-        3,
-        4,
-        targetConcurso
-      );
-      activeMatrix = org.matrix;
-      activeExcluded = org.excluded;
-      leaders = org.leaders;
-      satellites = org.satellites;
-      eiNumbers = org.eiNumbers;
-      exclusionPattern = org.appliedExclusionAnomaly;
-    }
-
-    const matItems = activeMatrix.map((n) => scoreObjMap.get(n)!);
-    fixedNumbers = selectElasticFixed(matItems, 2, 1, 1, diversify, batch);
-    varsPool = activeMatrix.filter((d) => !fixedNumbers.includes(d));
-    varCombos = generateCombinations(varsPool, 13);
+    const org = applyOrganicExclusionAnomalies(
+      lastDraw.numbers,
+      prevDraw.numbers,
+      scores,
+      19,
+      cutP,
+      cutA,
+      targetConcurso
+    );
+    activeMatrix = org.matrix;
+    activeExcluded = org.excluded;
+    leaders = org.leaders;
+    satellites = org.satellites;
+    eiNumbers = org.eiNumbers;
+    exclusionPattern = org.appliedExclusionAnomaly;
   }
+
+  const matItems = activeMatrix.map((n) => scoreObjMap.get(n)!);
+  const fixedNumbers =
+    regime === 'CACA'
+      ? selectElasticFixed(matItems, 4, 2, 2, diversify, batch)
+      : selectElasticFixed(matItems, 2, 1, 1, diversify, batch);
+
+  const varsPool = activeMatrix.filter((d) => !fixedNumbers.includes(d));
+  const neededVars = 15 - fixedNumbers.length;
+  const varCombos = generateCombinations(varsPool, neededVars);
   const allCandidates = varCombos.map((vc) =>
     [...fixedNumbers, ...vc].sort((a, b) => a - b)
   );

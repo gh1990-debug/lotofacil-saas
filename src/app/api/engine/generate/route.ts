@@ -16,8 +16,11 @@ export async function POST(request: Request) {
     const requestedCount = Math.max(1, Math.min(100, Number(body.ticketCount || 10)));
     const requestedSize = Math.max(15, Math.min(20, Number(body.ticketSize || 15)));
     const diversifyBolao = Boolean(body.diversifyBolao);
+    const useMirrorShield = Boolean(body.useMirrorShield);
     const batchNumber = Math.max(1, Number(body.batchNumber || 1));
     const saveToLedger = Boolean(body.saveToLedger);
+    const estimatedPrize = Number(body.estimatedPrize || 0);
+    const jackpotTier = body.jackpotTier as 'REGULAR' | 'ACCUMULATED' | 'SPECIAL' | undefined;
     const cycleTargetContests = Math.max(
       1,
       Math.min(200, Number(body.cycleTargetContests || 24))
@@ -144,6 +147,9 @@ export async function POST(request: Request) {
       );
     }
 
+    const allowManualMirror = isAdmin || currentPlan.allowElasticEngine;
+    const effectiveMirror = allowManualMirror && useMirrorShield;
+
     let output;
     if (mode === 'custom_lab') {
       const customOpts: CustomLabOptions = {
@@ -153,6 +159,7 @@ export async function POST(request: Request) {
         ticketSize: requestedSize,
         diversifyBolao,
         batchNumber,
+        useMirrorShield: effectiveMirror,
       };
       output = runCustomLabEngine(draws, customOpts);
     } else {
@@ -162,7 +169,25 @@ export async function POST(request: Request) {
         requestedCount,
         requestedSize,
         diversifyBolao,
-        batchNumber
+        batchNumber,
+        {
+          useMirrorShield: effectiveMirror,
+          estimatedPrize,
+          jackpotTier,
+        }
+      );
+    }
+
+    if (mode === 'sniper_15' && output.tickets.length === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            output.entryAdvisory?.actionMessage ||
+            'Sniper15 bloqueado: aguarde a ativação do MODO CAÇA (compressão) para disparar.',
+          entryAdvisory: output.entryAdvisory,
+        },
+        { status: 400 }
       );
     }
     if (saveToLedger && output.tickets.length > 0) {
@@ -260,16 +285,6 @@ export async function POST(request: Request) {
   } catch (error: unknown) {
     const rawMsg =
       error instanceof Error ? error.message : 'Erro interno no motor.';
-    if (rawMsg === 'SNIPER_REQUIRES_HUNT_MODE') {
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            'Sniper15 bloqueado: aguarde a ativação do MODO CAÇA (compressão) para disparar.',
-        },
-        { status: 400 }
-      );
-    }
     return NextResponse.json({ success: false, error: rawMsg }, { status: 500 });
   }
 }

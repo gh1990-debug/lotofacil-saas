@@ -35,9 +35,8 @@ export function ExportBar({
   if (!tickets || tickets.length === 0) return null;
 
   const ticketSize = tickets.at(0)?.length || 15;
-  const defaultMetric = TICKET_SIZE_METRICS;
-  const metric = TICKET_SIZE_METRICS[ticketSize] || defaultMetric;
-  const estimatedTotal = tickets.length * metric.combos * 3.5;
+  const combosCount = TICKET_SIZE_METRICS[ticketSize]?.combos ?? 1;
+  const estimatedTotal = tickets.length * combosCount * 3.5;
 
   function showToast(msg: string) {
     setStatusToast(msg);
@@ -50,8 +49,6 @@ export function ExportBar({
     navigator.clipboard.writeText(cleanText);
     showToast('✅ Dezenas copiadas (formato limpo linha por linha)!');
   }
-
-  // 2. Compartilhar no WhatsApp
   // 2. Compartilhar no WhatsApp (Compatível com PWA Mobile, iOS, Android e Desktop)
   async function handleWhatsAppShare() {
     const header = [
@@ -92,7 +89,6 @@ export function ExportBar({
     showToast('📲 Abrindo WhatsApp (mensagem também copiada)...');
   }
 
-
   // 3. Baixar Arquivo .TXT
   function handleDownloadTxt() {
     const header = [
@@ -116,7 +112,6 @@ export function ExportBar({
     URL.revokeObjectURL(url);
     showToast(`📄 Arquivo LotoEngine_Concurso_${targetContest}.txt baixado!`);
   }
-
   // 4. Exportar Planilha .CSV (Excel / Google Sheets)
   function handleDownloadCsv() {
     const lastSet = new Set(lastDrawNumbers);
@@ -178,7 +173,6 @@ export function ExportBar({
         `;
       })
       .join('');
-
     printWin.document.write(`
       <!doctype html>
       <html lang="pt-BR">

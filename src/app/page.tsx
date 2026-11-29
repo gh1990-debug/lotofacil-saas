@@ -50,6 +50,11 @@ interface ModeResult {
     };
     exhaustedBlocked?: number[];
     entryAdvisory?: EntryAdvisory;
+     anomalySummary?: {
+   exclusionPattern: string;
+   ticketBlocks: string[];
+ };
+    
   };
   tickets: number[][];
   entryAdvisory?: EntryAdvisory;
@@ -1154,6 +1159,13 @@ export default function LotoEngineApp() {
                     <div><strong style={{ color: '#94a3b8' }}>{currentResult.analysis.satellites.length} Satélites: </strong>{currentResult.analysis.satellites.map(pad2).join(' - ')}</div>
                   )}
                   <div><strong style={{ color: '#f87171' }}>Excluídas ({currentResult.analysis.excluded6.length}): </strong>{currentResult.analysis.excluded6.map(pad2).join(' - ')}</div>
+                  {currentResult.analysis.anomalySummary && (
+                 <div style={{ paddingTop: '0.35rem', borderTop: '1px solid #e9d5ff', fontSize: '0.72rem', color: '#581c87' }}>
+                   <strong>🧬 Assinatura Orgânica: </strong>
+                   {currentResult.analysis.anomalySummary.exclusionPattern} •{' '}
+                   {currentResult.analysis.anomalySummary.ticketBlocks.join(' | ')}
+                 </div>
+               )}
                 </div>
                 {currentResult.tickets.length > 0 && (() => {
                   const mirrorSet = new Set(currentResult.analysis.mirrorCardIndices || []);

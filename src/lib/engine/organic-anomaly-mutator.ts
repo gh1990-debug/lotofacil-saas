@@ -1,5 +1,6 @@
 import {
   buildStratifiedMatrix,
+  createSeededRng,
   FRAME_SET,
   getCol,
   getHammingDistance,
@@ -22,9 +23,8 @@ function seededPickWeighted(
     : items;
   const active = pool.length > 0 ? pool : items;
   const totalWeight = active.reduce((acc, it) => acc + it.weight, 0);
-  let s = Math.abs(Math.imul(seedBase, 1664525) + 1013904223) % 4294967296;
-  s = Math.abs(Math.imul(s, 22695477) + 1) % 4294967296;
-  const roll = (s / 4294967296) * totalWeight;
+  const rng = createSeededRng(seedBase);
+  const roll = rng() * totalWeight;
   let acc = 0;
   for (const it of active) {
     acc += it.weight;
@@ -125,7 +125,8 @@ export function applyOrganicExclusionAnomalies(
   targetMatrixSize: 17 | 18 | 19 | 20,
   baseCutP: number,
   baseCutA: number,
-  targetConcurso: number
+  targetConcurso: number,
+  effectiveSeed?: number
 ): {
   matrix: number[];
   leaders: number[];
@@ -158,7 +159,9 @@ export function applyOrganicExclusionAnomalies(
   const lastSet = new Set<number>(lastDraw);
   const prevSet = new Set<number>(prevDraw);
 
-  const anomalyId = seededPickWeighted(EXCL_WEIGHTS, targetConcurso * 31 + targetMatrixSize);
+  const seedForExcl =
+    effectiveSeed !== undefined ? effectiveSeed : targetConcurso * 31 + targetMatrixSize;
+  const anomalyId = seededPickWeighted(EXCL_WEIGHTS, seedForExcl);
   if (anomalyId === 'EXCL-01') {
     const doubleAbsent = (n: number) => !lastSet.has(n) && !prevSet.has(n);
     const currDouble = Array.from(excSet).filter(doubleAbsent).length;
@@ -461,8 +464,8 @@ function mutateSingleTicket(
   if (anomId === 'ANOM-15' && eiPriority.length >= 2) {
     const ei1 = eiPriority.at(0)!;
     const ei2 = eiPriority.at(1)!;
-    for (let i = 0; i < Math.min(4, removable.length - 1); i++) {
-      for (let j = i + 1; j < Math.min(5, removable.length); j++) {
+    for (let i = 0; i < Math.min(6, removable.length - 1); i++) {
+      for (let j = i + 1; j < Math.min(7, removable.length); j++) {
         const drop1 = removable.at(i)!;
         const drop2 = removable.at(j)!;
         const cand = baseCard
@@ -600,13 +603,15 @@ export function applyOrganicTicketAnomalies(
   fixedNumbers: number[],
   scores: NumberScore[],
   mode: 'v4_1_pure' | 'v4_1_elastic_full' | 'sniper_15',
-  targetConcurso: number
+  targetConcurso: number,
+  effectiveSeed?: number
 ): { tickets: number[][]; appliedBlocks: string[] } {
   const K = tickets.length;
   if (K < 2) {
     return { tickets, appliedBlocks: ['Clássico (100%)'] };
   }
 
+  const seedBase = effectiveSeed !== undefined ? effectiveSeed : targetConcurso;
   const classicRatio =
     mode === 'sniper_15' ? 0.5 : mode === 'v4_1_elastic_full' ? 0.3 : 0.2;
   const classicCount = Math.max(1, Math.round(K * classicRatio));
@@ -658,7 +663,7 @@ export function applyOrganicTicketAnomalies(
       if (K >= 8) forbid.add('ANOM-15');
       chosenId = seededPickWeighted(
         ANOM_WEIGHTS,
-        targetConcurso * 97 + (b + 1) * 17,
+        seedBase * 97 + (b + 1) * 17,
         forbid
       );
     }
@@ -690,6 +695,52 @@ export function applyOrganicTicketAnomalies(
         maxNonFixedCap
       );
       cursor++;
+    }
+  }
+
+  // Contenção Obrigatória nos 2 Bilhetes Finais (K - 2 e K - 1) quando K >= 8
+  if (K >= 8 && eiPriority.length >= 2) {
+    for (let tailIdx = K - 2; tailIdx < K; tailIdx++) {
+      result[tailIdx] = mutateSingleTicket(
+        result.at(tailIdx)!,
+        matrix,
+        eiPriority,
+        fixedSet,
+        scoreMap,
+        scoreObjMap,
+        'ANOM-15',
+        result,
+        tailIdx,
+        preferOddAsym,
+        maxNonFixedCap
+      );
+    }
+  }
+
+  // Trava Final Anti-Colisão Pós-Mutação (garante Hamming >= 3 em 100% dos pares)
+  for (let i = 1; i < K; i++) {
+    let collides = false;
+    for (let j = 0; j < i; j++) {
+      if (getHammingDistance(result.at(i)!, result.at(j)!) < 3) {
+        collides = true;
+        break;
+      }
+    }
+    if (collides) {
+      const fallbackAnom = K >= 8 && i >= K - 2 ? 'ANOM-15' : 'ANOM-02';
+      result[i] = mutateSingleTicket(
+        result.at(i)!,
+        matrix,
+        eiPriority,
+        fixedSet,
+        scoreMap,
+        scoreObjMap,
+        fallbackAnom,
+        result,
+        i,
+        preferOddAsym,
+        maxNonFixedCap
+      );
     }
   }
 

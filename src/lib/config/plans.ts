@@ -24,7 +24,8 @@ export interface PlanDefinition {
 export const SUPPORT_CONTACTS = {
   salesEmail: 'lotoenginesupport@gmail.com',
   supportEmail: 'lotoenginesupport@gmail.com',
-  whatsappGroupUrl: 'https://chat.whatsapp.com/DSs5KFGwuIPAvGLyF5LZbe?s=cl&p=a&iam=2',
+  whatsappInviteCode: 'DSs5KFGwuIPAvGLyF5LZbe',
+  whatsappGroupUrl: 'https://whatsapp.com',
   instagramUrl: '',
   facebookUrl: '',
 };

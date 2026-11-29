@@ -117,7 +117,8 @@ function selectGravitationalPure(
   const coveredCompKeys = new Set<string>();
   const coveredCompPairs = new Set<number>();
 
-  const attackLimit = Math.ceil(0.8 * K);
+  // Distribuição Bifásica: 70% Ataque (Núcleo Padrão) + 30% Defesa (Banda Elástica)
+  const attackLimit = Math.ceil(0.7 * K);
   const strictCap = K >= 3 ? Math.max(1, Math.floor(0.8 * K)) : K;
   const relaxedCap = K >= 3 ? Math.min(K - 1, Math.ceil(0.85 * K)) : K;
   let elasticStartIndex = attackLimit;
@@ -129,7 +130,7 @@ function selectGravitationalPure(
       { useCore: isAttackPhase, cap: relaxedCap, hamming: 3 },
       { useCore: false, cap: relaxedCap, hamming: 3 },
       { useCore: false, cap: relaxedCap, hamming: 2 },
-      { useCore: false, cap: K, hamming: 2 }
+      { useCore: false, cap: K - 1, hamming: 2 }
     );
 
     let chosenItem: (typeof enriched)[number] | null = null;
@@ -144,7 +145,7 @@ function selectGravitationalPure(
 
         let capOk = true;
         for (const n of item.card) {
-          if ((numFreq.get(n) || 0) + 1 > tier.cap) {
+          if ((numFreq.get(n) || 0) + 1 > Math.max(1, tier.cap)) {
             capOk = false;
             break;
           }
@@ -320,7 +321,7 @@ function runCustomLabInternal(
 
   const selected: number[][] = [];
   const coreLimit = Math.ceil(0.8 * K);
-  const maxVarCap = K >= 4 ? Math.max(2, Math.floor(0.85 * K)) : K;
+  const maxVarCap = K >= 4 ? Math.max(2, Math.floor(0.8 * K)) : K;
   const varFreq = new Map<number, number>();
   const fixedSet = new Set(fixedNumbers);
 
@@ -454,9 +455,9 @@ function runPureGravitationalInternal(
   const batch = Math.max(1, Number(params.batchNumber || 1));
   const targetConcurso = lastDraw.contest_number + 1;
 
-  const targetSize: 17 | 18 = regime === 'CACA' ? 17 : 18;
-  const cutP = regime === 'CACA' ? (avgRep2 >= 10.0 ? 2 : 3) : 3;
-  const cutA = regime === 'CACA' ? (avgRep2 >= 10.0 ? 6 : 5) : 4;
+  // Matriz 19 em TODOS os regimes: 1P + 5A em CACA (14P+5A) e 2P + 4A em CRUZEIRO (13P+6A)
+  const cutP = regime === 'CACA' ? 1 : 2;
+  const cutA = regime === 'CACA' ? 5 : 4;
 
   let activeMatrix: number[] = [];
   let activeExcluded: number[] = [];
@@ -466,7 +467,7 @@ function runPureGravitationalInternal(
   let exclusionPattern = 'Clássico';
 
   if (params.disableAnomalies) {
-    const built = buildStratifiedMatrix(lastDraw, scores, targetSize, cutP, cutA);
+    const built = buildStratifiedMatrix(lastDraw, scores, 19, cutP, cutA);
     activeMatrix = built.matrix;
     activeExcluded = built.excluded;
     leaders = built.leaders;
@@ -477,7 +478,7 @@ function runPureGravitationalInternal(
       lastDraw.numbers,
       prevDraw.numbers,
       scores,
-      targetSize,
+      19,
       cutP,
       cutA,
       targetConcurso

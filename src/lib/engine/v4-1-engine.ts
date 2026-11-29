@@ -49,10 +49,10 @@ function getCol(n: number): number {
   return (n - 1) % 5;
 }
 
-function hammingDistance(a: number[], b: number[]): number {
-  const setB = new Set(b);
+function getHammingDistance(cardA: number[], cardB: number[]): number {
+  const setB = new Set(cardB);
   let diff = 0;
-  for (const x of a) {
+  for (const x of cardA) {
     if (!setB.has(x)) diff++;
   }
   return diff;
@@ -393,7 +393,7 @@ function generateCandidatePool(
   };
 
   let attempts = 0;
-  const maxAttempts = 28000;
+  const maxAttempts = 35000;
 
   while (candidates.length < targetPoolSize && attempts < maxAttempts) {
     attempts++;
@@ -428,11 +428,13 @@ function selectGreedySetCover(
   pool: number[][],
   countNeeded: number,
   alreadySelected: number[][],
-  maxAppearancePerNum: number,
-  minHamming: number,
-  strictCap: boolean
+  fixedNumbers: number[],
+  strictVariableCap: number,
+  relaxedVariableCap: number,
+  minHammingPrimary: number
 ): number[][] {
   if (countNeeded <= 0) return [];
+  const fixedSet = new Set(fixedNumbers);
   const chosen: number[][] = [];
   const freqMap = new Map<number, number>();
   const coveredPairs = new Set<string>();
@@ -446,10 +448,11 @@ function selectGreedySetCover(
       if (chosen.length >= countNeeded) break;
       const allExisting = [...alreadySelected, ...chosen];
       if (allExisting.some((ex) => ex.join('-') === cand.join('-'))) continue;
-      if (allExisting.some((ex) => hammingDistance(ex, cand) < hammingLimit)) continue;
+      if (allExisting.some((ex) => getHammingDistance(cand, ex) < hammingLimit)) continue;
 
       let exceedsCap = false;
       for (const n of cand) {
+        if (fixedSet.has(n)) continue;
         if ((freqMap.get(n) || 0) + 1 > capLimit) {
           exceedsCap = true;
           break;
@@ -478,18 +481,18 @@ function selectGreedySetCover(
     }
   };
 
-  pickPass(maxAppearancePerNum, minHamming, true);
+  pickPass(strictVariableCap, minHammingPrimary, true);
   if (chosen.length < countNeeded) {
-    pickPass(maxAppearancePerNum, minHamming, false);
+    pickPass(strictVariableCap, minHammingPrimary, false);
   }
-  if (chosen.length < countNeeded && minHamming > 2) {
-    pickPass(maxAppearancePerNum, 2, false);
+  if (chosen.length < countNeeded && relaxedVariableCap > strictVariableCap) {
+    pickPass(relaxedVariableCap, minHammingPrimary, false);
   }
-  if (chosen.length < countNeeded && !strictCap) {
-    pickPass(maxAppearancePerNum + 2, 2, false);
+  if (chosen.length < countNeeded && minHammingPrimary > 2) {
+    pickPass(strictVariableCap, 2, false);
   }
   if (chosen.length < countNeeded) {
-    pickPass(999, 1, false);
+    pickPass(Math.max(relaxedVariableCap, strictVariableCap), 2, false);
   }
 
   return chosen;
@@ -577,17 +580,29 @@ function buildFinalBatch(
   const strictMainCount = mainCount - elasticTailCount;
 
   const isPure = mode === 'v4_1_pure';
-  const maxCap =
-    isPure && K >= 3
-      ? Math.max(1, Math.floor(K * 0.8))
-      : Math.max(2, Math.ceil(K * 0.85));
-  const minHamming = K > 25 ? 2 : 3;
+  const strictVariableCap = isPure
+    ? K >= 3
+      ? Math.max(1, Math.floor(0.8 * K))
+      : K
+    : K >= 4
+    ? Math.min(K - 1, Math.max(2, Math.floor(0.85 * K)))
+    : K;
+
+  const relaxedVariableCap = isPure
+    ? K >= 3
+      ? Math.min(K - 1, Math.ceil(0.85 * K))
+      : K
+    : K >= 4
+    ? K - 1
+    : K;
+
+  const minHammingPrimary = 3;
 
   const strictPool = generateCandidatePool(
     matrix,
     fixedNumbers,
     scoreMap,
-    mode === 'sniper_15' ? 3500 : 1800,
+    mode === 'sniper_15' ? 3500 : 2200,
     false,
     true
   );
@@ -596,9 +611,10 @@ function buildFinalBatch(
     strictPool,
     strictMainCount,
     [],
-    maxCap,
-    minHamming,
-    isPure
+    fixedNumbers,
+    strictVariableCap,
+    relaxedVariableCap,
+    minHammingPrimary
   );
 
   if (elasticTailCount > 0 || selectedMain.length < mainCount) {
@@ -607,7 +623,7 @@ function buildFinalBatch(
       matrix,
       fixedNumbers,
       scoreMap,
-      1400,
+      1800,
       true,
       false
     );
@@ -615,9 +631,10 @@ function buildFinalBatch(
       elasticPool,
       missingMain,
       selectedMain,
-      maxCap,
-      minHamming,
-      isPure
+      fixedNumbers,
+      strictVariableCap,
+      relaxedVariableCap,
+      minHammingPrimary
     );
     selectedMain.push(...tailCards);
   }
@@ -633,7 +650,7 @@ function buildFinalBatch(
       mirrorBase,
       fixedNumbers,
       scoreMap,
-      1200,
+      1500,
       true,
       false
     );
@@ -641,9 +658,10 @@ function buildFinalBatch(
       mirrorPool,
       crossLayerCount,
       selectedMain,
-      maxCap,
-      2,
-      isPure
+      fixedNumbers,
+      strictVariableCap,
+      relaxedVariableCap,
+      minHammingPrimary
     );
     mirrorCards.push(...pickedMirror);
   }
@@ -655,7 +673,7 @@ function buildFinalBatch(
       matrix,
       fixedNumbers,
       scoreMap,
-      1400,
+      1800,
       true,
       false
     );
@@ -663,9 +681,10 @@ function buildFinalBatch(
       fallbackPool,
       K - final15.length,
       final15,
-      isPure ? maxCap : 999,
-      1,
-      false
+      fixedNumbers,
+      relaxedVariableCap,
+      K >= 4 ? K - 1 : K,
+      2
     );
     final15.push(...extra);
   }

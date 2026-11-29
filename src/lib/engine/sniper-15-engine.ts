@@ -3,6 +3,7 @@ import {
   applyMirrorShield,
   buildStratifiedMatrix,
   calculateEntrySelectivity,
+  createSeededRng,
   detectConsecutiveMatrixMisses,
   DrawRecord,
   EngineParams,
@@ -54,15 +55,17 @@ function selectSniperFixed(
   batch: number
 ): number[] {
   const safeCount = desiredCount <= 1 ? 3 : desiredCount;
+  const presentHot = matItems.filter(
+    (item) => item.wasPresent && item.absence === 0 && !item.exhaustedBlocked
+  );
   const warmEligible = matItems.filter(
     (item) => !item.exhaustedBlocked && item.absence < 3
   );
-  const fallbackEligible = matItems.filter((item) => item.absence < 3);
   const pool =
-    warmEligible.length >= safeCount
+    presentHot.length >= safeCount
+      ? presentHot
+      : warmEligible.length >= safeCount
       ? warmEligible
-      : fallbackEligible.length >= safeCount
-      ? fallbackEligible
       : matItems;
 
   const anchor: number[] = [];
@@ -108,7 +111,18 @@ function selectSniperFixed(
   }
 
   if (picked.length < safeCount) {
-    for (const item of pool) {
+    for (const item of warmEligible) {
+      if (picked.length >= safeCount) break;
+      if (!picked.includes(item.num) && canPickItem(item)) {
+        picked.push(item.num);
+        rowCounts[getRow(item.num)]++;
+        if (!item.wasPresent) absentFixedCount++;
+      }
+    }
+  }
+
+  if (picked.length < safeCount) {
+    for (const item of matItems) {
       if (picked.length >= safeCount) break;
       if (!picked.includes(item.num) && (item.wasPresent || absentFixedCount < 1)) {
         picked.push(item.num);
@@ -151,10 +165,13 @@ function selectComplementSetCover(
   varsPool: number[],
   fixedNumbers: number[],
   scoreMap: Map<number, number>,
-  K: number
+  K: number,
+  effectiveSeed: number,
+  isDynamicClick: boolean
 ): { tickets: number[][]; elasticStartIndex: number } {
   const fixedSet = new Set(fixedNumbers);
   const varSet = new Set(varsPool);
+  const rng = createSeededRng(effectiveSeed);
 
   const enriched = allCandidates.map((card) => {
     const cardSet = new Set(card);
@@ -163,8 +180,11 @@ function selectComplementSetCover(
     const compKey = compVars.join('-');
     const compPairs = encodePairs(compVars);
     const varTriples = cardVars.length <= 12 ? encodeTriples(cardVars) : [];
+    const jitter = isDynamicClick ? rng() * 0.22 : 0;
     const baseScore =
-      card.reduce((acc, n) => acc + (scoreMap.get(n) || 0), 0) + getAffinityBonus(card);
+      card.reduce((acc, n) => acc + (scoreMap.get(n) || 0), 0) +
+      getAffinityBonus(card) +
+      jitter;
     return {
       card,
       cardVars,
@@ -179,6 +199,15 @@ function selectComplementSetCover(
 
   enriched.sort((a, b) => b.baseScore - a.baseScore);
 
+  const startOffset =
+    isDynamicClick && enriched.length > 1
+      ? Math.floor(rng() * Math.min(24, enriched.length))
+      : 0;
+  const scanPool =
+    startOffset > 0
+      ? [...enriched.slice(startOffset), ...enriched.slice(0, startOffset)]
+      : enriched;
+
   const selected: number[][] = [];
   const selectedKeys = new Set<string>();
   const varFreq = new Map<number, number>();
@@ -188,7 +217,7 @@ function selectComplementSetCover(
 
   const coreLimit = Math.ceil(0.8 * K);
   const strictCap = K >= 4 ? Math.max(2, Math.floor(0.8 * K)) : K;
-  const relaxedCap = K >= 4 ? Math.min(K - 1, Math.ceil(0.85 * K)) : K;
+  const relaxedCap = K >= 4 ? Math.max(2, Math.floor(0.8 * K)) : K;
   let elasticStartIndex = coreLimit;
 
   for (let i = 0; i < K; i++) {
@@ -201,12 +230,12 @@ function selectComplementSetCover(
       { useCore: false, cap: K - 1, hamming: 2 }
     );
 
-    let chosenItem: (typeof enriched)[number] | null = null;
+    let chosenItem: (typeof scanPool)[number] | null = null;
 
     for (const tier of tiers) {
       let bestGain = -999999;
 
-      for (const item of enriched) {
+      for (const item of scanPool) {
         const key = item.card.join('-');
         if (selectedKeys.has(key)) continue;
         if (tier.useCore ? !item.coreOk : !item.elasticOk) continue;
@@ -291,6 +320,8 @@ export function runSniper15Engine(
   const diversify = Boolean(params.diversifyBolao);
   const batch = Math.max(1, Number(params.batchNumber || 1));
   const targetConcurso = lastDraw.contest_number + 1;
+  const isDynamicClick = params.variationSeed !== undefined;
+  const effectiveSeed = isDynamicClick ? Number(params.variationSeed) : targetConcurso;
 
   if (regime !== 'CACA') {
     const preview = buildStratifiedMatrix(lastDraw, scores, 19, 2, 4);
@@ -329,7 +360,6 @@ export function runSniper15Engine(
       entryAdvisory: blockedAdvisory,
     };
   }
-  // Sniper15 opera em CACA com Matriz de 20 dezenas (matrix19 + 1a de eiNumbers)
   let activeMatrix: number[] = [];
   let activeExcluded: number[] = [];
   let leaders: number[] = [];
@@ -356,7 +386,8 @@ export function runSniper15Engine(
       20,
       1,
       5,
-      targetConcurso
+      targetConcurso,
+      effectiveSeed
     );
     activeMatrix = org.matrix;
     activeExcluded = org.excluded;
@@ -384,7 +415,9 @@ export function runSniper15Engine(
     varsPool,
     fixedNumbers,
     scoreMap,
-    K
+    K,
+    effectiveSeed,
+    isDynamicClick
   );
   const raw15 = cover.tickets;
   const elasticStartIndex = cover.elasticStartIndex;
@@ -400,7 +433,8 @@ export function runSniper15Engine(
       fixedNumbers,
       scores,
       'sniper_15',
-      targetConcurso
+      targetConcurso,
+      effectiveSeed
     );
     mutated15 = mut.tickets;
     ticketBlocks = mut.appliedBlocks;

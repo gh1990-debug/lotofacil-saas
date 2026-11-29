@@ -24,6 +24,10 @@ import {
   TicketOutput,
 } from './engine-core';
 import { runElasticFullEngine } from './elastic-full-engine';
+import {
+  applyOrganicExclusionAnomalies,
+  applyOrganicTicketAnomalies,
+} from './organic-anomaly-mutator';
 import { runSniper15Engine } from './sniper-15-engine';
 
 function generateCombinations(pool: number[], k: number): number[][] {
@@ -272,7 +276,6 @@ function runCustomLabInternal(
   const activeExcluded = excItems.map((i) => i.num);
   const fixedNumbers = selectCustomFixed(matItems, fixedLen, diversify, batch);
   const varsPool = activeMatrix.filter((n) => !fixedNumbers.includes(n));
-  const neededVars = Math.max(0, 15 - fixedNumbers.length);
 
   const weightedPool: number[] = [];
   varsPool.forEach((num, idx) => {
@@ -409,7 +412,7 @@ function runPureGravitationalInternal(
   history: DrawRecord[],
   params: EngineParams
 ): EngineResult {
-  const { sorted, regime, bankrollSensor, avgRep2, stateReason, lastDraw } =
+  const { sorted, regime, bankrollSensor, avgRep2, stateReason, lastDraw, prevDraw } =
     analyzeRegime(history);
   const scores = scoreNumbers(sorted);
   const scoreMap = new Map<number, number>(scores.map((s) => [s.num, s.score]));
@@ -429,38 +432,80 @@ function runPureGravitationalInternal(
   const S = Math.max(15, Math.min(20, Number(params.ticketSize || 15)));
   const diversify = Boolean(params.diversifyBolao);
   const batch = Math.max(1, Number(params.batchNumber || 1));
+  const targetConcurso = lastDraw.contest_number + 1;
 
-  const built =
-    regime === 'CACA'
-      ? buildStratifiedMatrix(
-          lastDraw,
-          scores,
-          17,
-          avgRep2 >= 10.0 ? 2 : 3,
-          avgRep2 >= 10.0 ? 6 : 5
-        )
-      : buildStratifiedMatrix(lastDraw, scores, 18, 3, 4);
+  const targetSize: 17 | 18 = regime === 'CACA' ? 17 : 18;
+  const cutP = regime === 'CACA' ? (avgRep2 >= 10.0 ? 2 : 3) : 3;
+  const cutA = regime === 'CACA' ? (avgRep2 >= 10.0 ? 6 : 5) : 4;
+
+  let activeMatrix: number[] = [];
+  let activeExcluded: number[] = [];
+  let leaders: number[] = [];
+  let satellites: number[] = [];
+  let eiNumbers: number[] = [];
+  let exclusionPattern = 'Clássico';
+
+  if (params.disableAnomalies) {
+    const built = buildStratifiedMatrix(lastDraw, scores, targetSize, cutP, cutA);
+    activeMatrix = built.matrix;
+    activeExcluded = built.excluded;
+    leaders = built.leaders;
+    satellites = built.satellites;
+    eiNumbers = built.eiNumbers;
+  } else {
+    const org = applyOrganicExclusionAnomalies(
+      lastDraw.numbers,
+      prevDraw.numbers,
+      scores,
+      targetSize,
+      cutP,
+      cutA,
+      targetConcurso
+    );
+    activeMatrix = org.matrix;
+    activeExcluded = org.excluded;
+    leaders = org.leaders;
+    satellites = org.satellites;
+    eiNumbers = org.eiNumbers;
+    exclusionPattern = org.appliedExclusionAnomaly;
+  }
 
   const cover = selectGravitationalPure(
-    built.matrix,
-    built.leaders,
-    built.satellites,
+    activeMatrix,
+    leaders,
+    satellites,
     scoreMap,
     K,
     diversify,
     batch
   );
 
+  let mutated15 = cover.tickets;
+  let ticketBlocks: string[] = ['Clássico (100%)'];
+  if (!params.disableAnomalies && cover.tickets.length >= 2) {
+    const mut = applyOrganicTicketAnomalies(
+      cover.tickets,
+      activeMatrix,
+      activeExcluded,
+      [],
+      scores,
+      'v4_1_pure',
+      targetConcurso
+    );
+    mutated15 = mut.tickets;
+    ticketBlocks = mut.appliedBlocks;
+  }
+
   const useMirror =
     K >= 15 || (K >= 6 && K <= 14 && Boolean(params.useMirrorShield));
-  let processed15 = cover.tickets;
+  let processed15 = mutated15;
   let mirrorCardIndices: number[] = [];
 
-  if (useMirror && cover.tickets.length > 0) {
+  if (useMirror && mutated15.length > 0) {
     const shield = applyMirrorShield(
-      cover.tickets,
-      built.matrix,
-      built.excluded,
+      mutated15,
+      activeMatrix,
+      activeExcluded,
       [],
       0.2
     );
@@ -471,7 +516,7 @@ function runPureGravitationalInternal(
   const mirrorSet = new Set(mirrorCardIndices);
   const finalTickets =
     S > 15
-      ? expandTicketSize(processed15, built.matrix, built.excluded, S)
+      ? expandTicketSize(processed15, activeMatrix, activeExcluded, S)
       : processed15;
 
   const detailedTickets: TicketOutput[] = finalTickets.map((nums, idx) => {
@@ -487,24 +532,25 @@ function runPureGravitationalInternal(
   });
 
   const topAvg =
-    built.matrix
+    activeMatrix
       .slice(0, 15)
       .reduce((acc, n) => acc + (scoreMap.get(n) || 0), 0) / 15;
   const convergenceIndex = Math.min(97, Math.max(68, Math.round(62 + topAvg * 48)));
+  const anomalySummary = { exclusionPattern, ticketBlocks };
 
   const analysis = {
     state: regime,
     regime,
     stateReason,
     avgRep2,
-    targetContestNumber: lastDraw.contest_number + 1,
-    eiNumbers: built.eiNumbers,
-    excluded6: built.excluded,
-    excluded: built.excluded,
-    matrix19: built.matrix,
+    targetContestNumber: targetConcurso,
+    eiNumbers,
+    excluded6: activeExcluded,
+    excluded: activeExcluded,
+    matrix19: activeMatrix,
     fixedNumbers: [],
-    leaders: built.leaders,
-    satellites: built.satellites,
+    leaders,
+    satellites,
     convergenceIndex,
     batchNumber: batch,
     diversifyBolao: diversify,
@@ -513,9 +559,16 @@ function runPureGravitationalInternal(
     bankrollSensor,
     exhaustedBlocked,
     entryAdvisory,
+    anomalySummary,
   };
 
-  return { analysis, tickets: finalTickets, detailedTickets, entryAdvisory };
+  return {
+    analysis,
+    tickets: finalTickets,
+    detailedTickets,
+    entryAdvisory,
+    anomalySummary,
+  };
 }
 export function runV41Engine(
   draws: HistoricalDraw[],

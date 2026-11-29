@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-const FRAME_SET = new Set();
+const FRAME_SET = new Set(Array.of(1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25));
 
 interface IncomingDraw {
   contest_number: number;
@@ -57,10 +57,9 @@ function calculateMultipleTicketPrize(
 
 function parseBrDate(raw: string): string {
   const parts = String(raw || '').split('/');
-  if (parts.length === 3) return `${parts}-${parts}-${parts}`;
+  if (parts.length === 3) return `${parts.at(2)}-${parts.at(1)}-${parts.at(0)}`;
   return new Date().toISOString().slice(0, 10);
 }
-
 async function fetchLatestFromCaixa(): Promise<IncomingDraw> {
   // Fonte 1: API Guidi Loterias
   try {
@@ -88,7 +87,7 @@ async function fetchLatestFromCaixa(): Promise<IncomingDraw> {
 
   // Fonte 2: Loterias Caixa API (Vercel Mirror)
   try {
-    const res2 = await fetch('https://vercel.app', {
+    const res2 = await fetch('https://herokuapp.com', {
       cache: 'no-store',
     });
     if (res2.ok) {
@@ -131,7 +130,6 @@ async function fetchLatestFromCaixa(): Promise<IncomingDraw> {
     prize_15_value: Number(p15_3),
   };
 }
-
 async function processDrawsAndSettleTickets(incomingList: IncomingDraw[]) {
   const supabase = createAdminClient();
 
@@ -192,7 +190,6 @@ async function processDrawsAndSettleTickets(incomingList: IncomingDraw[]) {
 
     if (upsertErr) throw new Error(upsertErr.message);
     syncedContests.push(item.contest_number);
-
     const { data: pendingTickets } = await supabase
       .from('generated_tickets')
       .select('id, cycle_id, numbers')

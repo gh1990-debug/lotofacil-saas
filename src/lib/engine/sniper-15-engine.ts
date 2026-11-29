@@ -7,6 +7,7 @@ import {
   DrawRecord,
   EngineParams,
   EngineResult,
+  evaluateLotQuality,
   expandTicketSize,
   FRAME_SET,
   getAffinityBonus,
@@ -52,8 +53,17 @@ function selectSniperFixed(
   diversify: boolean,
   batch: number
 ): number[] {
-  const eligible = matItems.filter((item) => !item.exhaustedBlocked);
-  const pool = eligible.length >= desiredCount ? eligible : matItems;
+  const safeCount = desiredCount <= 1 ? 3 : desiredCount;
+  const warmEligible = matItems.filter(
+    (item) => !item.exhaustedBlocked && item.absence < 3
+  );
+  const fallbackEligible = matItems.filter((item) => item.absence < 3);
+  const pool =
+    warmEligible.length >= safeCount
+      ? warmEligible
+      : fallbackEligible.length >= safeCount
+      ? fallbackEligible
+      : matItems;
 
   const anchor: number[] = [];
   const rowCounts = Array.of(0, 0, 0, 0, 0);
@@ -81,7 +91,7 @@ function selectSniperFixed(
 
   const picked = [...anchor];
   for (const item of rotated) {
-    if (picked.length >= desiredCount) break;
+    if (picked.length >= safeCount) break;
     const r = getRow(item.num);
     if (rowCounts[r] < maxPerRow) {
       picked.push(item.num);
@@ -89,9 +99,9 @@ function selectSniperFixed(
     }
   }
 
-  if (picked.length < desiredCount) {
+  if (picked.length < safeCount) {
     for (const item of pool) {
-      if (picked.length >= desiredCount) break;
+      if (picked.length >= safeCount) break;
       if (!picked.includes(item.num)) picked.push(item.num);
     }
   }
@@ -447,6 +457,15 @@ export function runSniper15Engine(
     mirrorCardIndices = shield.mirrorCardIndices;
   }
 
+  const lotQuality = evaluateLotQuality(
+    processed15,
+    activeMatrix,
+    activeExcluded,
+    fixedNumbers,
+    lastDraw,
+    scores
+  );
+
   const mirrorSet = new Set(mirrorCardIndices);
   const finalTickets =
     S > 15
@@ -497,6 +516,7 @@ export function runSniper15Engine(
     exhaustedBlocked,
     entryAdvisory,
     anomalySummary,
+    lotQuality,
   };
 
   return {
@@ -505,5 +525,6 @@ export function runSniper15Engine(
     detailedTickets,
     entryAdvisory,
     anomalySummary,
+    lotQuality,
   };
 }

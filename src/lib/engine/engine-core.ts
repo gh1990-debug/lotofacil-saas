@@ -22,6 +22,7 @@ export interface EngineParams {
   diversifyBolao?: boolean;
   batchNumber?: number;
   useMirrorShield?: boolean;
+  disableAnomalies?: boolean;
   jackpotTier?: 'REGULAR' | 'ACCUMULATED' | 'SPECIAL';
   estimatedPrize?: number;
   consecutiveMatrixMisses?: number;
@@ -37,6 +38,11 @@ export interface EntryAdvisory {
   statusLevel: 'STOP' | 'SHIELD' | 'CAUTION' | 'MODERATE' | 'GO' | 'STRONG' | 'MAX_ATTACK';
   headline: string;
   actionMessage: string;
+}
+
+export interface AnomalySummary {
+  exclusionPattern: string;
+  ticketBlocks: string[];
 }
 
 export interface TicketOutput {
@@ -72,6 +78,7 @@ export interface EngineAnalysisResult {
   };
   exhaustedBlocked: number[];
   entryAdvisory: EntryAdvisory;
+  anomalySummary?: AnomalySummary;
 }
 
 export interface EngineRunOutput {
@@ -79,6 +86,7 @@ export interface EngineRunOutput {
   tickets: number[][];
   detailedTickets?: TicketOutput[];
   entryAdvisory: EntryAdvisory;
+  anomalySummary?: AnomalySummary;
 }
 
 export type EngineResult = EngineRunOutput;
@@ -86,11 +94,14 @@ export type EngineResult = EngineRunOutput;
 export interface ScoredNumber {
   num: number;
   score: number;
+  absence: number;
   rhythm8: number;
   streak: number;
   exhaustedBlocked: boolean;
   wasPresent: boolean;
 }
+
+export type NumberScore = ScoredNumber;
 export const FRAME_SET = new Set(
   Array.of(1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25)
 );
@@ -263,7 +274,8 @@ export function analyzeRegime(history: DrawRecord[]) {
         };
 
   const lastDraw = sorted.at(-1) || { contest_number: 0, numbers: [] };
-  return { sorted, regime, bankrollSensor, avgRep2, stateReason, lastDraw };
+  const prevDraw = sorted.at(-2) || { contest_number: 0, numbers: [] };
+  return { sorted, regime, bankrollSensor, avgRep2, stateReason, lastDraw, prevDraw };
 }
 export function scoreNumbers(sorted: DrawRecord[]): ScoredNumber[] {
   const total = sorted.length;
@@ -334,6 +346,7 @@ export function scoreNumbers(sorted: DrawRecord[]): ScoredNumber[] {
     scores.push({
       num,
       score,
+      absence,
       rhythm8,
       streak,
       exhaustedBlocked,

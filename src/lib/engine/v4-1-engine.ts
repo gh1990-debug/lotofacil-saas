@@ -1,418 +1,308 @@
-export interface HistoricalDraw {
-  contest_number: number;
-  numbers: number[];
-}
+export * from './engine-core';
 
-export interface CustomLabOptions {
-  matrixSize: number;
-  fixedCount: number;
-  ticketCount: number;
-  ticketSize: number;
-  diversifyBolao?: boolean;
-  batchNumber?: number;
-}
+import {
+  analyzeRegime,
+  applyMirrorShield,
+  buildStratifiedMatrix,
+  calculateEntrySelectivity,
+  CustomLabOptions,
+  detectConsecutiveMatrixMisses,
+  DrawRecord,
+  EngineParams,
+  EngineResult,
+  EngineRunOutput,
+  expandTicketSize,
+  FRAME_SET,
+  getAffinityBonus,
+  getHammingDistance,
+  getRow,
+  HistoricalDraw,
+  passesCoreFilter,
+  passesElasticFilter,
+  ScoredNumber,
+  scoreNumbers,
+  TicketOutput,
+} from './engine-core';
+import { runElasticFullEngine } from './elastic-full-engine';
+import { runSniper15Engine } from './sniper-15-engine';
 
-export interface EngineAnalysisResult {
-  state: 'CACA' | 'CRUZEIRO';
-  stateReason: string;
-  avgRep2: number;
-  targetContestNumber: number;
-  eiNumbers: number[];
-  excluded6: number[];
-  matrix19: number[];
-  fixedNumbers: number[];
-  leaders: number[];
-  satellites: number[];
-  convergenceIndex: number;
-  batchNumber: number;
-  diversifyBolao: boolean;
-  bankrollSensor: {
-    signal: 'GREEN' | 'YELLOW' | 'BLUE';
-    title: string;
-    recommendation: string;
-  };
-  exhaustedBlocked: number[];
-}
+function generateCombinations(pool: number[], k: number): number[][] {
+  const results: number[][] = [];
+  const current: number[] = [];
 
-export interface EngineRunOutput {
-  analysis: EngineAnalysisResult;
-  tickets: number[][];
-}
-
-const FRAME_SET = new Set(Array.of(1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25));
-
-function getRow(n: number): number {
-  return Math.floor((n - 1) / 5);
-}
-
-function getCol(n: number): number {
-  return (n - 1) % 5;
-}
-
-function getHammingDistance(cardA: number[], cardB: number[]): number {
-  const setB = new Set(cardB);
-  let diff = 0;
-  for (const x of cardA) {
-    if (!setB.has(x)) diff++;
+  function backtrack(start: number) {
+    if (current.length === k) {
+      results.push([...current]);
+      return;
+    }
+    const maxStart = pool.length - (k - current.length);
+    for (let i = start; i <= maxStart; i++) {
+      current.push(pool.at(i)!);
+      backtrack(i + 1);
+      current.pop();
+    }
   }
-  return diff;
+
+  backtrack(0);
+  return results;
 }
 
-function isStructurallyValid(ticket: number[], elasticBand: boolean): boolean {
-  let sum = 0;
-  let odd = 0;
-  let frame = 0;
-  const rowCounts = Array.of(0, 0, 0, 0, 0);
-  let maxConsecutive = 1;
-  let currConsecutive = 1;
+function encodePairs(varList: number[]): number[] {
+  const keys: number[] = [];
+  for (let i = 0; i < varList.length - 1; i++) {
+    const a = varList.at(i)!;
+    for (let j = i + 1; j < varList.length; j++) {
+      const b = varList.at(j)!;
+      keys.push((a << 5) | b);
+    }
+  }
+  return keys;
+}
+function selectGravitationalPure(
+  activeMatrix: number[],
+  leaders: number[],
+  satellites: number[],
+  scoreMap: Map<number, number>,
+  K: number,
+  diversify: boolean,
+  batch: number
+): { tickets: number[][]; elasticStartIndex: number } {
+  const allCandidates = generateCombinations(activeMatrix, 15);
+  const leaderSet = new Set(leaders);
+  const satelliteSet = new Set(satellites);
 
-  for (let i = 0; i < ticket.length; i++) {
-    const n = ticket[i];
-    sum += n;
-    if (n % 2 !== 0) odd++;
-    if (FRAME_SET.has(n)) frame++;
-    rowCounts[getRow(n)]++;
+  const enriched = allCandidates.map((card) => {
+    const cardSet = new Set(card);
+    const compVars = activeMatrix.filter((v) => !cardSet.has(v));
+    const compKey = compVars.join('-');
+    const compPairs = encodePairs(compVars);
 
-    if (i > 0) {
-      if (n === ticket[i - 1] + 1) {
-        currConsecutive++;
-        if (currConsecutive > maxConsecutive) maxConsecutive = currConsecutive;
-      } else {
-        currConsecutive = 1;
+    let leaderCount = 0;
+    let satCount = 0;
+    let baseScore = getAffinityBonus(card);
+
+    for (const n of card) {
+      if (leaderSet.has(n)) leaderCount++;
+      if (satelliteSet.has(n)) satCount++;
+      let sc = scoreMap.get(n) || 0;
+      if (diversify && batch >= 2) {
+        const wave = ((n * 7 + batch * 13) % 11) * 0.012;
+        sc += wave;
       }
-    }
-  }
-
-  if (elasticBand) {
-    const rowsOk = rowCounts.every((c) => c >= 1 && c <= 5);
-    return (
-      sum >= 166 &&
-      sum <= 224 &&
-      odd >= 6 &&
-      odd <= 9 &&
-      frame >= 8 &&
-      frame <= 12 &&
-      rowsOk &&
-      maxConsecutive <= 5
-    );
-  }
-
-  const rowsOk = rowCounts.every((c) => c >= 2 && c <= 4);
-  return (
-    sum >= 175 &&
-    sum <= 215 &&
-    (odd === 7 || odd === 8) &&
-    frame >= 9 &&
-    frame <= 11 &&
-    rowsOk &&
-    maxConsecutive <= 4
-  );
-}
-function analyzeSeries(chrono: HistoricalDraw[]) {
-  let state: 'CACA' | 'CRUZEIRO' = 'CRUZEIRO';
-  let consecutiveCaca = 0;
-  let lastRep = 0;
-  let prevRep = 0;
-  let avgRep2 = 0;
-  let stateReason = 'Fluxo regular de renovação (Modo Cruzeiro).';
-
-  for (let i = 1; i < chrono.length; i++) {
-    const prevSet = new Set(chrono[i - 1].numbers);
-    const currNums = chrono[i].numbers;
-    const rep = currNums.filter((n) => prevSet.has(n)).length;
-    const absRet = 15 - rep;
-    avgRep2 = i >= 2 ? Number(((rep + lastRep) / 2).toFixed(2)) : rep;
-
-    if ((rep >= 10 || absRet <= 5) && (i < 2 || avgRep2 >= 9.0)) {
-      state = 'CACA';
-      consecutiveCaca++;
-      stateReason = `Alta compressão confirmada (${rep} repetidas • média térmica ${avgRep2}).`;
-    } else if (i >= 2 && rep >= 9 && lastRep >= 9) {
-      state = 'CACA';
-      consecutiveCaca++;
-      stateReason = `Compressão sustentada por 2 rodadas seguidas (${lastRep} e ${rep} repetidas).`;
-    } else if (absRet >= 8 || rep <= 7) {
-      state = 'CRUZEIRO';
-      consecutiveCaca = 0;
-      stateReason = `Renovação ampla (${absRet} ausentes retornaram) — Modo Cruzeiro ativo.`;
-    } else if (state === 'CACA') {
-      consecutiveCaca++;
+      baseScore += sc;
     }
 
-    prevRep = lastRep;
-    lastRep = rep;
-  }
+    return {
+      card,
+      compKey,
+      compPairs,
+      leaderCount,
+      satCount,
+      baseScore,
+      coreOk: passesCoreFilter(card),
+      elasticOk: passesElasticFilter(card),
+    };
+  });
 
-  const peakWithoutConfirm = state === 'CRUZEIRO' && (lastRep >= 10 || prevRep >= 10);
-  const bankrollSensor: EngineAnalysisResult['bankrollSensor'] =
-    state === 'CACA' && consecutiveCaca >= 2
-      ? {
-          signal: 'GREEN',
-          title: '🟢 Sinal Verde — Janela Ofensiva Confirmada',
-          recommendation: `Modo Caça sustentado (${consecutiveCaca} rodadas • média ${avgRep2}). Ideal para fixas e concentração.`,
-        }
-      : state === 'CACA' || peakWithoutConfirm
-      ? {
-          signal: 'YELLOW',
-          title: '🟡 Sinal Amarelo — Transição Térmica',
-          recommendation: `Compressão inicial detectada (média térmica ${avgRep2}). Mantenha gestão moderada de cartões.`,
-        }
-      : {
-          signal: 'BLUE',
-          title: '🔵 Sinal Azul — Mercado em Renovação',
-          recommendation: `Modo Cruzeiro ativo (média térmica ${avgRep2}). Priorize dispersão equilibrada na matriz.`,
-        };
+  enriched.sort((a, b) => b.baseScore - a.baseScore);
 
-  return { state, stateReason, avgRep2, bankrollSensor };
-}
-function scoreAllNumbers(chrono: HistoricalDraw[]) {
-  const total = chrono.length;
-  const lastDraw = chrono.at(-1)?.numbers || [];
-  const lastSet = new Set(lastDraw);
-  const last5 = chrono.slice(-5);
-  const last8 = chrono.slice(-8);
-  const last10 = chrono.slice(-10);
-  const last15 = chrono.slice(-15);
+  const selected: number[][] = [];
+  const selectedKeys = new Set<string>();
+  const numFreq = new Map<number, number>();
+  const coveredCompKeys = new Set<string>();
+  const coveredCompPairs = new Set<number>();
 
-  const lastRowCounts = Array.of(0, 0, 0, 0, 0);
-  const lastColCounts = Array.of(0, 0, 0, 0, 0);
-  for (const n of lastDraw) {
-    lastRowCounts[getRow(n)]++;
-    lastColCounts[getCol(n)]++;
-  }
+  const attackLimit = Math.ceil(0.8 * K);
+  const strictCap = K >= 3 ? Math.max(1, Math.floor(0.8 * K)) : K;
+  const relaxedCap = K >= 3 ? Math.min(K - 1, Math.ceil(0.85 * K)) : K;
+  let elasticStartIndex = attackLimit;
 
-  const absenceMap = new Map<number, number>();
-  for (let num = 1; num <= 25; num++) {
-    let abs = 0;
-    for (let i = total - 1; i >= 0; i--) {
-      if (chrono[i].numbers.includes(num)) break;
-      abs++;
-    }
-    absenceMap.set(num, abs);
-  }
-
-  const scores: Array<{
-    num: number;
-    score: number;
-    rhythm8: number;
-    streak: number;
-    exhausted: boolean;
-    wasPresent: boolean;
-  }> = [];
-
-  for (let num = 1; num <= 25; num++) {
-    const f5 = last5.filter((d) => d.numbers.includes(num)).length / Math.max(1, last5.length);
-    const f10 = last10.filter((d) => d.numbers.includes(num)).length / Math.max(1, last10.length);
-    const f15 = last15.filter((d) => d.numbers.includes(num)).length / Math.max(1, last15.length);
-    const weightedFreq = (f5 * 3.0 + f10 * 2.0 + f15 * 1.0) / 6.0;
-
-    const rhythm8 = last8.filter((d) => d.numbers.includes(num)).length;
-    const absence = absenceMap.get(num) || 0;
-
-    let streak = 0;
-    for (let i = total - 1; i >= 0; i--) {
-      if (!chrono[i].numbers.includes(num)) break;
-      streak++;
-    }
-
-    let delayBonus = 0;
-    if (absence === 2) delayBonus = 0.2;
-    else if (absence === 3) delayBonus = 0.26;
-    else if (absence === 1) delayBonus = 0.06;
-    else if (absence >= 5) delayBonus = -0.14;
-
-    if (absence > 0) {
-      const leftAbsent = num > 1 && (absenceMap.get(num - 1) || 0) > 0;
-      const rightAbsent = num < 25 && (absenceMap.get(num + 1) || 0) > 0;
-      if (leftAbsent || rightAbsent) delayBonus += 0.06;
-    }
-
-    let geomBonus = 0;
-    const rCnt = lastRowCounts[getRow(num)];
-    const cCnt = lastColCounts[getCol(num)];
-    if (rCnt <= 1) geomBonus += 0.05;
-    else if (rCnt >= 4) geomBonus -= 0.05;
-    if (cCnt <= 1) geomBonus += 0.05;
-    else if (cCnt >= 4) geomBonus -= 0.05;
-
-    const exhausted = rhythm8 >= 7 || streak >= 6;
-    const exhaustPenalty = exhausted ? -0.22 : 0;
-
-    const score = Number(
-      (weightedFreq + delayBonus + geomBonus + exhaustPenalty).toFixed(4)
+  for (let i = 0; i < K; i++) {
+    const isAttackPhase = i < attackLimit;
+    const tiers = Array.of(
+      { useCore: isAttackPhase, cap: strictCap, hamming: 3 },
+      { useCore: isAttackPhase, cap: relaxedCap, hamming: 3 },
+      { useCore: false, cap: relaxedCap, hamming: 3 },
+      { useCore: false, cap: relaxedCap, hamming: 2 },
+      { useCore: false, cap: K, hamming: 2 }
     );
 
-    scores.push({
-      num,
-      score,
-      rhythm8,
-      streak,
-      exhausted,
-      wasPresent: lastSet.has(num),
-    });
-  }
+    let chosenItem: (typeof enriched)[number] | null = null;
 
-  scores.sort((a, b) => b.score - a.score || a.num - b.num);
-  return scores;
-}
-function buildStratifiedMatrix(
-  ranked: ReturnType<typeof scoreAllNumbers>,
-  state: 'CACA' | 'CRUZEIRO',
-  matrixLen: number
-) {
-  let matItems: typeof ranked = [];
-  let excItems: typeof ranked = [];
+    for (const tier of tiers) {
+      let bestGain = -999999;
 
-  if (matrixLen === 19) {
-    const groupP = ranked.filter((r) => r.wasPresent);
-    const groupA = ranked.filter((r) => !r.wasPresent);
+      for (const item of enriched) {
+        const key = item.card.join('-');
+        if (selectedKeys.has(key)) continue;
+        if (tier.useCore ? !item.coreOk : !item.elasticOk) continue;
 
-    const cutP = state === 'CACA' ? 1 : 2;
-    const cutA = state === 'CACA' ? 5 : 4;
-
-    const keepP = groupP.slice(0, Math.max(0, groupP.length - cutP));
-    const dropP = groupP.slice(Math.max(0, groupP.length - cutP));
-
-    const keepA = groupA.slice(0, Math.max(0, groupA.length - cutA));
-    const dropA = groupA.slice(Math.max(0, groupA.length - cutA));
-
-    matItems = [...keepP, ...keepA].sort((a, b) => b.score - a.score || a.num - b.num);
-    excItems = [...dropP, ...dropA].sort((a, b) => b.score - a.score || a.num - b.num);
-
-    let guard = 0;
-    while (guard < 15) {
-      guard++;
-      const rowCounts = Array.of(0, 0, 0, 0, 0);
-      for (const item of matItems) rowCounts[getRow(item.num)]++;
-
-      const deficientRow = rowCounts.findIndex((c) => c <= 2);
-      if (deficientRow === -1) break;
-
-      const promoteIdx = excItems.findIndex((item) => getRow(item.num) === deficientRow);
-      if (promoteIdx === -1) break;
-
-      const candidatePromote = excItems.at(promoteIdx)!;
-      let demoteIdx = -1;
-
-      for (let i = matItems.length - 1; i >= 0; i--) {
-        const m = matItems[i];
-        if (rowCounts[getRow(m.num)] >= 4 && m.wasPresent === candidatePromote.wasPresent) {
-          demoteIdx = i;
-          break;
-        }
-      }
-      if (demoteIdx === -1) {
-        for (let i = matItems.length - 1; i >= 0; i--) {
-          if (rowCounts[getRow(matItems[i].num)] >= 4) {
-            demoteIdx = i;
+        let capOk = true;
+        for (const n of item.card) {
+          if ((numFreq.get(n) || 0) + 1 > tier.cap) {
+            capOk = false;
             break;
           }
         }
+        if (!capOk) continue;
+
+        let hammingOk = true;
+        for (const prev of selected) {
+          if (getHammingDistance(item.card, prev) < tier.hamming) {
+            hammingOk = false;
+            break;
+          }
+        }
+        if (!hammingOk) continue;
+
+        let novelty = coveredCompKeys.has(item.compKey) ? 0 : 10.0;
+        for (const pk of item.compPairs) {
+          if (!coveredCompPairs.has(pk)) novelty += 2.0;
+        }
+
+        let gravityBonus = 0;
+        if (isAttackPhase) {
+          gravityBonus =
+            item.leaderCount >= 7 && item.leaderCount <= 8
+              ? 6.5
+              : item.leaderCount * 0.7;
+        } else {
+          let uncoveredSat = 0;
+          for (const n of item.card) {
+            if (satelliteSet.has(n) && (numFreq.get(n) || 0) === 0) uncoveredSat++;
+          }
+          gravityBonus = uncoveredSat * 4.5 + item.satCount * 0.6;
+        }
+
+        const totalGain = novelty + gravityBonus + item.baseScore * 0.45;
+        if (totalGain > bestGain) {
+          bestGain = totalGain;
+          chosenItem = item;
+        }
       }
-      if (demoteIdx === -1) break;
 
-      const promoted = excItems.splice(promoteIdx, 1).at(0)!;
-      const demoted = matItems.splice(demoteIdx, 1).at(0)!;
-      matItems.push(promoted);
-      excItems.push(demoted);
-
-      matItems.sort((a, b) => b.score - a.score || a.num - b.num);
-      excItems.sort((a, b) => b.score - a.score || a.num - b.num);
+      if (chosenItem) {
+        if (!chosenItem.coreOk && i < elasticStartIndex) {
+          elasticStartIndex = i;
+        }
+        break;
+      }
     }
-  } else {
-    matItems = [...ranked.slice(0, matrixLen)];
-    excItems = [...ranked.slice(matrixLen)];
+
+    if (!chosenItem) break;
+    selected.push(chosenItem.card);
+    selectedKeys.add(chosenItem.card.join('-'));
+    coveredCompKeys.add(chosenItem.compKey);
+    for (const pk of chosenItem.compPairs) coveredCompPairs.add(pk);
+    for (const n of chosenItem.card) {
+      numFreq.set(n, (numFreq.get(n) || 0) + 1);
+    }
   }
 
-  return { matItems, excItems };
+  return { tickets: selected, elasticStartIndex };
 }
-
-function selectFixedNumbers(
-  matItems: ReturnType<typeof scoreAllNumbers>,
+function selectCustomFixed(
+  matItems: ScoredNumber[],
   desiredCount: number,
-  maxPerRow: number,
-  batchOffset: number
+  diversify: boolean,
+  batch: number
 ): number[] {
   if (desiredCount <= 0) return [];
-  const eligible = matItems.filter((item) => !item.exhausted).slice(0, 12);
-  const pool = eligible.length >= desiredCount ? eligible : matItems.slice(0, 14);
+  const eligible = matItems.filter((item) => !item.exhaustedBlocked);
+  const pool = eligible.length >= desiredCount ? eligible : matItems;
 
+  const offset =
+    diversify && batch >= 2 && pool.length > desiredCount
+      ? ((batch - 1) * 2) % pool.length
+      : 0;
   const rotated =
-    batchOffset > 0 && pool.length > desiredCount
-      ? [...pool.slice(batchOffset % pool.length), ...pool.slice(0, batchOffset % pool.length)]
-      : pool;
+    offset > 0 ? [...pool.slice(offset), ...pool.slice(0, offset)] : pool;
 
   const picked: number[] = [];
-  const rowCounts: Record<number, number> = {};
+  const rowCounts = Array.of(0, 0, 0, 0, 0);
 
   for (const item of rotated) {
     if (picked.length >= desiredCount) break;
     const r = getRow(item.num);
-    if ((rowCounts[r] || 0) < maxPerRow) {
+    if (rowCounts[r] < 2) {
       picked.push(item.num);
-      rowCounts[r] = (rowCounts[r] || 0) + 1;
+      rowCounts[r]++;
     }
   }
 
-  if (picked.length < desiredCount) {
-    for (const item of pool) {
-      if (picked.length >= desiredCount) break;
-      if (!picked.includes(item.num)) picked.push(item.num);
-    }
+  for (const item of rotated) {
+    if (picked.length >= desiredCount) break;
+    if (!picked.includes(item.num)) picked.push(item.num);
   }
 
   return picked.sort((a, b) => a - b);
 }
-function generateCandidatePool(
-  matrix: number[],
-  fixed: number[],
-  scoreMap: Map<number, number>,
-  targetPoolSize: number,
-  elasticBand: boolean,
-  attackBias: boolean
-): number[][] {
-  const fixedSet = new Set(fixed);
-  const variablePool = matrix.filter((n) => !fixedSet.has(n));
+
+function runCustomLabInternal(
+  history: DrawRecord[],
+  params: EngineParams
+): EngineResult {
+  const { sorted, regime, bankrollSensor, avgRep2, stateReason, lastDraw } =
+    analyzeRegime(history);
+  const scores = scoreNumbers(sorted);
+  const scoreMap = new Map<number, number>(scores.map((s) => [s.num, s.score]));
+  const autoMisses = detectConsecutiveMatrixMisses(sorted);
+  const entryAdvisory = calculateEntrySelectivity(
+    regime,
+    bankrollSensor,
+    avgRep2,
+    params,
+    autoMisses
+  );
+  const exhaustedBlocked = scores
+    .filter((s) => s.exhaustedBlocked)
+    .map((s) => s.num);
+
+  const opts = params.customOptions;
+  const K = Math.max(1, Math.min(100, Number(opts?.ticketCount || params.ticketCount || 10)));
+  const S = Math.max(15, Math.min(20, Number(opts?.ticketSize || params.ticketSize || 15)));
+  const matrixLen = Math.max(17, Math.min(25, Number(opts?.matrixSize || 19)));
+  const fixedLen = Math.max(0, Math.min(10, Number(opts?.fixedCount ?? 5)));
+  const diversify = Boolean(opts?.diversifyBolao ?? params.diversifyBolao);
+  const batch = Math.max(1, Number(opts?.batchNumber || params.batchNumber || 1));
+
+  const matItems = scores.slice(0, matrixLen);
+  const excItems = scores.slice(matrixLen);
+  const activeMatrix = matItems.map((i) => i.num);
+  const activeExcluded = excItems.map((i) => i.num);
+  const fixedNumbers = selectCustomFixed(matItems, fixedLen, diversify, batch);
+  const varsPool = activeMatrix.filter((n) => !fixedNumbers.includes(n));
+  const neededVars = Math.max(0, 15 - fixedNumbers.length);
 
   const weightedPool: number[] = [];
-  variablePool.forEach((num, idx) => {
-    const weight = attackBias ? Math.max(1, 14 - idx) : Math.max(2, 10 - Math.floor(idx / 2));
-    for (let w = 0; w < weight; w++) weightedPool.push(num);
+  varsPool.forEach((num, idx) => {
+    const w = Math.max(1, 12 - Math.floor(idx / 2));
+    for (let k = 0; k < w; k++) weightedPool.push(num);
   });
 
-  const candidates: number[][] = [];
-  const seenKeys = new Set<string>();
-  let seed =
-    matrix.reduce((a, b) => a + b, 17) +
-    (elasticBand ? 97 : 31) +
-    (attackBias ? 13 : 7);
-
+  let seed = activeMatrix.reduce((a, b) => a + b, 23) + batch * 19;
   const nextRand = () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   };
 
+  const candidates: number[][] = [];
+  const seen = new Set<string>();
   let attempts = 0;
-  const maxAttempts = 35000;
-
-  while (candidates.length < targetPoolSize && attempts < maxAttempts) {
+  while (candidates.length < 2400 && attempts < 30000) {
     attempts++;
-    const chosen = new Set<number>(fixed);
+    const chosen = new Set<number>(fixedNumbers);
     let guard = 0;
-    while (chosen.size < 15 && guard < 150) {
+    while (chosen.size < 15 && guard < 150 && weightedPool.length > 0) {
       guard++;
-      const pick = weightedPool[Math.floor(nextRand() * weightedPool.length)];
-      chosen.add(pick);
+      chosen.add(weightedPool.at(Math.floor(nextRand() * weightedPool.length))!);
     }
     if (chosen.size !== 15) continue;
-
-    const sorted = Array.from(chosen).sort((a, b) => a - b);
-    if (!isStructurallyValid(sorted, elasticBand)) continue;
-
-    const key = sorted.join('-');
-    if (seenKeys.has(key)) continue;
-    seenKeys.add(key);
-    candidates.push(sorted);
+    const sortedCard = Array.from(chosen).sort((a, b) => a - b);
+    const key = sortedCard.join('-');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    candidates.push(sortedCard);
   }
 
   candidates.sort((a, b) => {
@@ -421,330 +311,264 @@ function generateCandidatePool(
     return sb - sa;
   });
 
-  return candidates;
-}
-
-function selectGreedySetCover(
-  pool: number[][],
-  countNeeded: number,
-  alreadySelected: number[][],
-  fixedNumbers: number[],
-  strictVariableCap: number,
-  relaxedVariableCap: number,
-  minHammingPrimary: number
-): number[][] {
-  if (countNeeded <= 0) return [];
+  const selected: number[][] = [];
+  const coreLimit = Math.ceil(0.8 * K);
+  const maxVarCap = K >= 4 ? Math.max(2, Math.floor(0.85 * K)) : K;
+  const varFreq = new Map<number, number>();
   const fixedSet = new Set(fixedNumbers);
-  const chosen: number[][] = [];
-  const freqMap = new Map<number, number>();
-  const coveredPairs = new Set<string>();
 
-  for (const prev of alreadySelected) {
-    for (const n of prev) freqMap.set(n, (freqMap.get(n) || 0) + 1);
-  }
-
-  const pickPass = (capLimit: number, hammingLimit: number, requireNewPair: boolean) => {
-    for (const cand of pool) {
-      if (chosen.length >= countNeeded) break;
-      const allExisting = [...alreadySelected, ...chosen];
-      if (allExisting.some((ex) => ex.join('-') === cand.join('-'))) continue;
-      if (allExisting.some((ex) => getHammingDistance(cand, ex) < hammingLimit)) continue;
-
-      let exceedsCap = false;
-      for (const n of cand) {
-        if (fixedSet.has(n)) continue;
-        if ((freqMap.get(n) || 0) + 1 > capLimit) {
-          exceedsCap = true;
-          break;
-        }
+  const tryPick = (requireCore: boolean, hammingMin: number, enforceCap: boolean) => {
+    for (const cand of candidates) {
+      if (selected.length >= K) break;
+      if (selected.some((ex) => ex.join('-') === cand.join('-'))) continue;
+      if (requireCore ? !passesCoreFilter(cand) : !passesElasticFilter(cand)) continue;
+      if (selected.some((ex) => getHammingDistance(cand, ex) < hammingMin)) continue;
+      if (enforceCap) {
+        const over = cand.some(
+          (n) => !fixedSet.has(n) && (varFreq.get(n) || 0) + 1 > maxVarCap
+        );
+        if (over) continue;
       }
-      if (exceedsCap) continue;
-
-      if (requireNewPair && chosen.length > 0) {
-        let newPairs = 0;
-        for (let i = 0; i < cand.length; i += 2) {
-          for (let j = i + 1; j < cand.length; j += 3) {
-            const pk = `${cand[i]}_${cand[j]}`;
-            if (!coveredPairs.has(pk)) newPairs++;
-          }
-        }
-        if (newPairs === 0) continue;
-      }
-
-      for (let i = 0; i < cand.length; i += 2) {
-        for (let j = i + 1; j < cand.length; j += 3) {
-          coveredPairs.add(`${cand[i]}_${cand[j]}`);
-        }
-      }
-      for (const n of cand) freqMap.set(n, (freqMap.get(n) || 0) + 1);
-      chosen.push(cand);
+      selected.push(cand);
+      for (const n of cand) varFreq.set(n, (varFreq.get(n) || 0) + 1);
     }
   };
 
-  pickPass(strictVariableCap, minHammingPrimary, true);
-  if (chosen.length < countNeeded) {
-    pickPass(strictVariableCap, minHammingPrimary, false);
-  }
-  if (chosen.length < countNeeded && relaxedVariableCap > strictVariableCap) {
-    pickPass(relaxedVariableCap, minHammingPrimary, false);
-  }
-  if (chosen.length < countNeeded && minHammingPrimary > 2) {
-    pickPass(strictVariableCap, 2, false);
-  }
-  if (chosen.length < countNeeded) {
-    pickPass(Math.max(relaxedVariableCap, strictVariableCap), 2, false);
-  }
+  tryPick(true, 3, true);
+  if (selected.length < K) tryPick(false, 3, true);
+  if (selected.length < K) tryPick(false, 2, true);
+  if (selected.length < K) tryPick(false, 2, false);
 
-  return chosen;
-}
-function expandTicketSize(base15: number[], matrix: number[], targetSize: number): number[] {
-  if (targetSize <= 15) return base15;
-  const set = new Set(base15);
-  for (const n of matrix) {
-    if (set.size >= targetSize) break;
-    set.add(n);
-  }
-  for (let n = 1; n <= 25 && set.size < targetSize; n++) {
-    set.add(n);
-  }
-  return Array.from(set).sort((a, b) => a - b);
-}
-
-function buildFinalBatch(
-  draws: HistoricalDraw[],
-  mode: 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab' | 'sniper_15',
-  ticketCount: number,
-  ticketSize: number,
-  diversifyBolao: boolean,
-  batchNumber: number,
-  customOpts?: CustomLabOptions
-): EngineRunOutput {
-  const chrono = [...draws]
-    .filter((d) => Array.isArray(d.numbers) && d.numbers.length === 15)
-    .sort((a, b) => a.contest_number - b.contest_number);
-
-  const lastContest = chrono.at(-1)?.contest_number || 0;
-  const { state, stateReason, avgRep2, bankrollSensor } = analyzeSeries(chrono);
-
-  if (mode === 'sniper_15' && state !== 'CACA') {
-    throw new Error('SNIPER_REQUIRES_HUNT_MODE');
-  }
-
-  const ranked = scoreAllNumbers(chrono);
-  const scoreMap = new Map<number, number>(ranked.map((r) => [r.num, r.score]));
-  const exhaustedBlocked = ranked.filter((r) => r.exhausted).map((r) => r.num);
-
-  const matrixLen =
-    mode === 'sniper_15'
-      ? 20
-      : mode === 'custom_lab' && customOpts
-      ? Math.max(17, Math.min(25, customOpts.matrixSize))
-      : 19;
-
-  const { matItems, excItems } = buildStratifiedMatrix(ranked, state, matrixLen);
-  const matrix = matItems.map((r) => r.num);
-  const leaders = matItems.slice(0, 9).map((r) => r.num);
-  const satellites = matItems.slice(9).map((r) => r.num);
-  const excluded = excItems.map((r) => r.num);
-  const eiNumbers = excluded.slice(0, 3);
-
-  const batchOffset = diversifyBolao && batchNumber > 1 ? (batchNumber - 1) * 2 : 0;
-
-  let fixedNumbers: number[] = [];
-  if (mode === 'v4_1_elastic_full') {
-    fixedNumbers =
-      state === 'CACA'
-        ? selectFixedNumbers(matItems, 4, 2, batchOffset)
-        : selectFixedNumbers(matItems, 2, 1, batchOffset);
-  } else if (mode === 'sniper_15') {
-    fixedNumbers = selectFixedNumbers(matItems, 3, 1, batchOffset);
-  } else if (mode === 'custom_lab' && customOpts) {
-    fixedNumbers = selectFixedNumbers(
-      matItems,
-      Math.max(0, Math.min(10, customOpts.fixedCount)),
-      2,
-      batchOffset
+  const useMirror =
+    K >= 15 ||
+    (K >= 6 && K <= 14 && Boolean(opts?.useMirrorShield ?? params.useMirrorShield));
+  let processed15 = selected;
+  let mirrorCardIndices: number[] = [];
+  if (useMirror && selected.length > 0 && activeExcluded.length >= 2) {
+    const shield = applyMirrorShield(
+      selected,
+      activeMatrix,
+      activeExcluded,
+      fixedNumbers,
+      0.2
     );
+    processed15 = shield.tickets;
+    mirrorCardIndices = shield.mirrorCardIndices;
   }
 
-  const K = Math.max(1, Math.min(100, ticketCount));
-  const crossLayerCount =
-    mode === 'v4_1_elastic_full' && K >= 15
-      ? Math.max(1, Math.round(K * 0.3))
-      : mode === 'v4_1_pure' && K >= 15
-      ? Math.max(1, Math.round(K * 0.2))
-      : 0;
+  const mirrorSet = new Set(mirrorCardIndices);
+  const finalTickets =
+    S > 15
+      ? expandTicketSize(processed15, activeMatrix, activeExcluded, S)
+      : processed15;
 
-  const mainCount = K - crossLayerCount;
-  const elasticTailCount = mainCount >= 5 ? Math.max(1, Math.round(mainCount * 0.18)) : 0;
-  const strictMainCount = mainCount - elasticTailCount;
+  const detailedTickets: TicketOutput[] = finalTickets.map((nums, idx) => {
+    const sum = nums.reduce((a, b) => a + b, 0);
+    const odd = nums.filter((n) => n % 2 !== 0).length;
+    const frame = nums.filter((n) => FRAME_SET.has(n)).length;
+    const layer: TicketOutput['layer'] = mirrorSet.has(idx)
+      ? 'Espelho ei'
+      : idx >= coreLimit
+      ? 'Banda Elástica'
+      : 'Núcleo';
+    return { numbers: nums, layer, sum, odd, even: nums.length - odd, frame };
+  });
 
-  const isPure = mode === 'v4_1_pure';
-  const strictVariableCap = isPure
-    ? K >= 3
-      ? Math.max(1, Math.floor(0.8 * K))
-      : K
-    : K >= 4
-    ? Math.min(K - 1, Math.max(2, Math.floor(0.85 * K)))
-    : K;
+  const topAvg =
+    activeMatrix
+      .slice(0, 15)
+      .reduce((acc, n) => acc + (scoreMap.get(n) || 0), 0) / 15;
+  const convergenceIndex = Math.min(97, Math.max(68, Math.round(62 + topAvg * 48)));
 
-  const relaxedVariableCap = isPure
-    ? K >= 3
-      ? Math.min(K - 1, Math.ceil(0.85 * K))
-      : K
-    : K >= 4
-    ? K - 1
-    : K;
-
-  const minHammingPrimary = 3;
-
-  const strictPool = generateCandidatePool(
-    matrix,
+  const analysis = {
+    state: regime,
+    regime,
+    stateReason,
+    avgRep2,
+    targetContestNumber: lastDraw.contest_number + 1,
+    eiNumbers: activeExcluded.slice(0, 2),
+    excluded6: activeExcluded,
+    excluded: activeExcluded,
+    matrix19: activeMatrix,
     fixedNumbers,
-    scoreMap,
-    mode === 'sniper_15' ? 3500 : 2200,
-    false,
-    true
-  );
-
-  const selectedMain = selectGreedySetCover(
-    strictPool,
-    strictMainCount,
-    [],
-    fixedNumbers,
-    strictVariableCap,
-    relaxedVariableCap,
-    minHammingPrimary
-  );
-
-  if (elasticTailCount > 0 || selectedMain.length < mainCount) {
-    const missingMain = mainCount - selectedMain.length;
-    const elasticPool = generateCandidatePool(
-      matrix,
-      fixedNumbers,
-      scoreMap,
-      1800,
-      true,
-      false
-    );
-    const tailCards = selectGreedySetCover(
-      elasticPool,
-      missingMain,
-      selectedMain,
-      fixedNumbers,
-      strictVariableCap,
-      relaxedVariableCap,
-      minHammingPrimary
-    );
-    selectedMain.push(...tailCards);
-  }
-
-  const mirrorCards: number[][] = [];
-  if (crossLayerCount > 0 && excluded.length >= 2) {
-    const mirrorBase = [
-      ...matrix.slice(0, matrix.length - 2),
-      excluded.at(0)!,
-      excluded.at(1)!,
-    ];
-    const mirrorPool = generateCandidatePool(
-      mirrorBase,
-      fixedNumbers,
-      scoreMap,
-      1500,
-      true,
-      false
-    );
-    const pickedMirror = selectGreedySetCover(
-      mirrorPool,
-      crossLayerCount,
-      selectedMain,
-      fixedNumbers,
-      strictVariableCap,
-      relaxedVariableCap,
-      minHammingPrimary
-    );
-    mirrorCards.push(...pickedMirror);
-  }
-
-  const final15 = [...selectedMain, ...mirrorCards];
-
-  if (final15.length < K) {
-    const fallbackPool = generateCandidatePool(
-      matrix,
-      fixedNumbers,
-      scoreMap,
-      1800,
-      true,
-      false
-    );
-    const extra = selectGreedySetCover(
-      fallbackPool,
-      K - final15.length,
-      final15,
-      fixedNumbers,
-      relaxedVariableCap,
-      K >= 4 ? K - 1 : K,
-      2
-    );
-    final15.push(...extra);
-  }
-
-  const finalTickets = final15
-    .slice(0, K)
-    .map((t) => expandTicketSize(t, matrix, ticketSize));
-
-  const topScoreAvg =
-    matItems.slice(0, 15).reduce((a, b) => a + b.score, 0) / 15;
-  const convergenceIndex = Math.min(97, Math.max(68, Math.round(62 + topScoreAvg * 48)));
-
-  return {
-    analysis: {
-      state,
-      stateReason,
-      avgRep2,
-      targetContestNumber: lastContest + 1,
-      eiNumbers,
-      excluded6: excluded,
-      matrix19: matrix,
-      fixedNumbers,
-      leaders,
-      satellites,
-      convergenceIndex,
-      batchNumber,
-      diversifyBolao,
-      bankrollSensor,
-      exhaustedBlocked,
-    },
-    tickets: finalTickets,
+    leaders: activeMatrix.slice(0, 9),
+    satellites: activeMatrix.slice(9),
+    convergenceIndex,
+    batchNumber: batch,
+    diversifyBolao: diversify,
+    mirrorShieldActive: mirrorCardIndices.length > 0,
+    mirrorCardIndices,
+    bankrollSensor,
+    exhaustedBlocked,
+    entryAdvisory,
   };
-}
 
+  return { analysis, tickets: finalTickets, detailedTickets, entryAdvisory };
+}
+function runPureGravitationalInternal(
+  history: DrawRecord[],
+  params: EngineParams
+): EngineResult {
+  const { sorted, regime, bankrollSensor, avgRep2, stateReason, lastDraw } =
+    analyzeRegime(history);
+  const scores = scoreNumbers(sorted);
+  const scoreMap = new Map<number, number>(scores.map((s) => [s.num, s.score]));
+  const autoMisses = detectConsecutiveMatrixMisses(sorted);
+  const entryAdvisory = calculateEntrySelectivity(
+    regime,
+    bankrollSensor,
+    avgRep2,
+    params,
+    autoMisses
+  );
+  const exhaustedBlocked = scores
+    .filter((s) => s.exhaustedBlocked)
+    .map((s) => s.num);
+
+  const K = Math.max(1, Math.min(100, Number(params.ticketCount || 10)));
+  const S = Math.max(15, Math.min(20, Number(params.ticketSize || 15)));
+  const diversify = Boolean(params.diversifyBolao);
+  const batch = Math.max(1, Number(params.batchNumber || 1));
+
+  const built =
+    regime === 'CACA'
+      ? buildStratifiedMatrix(
+          lastDraw,
+          scores,
+          17,
+          avgRep2 >= 10.0 ? 2 : 3,
+          avgRep2 >= 10.0 ? 6 : 5
+        )
+      : buildStratifiedMatrix(lastDraw, scores, 18, 3, 4);
+
+  const cover = selectGravitationalPure(
+    built.matrix,
+    built.leaders,
+    built.satellites,
+    scoreMap,
+    K,
+    diversify,
+    batch
+  );
+
+  const useMirror =
+    K >= 15 || (K >= 6 && K <= 14 && Boolean(params.useMirrorShield));
+  let processed15 = cover.tickets;
+  let mirrorCardIndices: number[] = [];
+
+  if (useMirror && cover.tickets.length > 0) {
+    const shield = applyMirrorShield(
+      cover.tickets,
+      built.matrix,
+      built.excluded,
+      [],
+      0.2
+    );
+    processed15 = shield.tickets;
+    mirrorCardIndices = shield.mirrorCardIndices;
+  }
+
+  const mirrorSet = new Set(mirrorCardIndices);
+  const finalTickets =
+    S > 15
+      ? expandTicketSize(processed15, built.matrix, built.excluded, S)
+      : processed15;
+
+  const detailedTickets: TicketOutput[] = finalTickets.map((nums, idx) => {
+    const sum = nums.reduce((a, b) => a + b, 0);
+    const odd = nums.filter((n) => n % 2 !== 0).length;
+    const frame = nums.filter((n) => FRAME_SET.has(n)).length;
+    const layer: TicketOutput['layer'] = mirrorSet.has(idx)
+      ? 'Espelho ei'
+      : idx >= cover.elasticStartIndex
+      ? 'Banda Elástica'
+      : 'Núcleo';
+    return { numbers: nums, layer, sum, odd, even: nums.length - odd, frame };
+  });
+
+  const topAvg =
+    built.matrix
+      .slice(0, 15)
+      .reduce((acc, n) => acc + (scoreMap.get(n) || 0), 0) / 15;
+  const convergenceIndex = Math.min(97, Math.max(68, Math.round(62 + topAvg * 48)));
+
+  const analysis = {
+    state: regime,
+    regime,
+    stateReason,
+    avgRep2,
+    targetContestNumber: lastDraw.contest_number + 1,
+    eiNumbers: built.eiNumbers,
+    excluded6: built.excluded,
+    excluded: built.excluded,
+    matrix19: built.matrix,
+    fixedNumbers: [],
+    leaders: built.leaders,
+    satellites: built.satellites,
+    convergenceIndex,
+    batchNumber: batch,
+    diversifyBolao: diversify,
+    mirrorShieldActive: mirrorCardIndices.length > 0,
+    mirrorCardIndices,
+    bankrollSensor,
+    exhaustedBlocked,
+    entryAdvisory,
+  };
+
+  return { analysis, tickets: finalTickets, detailedTickets, entryAdvisory };
+}
 export function runV41Engine(
   draws: HistoricalDraw[],
-  mode: 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab' | 'sniper_15',
-  ticketCount: number,
+  modeOrParams:
+    | 'v4_1_elastic_full'
+    | 'v4_1_pure'
+    | 'custom_lab'
+    | 'sniper_15'
+    | EngineParams,
+  ticketCount = 10,
   ticketSize = 15,
   diversifyBolao = false,
-  batchNumber = 1
+  batchNumber = 1,
+  extraParams?: Partial<EngineParams>
 ): EngineRunOutput {
-  return buildFinalBatch(draws, mode, ticketCount, ticketSize, diversifyBolao, batchNumber);
+  const params: EngineParams =
+    typeof modeOrParams === 'object'
+      ? modeOrParams
+      : {
+          mode: modeOrParams,
+          ticketCount,
+          ticketSize,
+          diversifyBolao,
+          batchNumber,
+          ...extraParams,
+        };
+
+  if (params.mode === 'sniper_15') {
+    return runSniper15Engine(draws, params);
+  }
+  if (params.mode === 'v4_1_elastic_full') {
+    return runElasticFullEngine(draws, params);
+  }
+  if (params.mode === 'custom_lab') {
+    return runCustomLabInternal(draws, params);
+  }
+  return runPureGravitationalInternal(draws, params);
 }
 
 export function runCustomLabEngine(
   draws: HistoricalDraw[],
   opts: CustomLabOptions
 ): EngineRunOutput {
-  return buildFinalBatch(
-    draws,
-    'custom_lab',
-    opts.ticketCount,
-    opts.ticketSize,
-    Boolean(opts.diversifyBolao),
-    Number(opts.batchNumber || 1),
-    opts
-  );
+  return runCustomLabInternal(draws, {
+    mode: 'custom_lab',
+    ticketCount: opts.ticketCount,
+    ticketSize: opts.ticketSize,
+    diversifyBolao: opts.diversifyBolao,
+    batchNumber: opts.batchNumber,
+    useMirrorShield: opts.useMirrorShield,
+    customOptions: opts,
+  });
 }
-
 export function runBlindBacktest10(
   draws: HistoricalDraw[],
   mode: 'v4_1_elastic_full' | 'v4_1_pure',

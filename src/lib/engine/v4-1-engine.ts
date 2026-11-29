@@ -5,6 +5,7 @@ import {
   applyMirrorShield,
   buildStratifiedMatrix,
   calculateEntrySelectivity,
+  createSeededRng,
   CustomLabOptions,
   detectConsecutiveMatrixMisses,
   DrawRecord,
@@ -70,11 +71,14 @@ function selectGravitationalPure(
   scoreMap: Map<number, number>,
   K: number,
   diversify: boolean,
-  batch: number
+  batch: number,
+  effectiveSeed: number,
+  isDynamicClick: boolean
 ): { tickets: number[][]; elasticStartIndex: number } {
   const allCandidates = generateCombinations(activeMatrix, 15);
   const leaderSet = new Set(leaders);
   const satelliteSet = new Set(satellites);
+  const rng = createSeededRng(effectiveSeed);
 
   const enriched = allCandidates.map((card) => {
     const cardSet = new Set(card);
@@ -84,7 +88,7 @@ function selectGravitationalPure(
 
     let leaderCount = 0;
     let satCount = 0;
-    let baseScore = getAffinityBonus(card);
+    let baseScore = getAffinityBonus(card) + (isDynamicClick ? rng() * 0.22 : 0);
 
     for (const n of card) {
       if (leaderSet.has(n)) leaderCount++;
@@ -111,16 +115,24 @@ function selectGravitationalPure(
 
   enriched.sort((a, b) => b.baseScore - a.baseScore);
 
+  const startOffset =
+    isDynamicClick && enriched.length > 1
+      ? Math.floor(rng() * Math.min(24, enriched.length))
+      : 0;
+  const scanPool =
+    startOffset > 0
+      ? [...enriched.slice(startOffset), ...enriched.slice(0, startOffset)]
+      : enriched;
+
   const selected: number[][] = [];
   const selectedKeys = new Set<string>();
   const numFreq = new Map<number, number>();
   const coveredCompKeys = new Set<string>();
   const coveredCompPairs = new Set<number>();
 
-  // Distribuição Bifásica: 70% Ataque (Núcleo Padrão) + 30% Defesa (Banda Elástica)
   const attackLimit = Math.ceil(0.7 * K);
   const strictCap = K >= 3 ? Math.max(1, Math.floor(0.8 * K)) : K;
-  const relaxedCap = K >= 3 ? Math.min(K - 1, Math.ceil(0.85 * K)) : K;
+  const relaxedCap = K >= 3 ? Math.max(1, Math.floor(0.8 * K)) : K;
   let elasticStartIndex = attackLimit;
 
   for (let i = 0; i < K; i++) {
@@ -133,12 +145,12 @@ function selectGravitationalPure(
       { useCore: false, cap: K - 1, hamming: 2 }
     );
 
-    let chosenItem: (typeof enriched)[number] | null = null;
+    let chosenItem: (typeof scanPool)[number] | null = null;
 
     for (const tier of tiers) {
       let bestGain = -999999;
 
-      for (const item of enriched) {
+      for (const item of scanPool) {
         const key = item.card.join('-');
         if (selectedKeys.has(key)) continue;
         if (tier.useCore ? !item.coreOk : !item.elasticOk) continue;
@@ -274,6 +286,11 @@ function runCustomLabInternal(
   const fixedLen = Math.max(0, Math.min(10, Number(opts?.fixedCount ?? 5)));
   const diversify = Boolean(opts?.diversifyBolao ?? params.diversifyBolao);
   const batch = Math.max(1, Number(opts?.batchNumber || params.batchNumber || 1));
+  const rawSeed = opts?.variationSeed ?? params.variationSeed;
+  const effectiveSeed =
+    rawSeed !== undefined
+      ? Number(rawSeed)
+      : activeMatrixSeed(scores, batch);
 
   const matItems = scores.slice(0, matrixLen);
   const excItems = scores.slice(matrixLen);
@@ -288,11 +305,7 @@ function runCustomLabInternal(
     for (let k = 0; k < w; k++) weightedPool.push(num);
   });
 
-  let seed = activeMatrix.reduce((a, b) => a + b, 23) + batch * 19;
-  const nextRand = () => {
-    seed = (seed * 1664525 + 1013904223) % 4294967296;
-    return seed / 4294967296;
-  };
+  const nextRand = createSeededRng(effectiveSeed);
 
   const candidates: number[][] = [];
   const seen = new Set<string>();
@@ -429,6 +442,10 @@ function runCustomLabInternal(
     lotQuality,
   };
 }
+
+function activeMatrixSeed(scores: ScoredNumber[], batch: number): number {
+  return scores.slice(0, 19).reduce((a, b) => a + b.num, 23) + batch * 19;
+}
 function runPureGravitationalInternal(
   history: DrawRecord[],
   params: EngineParams
@@ -454,8 +471,9 @@ function runPureGravitationalInternal(
   const diversify = Boolean(params.diversifyBolao);
   const batch = Math.max(1, Number(params.batchNumber || 1));
   const targetConcurso = lastDraw.contest_number + 1;
+  const isDynamicClick = params.variationSeed !== undefined;
+  const effectiveSeed = isDynamicClick ? Number(params.variationSeed) : targetConcurso;
 
-  // Matriz 19 em TODOS os regimes: 1P + 5A em CACA (14P+5A) e 2P + 4A em CRUZEIRO (13P+6A)
   const cutP = regime === 'CACA' ? 1 : 2;
   const cutA = regime === 'CACA' ? 5 : 4;
 
@@ -481,7 +499,8 @@ function runPureGravitationalInternal(
       19,
       cutP,
       cutA,
-      targetConcurso
+      targetConcurso,
+      effectiveSeed
     );
     activeMatrix = org.matrix;
     activeExcluded = org.excluded;
@@ -498,7 +517,9 @@ function runPureGravitationalInternal(
     scoreMap,
     K,
     diversify,
-    batch
+    batch,
+    effectiveSeed,
+    isDynamicClick
   );
 
   let mutated15 = cover.tickets;
@@ -511,7 +532,8 @@ function runPureGravitationalInternal(
       [],
       scores,
       'v4_1_pure',
-      targetConcurso
+      targetConcurso,
+      effectiveSeed
     );
     mutated15 = mut.tickets;
     ticketBlocks = mut.appliedBlocks;
@@ -651,6 +673,7 @@ export function runCustomLabEngine(
     diversifyBolao: opts.diversifyBolao,
     batchNumber: opts.batchNumber,
     useMirrorShield: opts.useMirrorShield,
+    variationSeed: opts.variationSeed,
     customOptions: opts,
   });
 }

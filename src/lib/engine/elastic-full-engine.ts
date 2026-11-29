@@ -18,6 +18,10 @@ import {
   scoreNumbers,
   TicketOutput,
 } from './engine-core';
+import {
+  applyOrganicExclusionAnomalies,
+  applyOrganicTicketAnomalies,
+} from './organic-anomaly-mutator';
 
 function generateCombinations(pool: number[], k: number): number[][] {
   const results: number[][] = [];
@@ -222,10 +226,11 @@ export function runElasticFullEngine(
   history: DrawRecord[],
   params: EngineParams
 ): EngineResult {
-  const { sorted, regime, bankrollSensor, avgRep2, stateReason, lastDraw } =
+  const { sorted, regime, bankrollSensor, avgRep2, stateReason, lastDraw, prevDraw } =
     analyzeRegime(history);
   const scores = scoreNumbers(sorted);
   const scoreMap = new Map<number, number>(scores.map((s) => [s.num, s.score]));
+  const scoreObjMap = new Map<number, ScoredNumber>(scores.map((s) => [s.num, s]));
   const autoMisses = detectConsecutiveMatrixMisses(sorted);
   const entryAdvisory = calculateEntrySelectivity(
     regime,
@@ -242,6 +247,7 @@ export function runElasticFullEngine(
   const S = Math.max(15, Math.min(20, Number(params.ticketSize || 15)));
   const diversify = Boolean(params.diversifyBolao);
   const batch = Math.max(1, Number(params.batchNumber || 1));
+  const targetConcurso = lastDraw.contest_number + 1;
 
   let activeMatrix: number[] = [];
   let activeExcluded: number[] = [];
@@ -251,31 +257,68 @@ export function runElasticFullEngine(
   let eiNumbers: number[] = [];
   let varsPool: number[] = [];
   let varCombos: number[][] = [];
+  let exclusionPattern = 'Clássico';
 
   if (regime === 'CACA') {
-    // REGIME A: Matriz 17 + 4 Fixas (max 2/linha)
     const cutP = avgRep2 >= 10.0 ? 2 : 3;
     const cutA = avgRep2 >= 10.0 ? 6 : 5;
-    const built = buildStratifiedMatrix(lastDraw, scores, 17, cutP, cutA);
-    activeMatrix = built.matrix;
-    activeExcluded = built.excluded;
-    leaders = built.leaders;
-    satellites = built.satellites;
-    eiNumbers = built.eiNumbers;
+    if (params.disableAnomalies) {
+      const built = buildStratifiedMatrix(lastDraw, scores, 17, cutP, cutA);
+      activeMatrix = built.matrix;
+      activeExcluded = built.excluded;
+      leaders = built.leaders;
+      satellites = built.satellites;
+      eiNumbers = built.eiNumbers;
+    } else {
+      const org = applyOrganicExclusionAnomalies(
+        lastDraw.numbers,
+        prevDraw.numbers,
+        scores,
+        17,
+        cutP,
+        cutA,
+        targetConcurso
+      );
+      activeMatrix = org.matrix;
+      activeExcluded = org.excluded;
+      leaders = org.leaders;
+      satellites = org.satellites;
+      eiNumbers = org.eiNumbers;
+      exclusionPattern = org.appliedExclusionAnomaly;
+    }
 
-    fixedNumbers = selectElasticFixed(built.matItems, 4, 2, 2, diversify, batch);
+    const matItems = activeMatrix.map((n) => scoreObjMap.get(n)!);
+    fixedNumbers = selectElasticFixed(matItems, 4, 2, 2, diversify, batch);
     varsPool = activeMatrix.filter((d) => !fixedNumbers.includes(d));
     varCombos = generateCombinations(varsPool, 11);
   } else {
-    // REGIME B: Matriz 18 + 2 Fixas (max 1/linha)
-    const built = buildStratifiedMatrix(lastDraw, scores, 18, 3, 4);
-    activeMatrix = built.matrix;
-    activeExcluded = built.excluded;
-    leaders = built.leaders;
-    satellites = built.satellites;
-    eiNumbers = built.eiNumbers;
+    if (params.disableAnomalies) {
+      const built = buildStratifiedMatrix(lastDraw, scores, 18, 3, 4);
+      activeMatrix = built.matrix;
+      activeExcluded = built.excluded;
+      leaders = built.leaders;
+      satellites = built.satellites;
+      eiNumbers = built.eiNumbers;
+    } else {
+      const org = applyOrganicExclusionAnomalies(
+        lastDraw.numbers,
+        prevDraw.numbers,
+        scores,
+        18,
+        3,
+        4,
+        targetConcurso
+      );
+      activeMatrix = org.matrix;
+      activeExcluded = org.excluded;
+      leaders = org.leaders;
+      satellites = org.satellites;
+      eiNumbers = org.eiNumbers;
+      exclusionPattern = org.appliedExclusionAnomaly;
+    }
 
-    fixedNumbers = selectElasticFixed(built.matItems, 2, 1, 1, diversify, batch);
+    const matItems = activeMatrix.map((n) => scoreObjMap.get(n)!);
+    fixedNumbers = selectElasticFixed(matItems, 2, 1, 1, diversify, batch);
     varsPool = activeMatrix.filter((d) => !fixedNumbers.includes(d));
     varCombos = generateCombinations(varsPool, 13);
   }
@@ -291,14 +334,30 @@ export function runElasticFullEngine(
     K
   );
 
+  let mutated15 = cover.tickets;
+  let ticketBlocks: string[] = ['Clássico (100%)'];
+  if (!params.disableAnomalies && cover.tickets.length >= 2) {
+    const mut = applyOrganicTicketAnomalies(
+      cover.tickets,
+      activeMatrix,
+      activeExcluded,
+      fixedNumbers,
+      scores,
+      'v4_1_elastic_full',
+      targetConcurso
+    );
+    mutated15 = mut.tickets;
+    ticketBlocks = mut.appliedBlocks;
+  }
+
   const useMirror =
     K >= 15 || (K >= 6 && K <= 14 && Boolean(params.useMirrorShield));
-  let processed15 = cover.tickets;
+  let processed15 = mutated15;
   let mirrorCardIndices: number[] = [];
 
-  if (useMirror && cover.tickets.length > 0) {
+  if (useMirror && mutated15.length > 0) {
     const shield = applyMirrorShield(
-      cover.tickets,
+      mutated15,
       activeMatrix,
       activeExcluded,
       fixedNumbers,
@@ -334,13 +393,14 @@ export function runElasticFullEngine(
     97,
     Math.max(68, Math.round(62 + topAvg * 48))
   );
+  const anomalySummary = { exclusionPattern, ticketBlocks };
 
   const analysis = {
     state: regime,
     regime,
     stateReason,
     avgRep2,
-    targetContestNumber: lastDraw.contest_number + 1,
+    targetContestNumber: targetConcurso,
     eiNumbers,
     excluded6: activeExcluded,
     excluded: activeExcluded,
@@ -356,6 +416,7 @@ export function runElasticFullEngine(
     bankrollSensor,
     exhaustedBlocked,
     entryAdvisory,
+    anomalySummary,
   };
 
   return {
@@ -363,5 +424,6 @@ export function runElasticFullEngine(
     tickets: finalTickets,
     detailedTickets,
     entryAdvisory,
+    anomalySummary,
   };
 }

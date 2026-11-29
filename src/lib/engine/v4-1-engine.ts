@@ -45,6 +45,10 @@ function getRow(n: number): number {
   return Math.floor((n - 1) / 5);
 }
 
+function getCol(n: number): number {
+  return (n - 1) % 5;
+}
+
 function hammingDistance(a: number[], b: number[]): number {
   const setB = new Set(b);
   let diff = 0;
@@ -88,7 +92,8 @@ function isStructurallyValid(ticket: number[], elasticBand: boolean): boolean {
       odd <= 9 &&
       frame >= 8 &&
       frame <= 12 &&
-      rowsOk
+      rowsOk &&
+      maxConsecutive <= 5
     );
   }
 
@@ -162,10 +167,29 @@ function analyzeSeries(chrono: HistoricalDraw[]) {
 }
 function scoreAllNumbers(chrono: HistoricalDraw[]) {
   const total = chrono.length;
+  const lastDraw = chrono.at(-1)?.numbers || [];
+  const lastSet = new Set(lastDraw);
   const last5 = chrono.slice(-5);
   const last8 = chrono.slice(-8);
   const last10 = chrono.slice(-10);
   const last15 = chrono.slice(-15);
+
+  const lastRowCounts = Array.of(0, 0, 0, 0, 0);
+  const lastColCounts = Array.of(0, 0, 0, 0, 0);
+  for (const n of lastDraw) {
+    lastRowCounts[getRow(n)]++;
+    lastColCounts[getCol(n)]++;
+  }
+
+  const absenceMap = new Map<number, number>();
+  for (let num = 1; num <= 25; num++) {
+    let abs = 0;
+    for (let i = total - 1; i >= 0; i--) {
+      if (chrono[i].numbers.includes(num)) break;
+      abs++;
+    }
+    absenceMap.set(num, abs);
+  }
 
   const scores: Array<{
     num: number;
@@ -173,19 +197,17 @@ function scoreAllNumbers(chrono: HistoricalDraw[]) {
     rhythm8: number;
     streak: number;
     exhausted: boolean;
+    wasPresent: boolean;
   }> = [];
 
   for (let num = 1; num <= 25; num++) {
     const f5 = last5.filter((d) => d.numbers.includes(num)).length / Math.max(1, last5.length);
     const f10 = last10.filter((d) => d.numbers.includes(num)).length / Math.max(1, last10.length);
     const f15 = last15.filter((d) => d.numbers.includes(num)).length / Math.max(1, last15.length);
-    const rhythm8 = last8.filter((d) => d.numbers.includes(num)).length;
+    const weightedFreq = (f5 * 3.0 + f10 * 2.0 + f15 * 1.0) / 6.0;
 
-    let absence = 0;
-    for (let i = total - 1; i >= 0; i--) {
-      if (chrono[i].numbers.includes(num)) break;
-      absence++;
-    }
+    const rhythm8 = last8.filter((d) => d.numbers.includes(num)).length;
+    const absence = absenceMap.get(num) || 0;
 
     let streak = 0;
     for (let i = total - 1; i >= 0; i--) {
@@ -194,33 +216,69 @@ function scoreAllNumbers(chrono: HistoricalDraw[]) {
     }
 
     let delayBonus = 0;
-    if (absence === 2) delayBonus = 0.22;
-    else if (absence === 3) delayBonus = 0.28;
-    else if (absence === 1) delayBonus = 0.08;
-    else if (absence >= 5) delayBonus = -0.15;
+    if (absence === 2) delayBonus = 0.2;
+    else if (absence === 3) delayBonus = 0.26;
+    else if (absence === 1) delayBonus = 0.06;
+    else if (absence >= 5) delayBonus = -0.14;
+
+    if (absence > 0) {
+      const leftAbsent = num > 1 && (absenceMap.get(num - 1) || 0) > 0;
+      const rightAbsent = num < 25 && (absenceMap.get(num + 1) || 0) > 0;
+      if (leftAbsent || rightAbsent) delayBonus += 0.06;
+    }
+
+    let geomBonus = 0;
+    const rCnt = lastRowCounts[getRow(num)];
+    const cCnt = lastColCounts[getCol(num)];
+    if (rCnt <= 1) geomBonus += 0.05;
+    else if (rCnt >= 4) geomBonus -= 0.05;
+    if (cCnt <= 1) geomBonus += 0.05;
+    else if (cCnt >= 4) geomBonus -= 0.05;
 
     const exhausted = rhythm8 >= 7 || streak >= 6;
-    const exhaustPenalty = exhausted ? -0.25 : 0;
+    const exhaustPenalty = exhausted ? -0.22 : 0;
 
     const score = Number(
-      (f5 * 0.42 + f10 * 0.33 + f15 * 0.25 + delayBonus + exhaustPenalty).toFixed(4)
+      (weightedFreq + delayBonus + geomBonus + exhaustPenalty).toFixed(4)
     );
 
-    scores.push({ num, score, rhythm8, streak, exhausted });
+    scores.push({
+      num,
+      score,
+      rhythm8,
+      streak,
+      exhausted,
+      wasPresent: lastSet.has(num),
+    });
   }
 
   scores.sort((a, b) => b.score - a.score || a.num - b.num);
   return scores;
 }
-
-function buildBalancedMatrix(
+function buildStratifiedMatrix(
   ranked: ReturnType<typeof scoreAllNumbers>,
+  state: 'CACA' | 'CRUZEIRO',
   matrixLen: number
 ) {
-  const matItems = [...ranked.slice(0, matrixLen)];
-  const excItems = [...ranked.slice(matrixLen)];
+  let matItems: typeof ranked = [];
+  let excItems: typeof ranked = [];
 
   if (matrixLen === 19) {
+    const groupP = ranked.filter((r) => r.wasPresent);
+    const groupA = ranked.filter((r) => !r.wasPresent);
+
+    const cutP = state === 'CACA' ? 1 : 2;
+    const cutA = state === 'CACA' ? 5 : 4;
+
+    const keepP = groupP.slice(0, Math.max(0, groupP.length - cutP));
+    const dropP = groupP.slice(Math.max(0, groupP.length - cutP));
+
+    const keepA = groupA.slice(0, Math.max(0, groupA.length - cutA));
+    const dropA = groupA.slice(Math.max(0, groupA.length - cutA));
+
+    matItems = [...keepP, ...keepA].sort((a, b) => b.score - a.score || a.num - b.num);
+    excItems = [...dropP, ...dropA].sort((a, b) => b.score - a.score || a.num - b.num);
+
     let guard = 0;
     while (guard < 15) {
       guard++;
@@ -233,11 +291,22 @@ function buildBalancedMatrix(
       const promoteIdx = excItems.findIndex((item) => getRow(item.num) === deficientRow);
       if (promoteIdx === -1) break;
 
+      const candidatePromote = excItems.at(promoteIdx)!;
       let demoteIdx = -1;
+
       for (let i = matItems.length - 1; i >= 0; i--) {
-        if (rowCounts[getRow(matItems[i].num)] >= 4) {
+        const m = matItems[i];
+        if (rowCounts[getRow(m.num)] >= 4 && m.wasPresent === candidatePromote.wasPresent) {
           demoteIdx = i;
           break;
+        }
+      }
+      if (demoteIdx === -1) {
+        for (let i = matItems.length - 1; i >= 0; i--) {
+          if (rowCounts[getRow(matItems[i].num)] >= 4) {
+            demoteIdx = i;
+            break;
+          }
         }
       }
       if (demoteIdx === -1) break;
@@ -250,6 +319,9 @@ function buildBalancedMatrix(
       matItems.sort((a, b) => b.score - a.score || a.num - b.num);
       excItems.sort((a, b) => b.score - a.score || a.num - b.num);
     }
+  } else {
+    matItems = [...ranked.slice(0, matrixLen)];
+    excItems = [...ranked.slice(matrixLen)];
   }
 
   return { matItems, excItems };
@@ -466,7 +538,7 @@ function buildFinalBatch(
       ? Math.max(17, Math.min(25, customOpts.matrixSize))
       : 19;
 
-  const { matItems, excItems } = buildBalancedMatrix(ranked, matrixLen);
+  const { matItems, excItems } = buildStratifiedMatrix(ranked, state, matrixLen);
   const matrix = matItems.map((r) => r.num);
   const leaders = matItems.slice(0, 9).map((r) => r.num);
   const satellites = matItems.slice(9).map((r) => r.num);
@@ -505,7 +577,10 @@ function buildFinalBatch(
   const strictMainCount = mainCount - elasticTailCount;
 
   const isPure = mode === 'v4_1_pure';
-  const maxCap = isPure ? Math.max(1, Math.floor(K * 0.8)) : Math.max(2, Math.ceil(K * 0.85));
+  const maxCap =
+    isPure && K >= 3
+      ? Math.max(1, Math.floor(K * 0.8))
+      : Math.max(2, Math.ceil(K * 0.85));
   const minHamming = K > 25 ? 2 : 3;
 
   const strictPool = generateCandidatePool(
@@ -580,7 +655,7 @@ function buildFinalBatch(
       matrix,
       fixedNumbers,
       scoreMap,
-      1200,
+      1400,
       true,
       false
     );
@@ -624,6 +699,7 @@ function buildFinalBatch(
     tickets: finalTickets,
   };
 }
+
 export function runV41Engine(
   draws: HistoricalDraw[],
   mode: 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab' | 'sniper_15',

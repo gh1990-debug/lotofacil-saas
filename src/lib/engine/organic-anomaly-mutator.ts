@@ -458,7 +458,7 @@ function mutateSingleTicket(
     if (anomId === 'ANOM-02') return Math.abs(odd - 7.5) * 6;
     if (anomId === 'ANOM-03') return sum <= 174 || sum >= 216 ? 25 : Math.abs(sum - 195);
     if (anomId === 'ANOM-04') return runs3 * 8;
-    if (anomId === 'ANOM-05') return Math.max(rows[0] + rows[1], rows[3] + rows[4]) * 4;
+    if (anomId === 'ANOM-05') return Math.max(rows.at(0)! + rows.at(1)!, rows.at(3)! + rows.at(4)!) * 4;
     if (anomId === 'ANOM-06') return Math.abs(frame - 10) * 6;
     if (anomId === 'ANOM-07') return maxGap >= 4 ? 22 + maxGap : maxGap * 3;
     if (anomId === 'ANOM-08') return corners === 4 || corners <= 1 ? 22 : corners * 2;

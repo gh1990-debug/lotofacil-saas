@@ -231,11 +231,13 @@ export default function LotoEngineApp() {
         setMatrixByContest(data.matrixByContest || {});
         setAuditReports(data.auditReports || []);
         setAuditSummary(data.auditSummary || null);
-        setActiveCycle(data.activeCycle || null);
+                setActiveCycle(data.activeCycle || null);
+        setClosedCycles(data.closedCycles || []);
         if (data.activeCycle?.target_contests) {
           setCycleGoalInput(Number(data.activeCycle.target_contests));
         }
         setRecentTickets(data.recentTickets || []);
+
         const hasSavedMode = Boolean(sessionStorage.getItem(SESSION_STATE_KEY));
         if (!hasSavedMode) {
           const p = getPlanById(data.profile?.plan_tier || 'free');

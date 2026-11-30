@@ -12,17 +12,23 @@ interface TicketItem {
   prize_won: number;
 }
 
+export interface CycleSummary {
+  id: string;
+  cycle_number: number;
+  start_contest?: number | null;
+  target_contests: number;
+  contests_played: number;
+  total_invested: number;
+  total_won: number;
+  status?: string;
+  created_at?: string;
+}
+
 interface LedgerTabProps {
   canUseLedger: boolean;
   onOpenPlans: () => void;
-  activeCycle: {
-    id: string;
-    cycle_number: number;
-    target_contests: number;
-    contests_played: number;
-    total_invested: number;
-    total_won: number;
-  } | null;
+  activeCycle: CycleSummary | null;
+  closedCycles?: CycleSummary[];
   recentTickets: TicketItem[];
   drawnNumbersMap: Record<number, number[]>;
   matrixByContest: Record<number, number[]>;
@@ -42,6 +48,7 @@ export function LedgerTab({
   canUseLedger,
   onOpenPlans,
   activeCycle,
+  closedCycles = [],
   recentTickets,
   drawnNumbersMap,
   matrixByContest,
@@ -55,6 +62,8 @@ export function LedgerTab({
   const [expandedContest, setExpandedContest] = useState<number | null>(null);
   const [confirmDeleteContest, setConfirmDeleteContest] = useState<number | null>(null);
   const [goalText, setGoalText] = useState(String(cycleGoalInput));
+  const [goalSavedFeedback, setGoalSavedFeedback] = useState(false);
+  const [showSavesModal, setShowSavesModal] = useState(false);
 
   useEffect(() => {
     setGoalText(String(cycleGoalInput));
@@ -74,10 +83,10 @@ export function LedgerTab({
           textAlign: 'center',
         }}
       >
-        <strong style={{ fontSize: '1.02rem', color: '#6b21a8' }}>
+        <strong style={{ fontSize: '1.02rem', color: '#f0abfc' }}>
           🔒 Livro-Caixa & Planejamento de Ciclo
         </strong>
-        <p style={{ margin: 0, fontSize: '0.82rem', color: '#3f3f46', lineHeight: 1.5 }}>
+        <p style={{ margin: 0, fontSize: '0.82rem', color: '#d4d4d8', lineHeight: 1.5 }}>
           O salvamento automático de jogos, conferência histórica por concurso, matriz de acertos e gestão financeira de ciclo são recursos exclusivos a partir do <strong>Plano Mensal</strong>.
         </p>
         <div style={{ padding: '0.65rem', borderRadius: '0.6rem', backgroundColor: '#faf5ff', border: '1px solid #d8b4fe', fontSize: '0.76rem', color: '#581c87' }}>
@@ -103,7 +112,6 @@ export function LedgerTab({
       </div>
     );
   }
-
   const invested = Number(activeCycle?.total_invested || 0);
   const won = Number(activeCycle?.total_won || 0);
   const netProfit = won - invested;
@@ -133,15 +141,120 @@ export function LedgerTab({
           gap: '0.65rem',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
           <strong style={{ fontSize: '0.92rem', color: '#f0abfc' }}>
             🎯 Planejamento de Ciclo ({activeCycle ? `Ciclo #${activeCycle.cycle_number}` : 'Novo Ciclo'})
           </strong>
-          <span style={{ fontSize: '0.75rem', color: '#a1a1aa' }}>
-            {contestsPlayed} / {targetContests} concursos
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            <span style={{ fontSize: '0.75rem', color: '#a1a1aa', fontWeight: 700 }}>
+              {contestsPlayed} / {targetContests} concursos
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowSavesModal(!showSavesModal)}
+              title="Ver histórico de ciclos concluídos"
+              style={{
+                padding: '0.24rem 0.55rem',
+                borderRadius: '999px',
+                border: '1px solid #c084fc',
+                backgroundColor: showSavesModal ? '#930089' : '#1e1b4b',
+                color: '#ffffff',
+                fontSize: '0.68rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              📁 Saves ({closedCycles.length})
+            </button>
+          </div>
         </div>
 
+        {showSavesModal && (
+          <div
+            style={{
+              padding: '0.75rem',
+              borderRadius: '0.65rem',
+              backgroundColor: '#09060d',
+              border: '1.5px solid #c084fc',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.5rem',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong style={{ fontSize: '0.8rem', color: '#e879f9' }}>
+                📁 Histórico de Ciclos Concluídos ({closedCycles.length})
+              </strong>
+              <button
+                type="button"
+                onClick={() => setShowSavesModal(false)}
+                style={{ background: 'none', border: 'none', color: '#a1a1aa', fontWeight: 800, cursor: 'pointer', fontSize: '0.78rem' }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {closedCycles.length === 0 ? (
+              <span style={{ fontSize: '0.74rem', color: '#a1a1aa' }}>
+                Nenhum ciclo encerrado ainda. Ao clicar em <strong>Encerrar Ciclo Atual</strong>, o resumo completo fica arquivado aqui.
+              </span>
+            ) : (
+              <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                {closedCycles.map((c) => {
+                  const cInv = Number(c.total_invested || 0);
+                  const cWon = Number(c.total_won || 0);
+                  const cNet = cWon - cInv;
+                  const cDate = c.created_at
+                    ? new Date(c.created_at).toLocaleDateString('pt-BR')
+                    : '';
+                  return (
+                    <div
+                      key={c.id}
+                      style={{
+                        padding: '0.6rem',
+                        borderRadius: '0.5rem',
+                        backgroundColor: '#120d18',
+                        border: '1px solid #3b1747',
+                        fontSize: '0.72rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.3rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <strong style={{ color: '#f0abfc' }}>
+                          🏁 Ciclo #{c.cycle_number} {c.start_contest ? `(Início #${c.start_contest})` : ''}
+                        </strong>
+                        <span style={{ color: '#a1a1aa', fontSize: '0.66rem' }}>
+                          {c.contests_played}/{c.target_contests} conc. {cDate ? `• ${cDate}` : ''}
+                        </span>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem', textAlign: 'center', marginTop: '0.15rem' }}>
+                        <div style={{ padding: '0.3rem', borderRadius: '0.35rem', backgroundColor: '#fef2f2', color: '#dc2626', fontWeight: 700 }}>
+                          Inv: {formatBRL(cInv)}
+                        </div>
+                        <div style={{ padding: '0.3rem', borderRadius: '0.35rem', backgroundColor: '#f0fdf4', color: '#16a34a', fontWeight: 700 }}>
+                          Prêm: {formatBRL(cWon)}
+                        </div>
+                        <div
+                          style={{
+                            padding: '0.3rem',
+                            borderRadius: '0.35rem',
+                            backgroundColor: cNet >= 0 ? '#fefce8' : '#fff1f2',
+                            color: cNet >= 0 ? '#ca8a04' : '#e11d48',
+                            fontWeight: 800,
+                          }}
+                        >
+                          Saldo: {formatBRL(cNet)}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
         <div
           style={{
             display: 'flex',
@@ -155,7 +268,7 @@ export function LedgerTab({
           }}
         >
           <label style={{ fontSize: '0.8rem', color: '#e4e4e7' }}>
-            Meta de concursos a analisar:
+            Alterar alvo do ciclo:
           </label>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <input
@@ -190,7 +303,14 @@ export function LedgerTab({
               <button
                 type="button"
                 disabled={updatingCycle}
-                onClick={() => onCycleAction('update_goal')}
+                onClick={async () => {
+                  const valid = Math.min(200, Math.max(1, Number(goalText) || 24));
+                  setCycleGoalInput(valid);
+                  setGoalText(String(valid));
+                  await onCycleAction('update_goal');
+                  setGoalSavedFeedback(true);
+                  setTimeout(() => setGoalSavedFeedback(false), 2500);
+                }}
                 style={{
                   padding: '0.38rem 0.65rem',
                   borderRadius: '0.4rem',
@@ -202,11 +322,17 @@ export function LedgerTab({
                   cursor: 'pointer',
                 }}
               >
-                {updatingCycle ? '...' : 'Salvar'}
+                {updatingCycle ? '...' : 'Atualizar Alvo'}
               </button>
             )}
           </div>
         </div>
+
+        {goalSavedFeedback && (
+          <div style={{ textAlign: 'right', fontSize: '0.72rem', color: '#86efac', fontWeight: 700 }}>
+            ✅ Alvo atualizado para {targetContests} concursos (histórico preservado)!
+          </div>
+        )}
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.45rem', textAlign: 'center' }}>
           <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#fef2f2', border: '1px solid #fca5a5' }}>
@@ -253,19 +379,18 @@ export function LedgerTab({
               cursor: 'pointer',
             }}
           >
-            🏁 Encerrar Ciclo Atual e Iniciar Novo
+            🏁 Encerrar Ciclo Atual e Salvar em Saves
           </button>
         )}
       </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-        <h3 style={{ fontSize: '0.92rem', margin: 0, color: '#6b21a8' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+        <h3 style={{ fontSize: '0.92rem', margin: 0, color: '#f0abfc' }}>
           🗂️ Jogos Agrupados por Concurso ({contestGroups.length})
         </h3>
 
         {contestGroups.length === 0 ? (
-          <div style={{ padding: '1rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem', color: '#3f3f46', textAlign: 'center' }}>
-            Nenhum bilhete salvo ainda. Gere seus jogos na aba <strong>Gerador</strong>, descarte os que não quiser e clique em <strong>Salvar no Caixa</strong>.
+          <div style={{ padding: '1rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem', color: '#d4d4d8', textAlign: 'center' }}>
+            Nenhum bilhete salvo neste ciclo. Gere seus jogos na aba <strong>Gerador</strong>, descarte os que não quiser e clique em <strong>Salvar no Caixa</strong>.
           </div>
         ) : (
           contestGroups.map(([contestNum, ticketsInContest]) => {
@@ -305,16 +430,16 @@ export function LedgerTab({
                       flex: 1,
                       background: 'none',
                       border: 'none',
-                      color: '#18181b',
+                      color: '#fafafa',
                       cursor: 'pointer',
                       textAlign: 'left',
                       padding: 0,
                     }}
                   >
-                    <strong style={{ fontSize: '0.9rem', color: '#6b21a8', display: 'block' }}>
+                    <strong style={{ fontSize: '0.9rem', color: '#f0abfc', display: 'block' }}>
                       Concurso #{contestNum} • {ticketsInContest.length} bilhete(s)
                     </strong>
-                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: anyChecked ? '#15803d' : '#b45309' }}>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: anyChecked ? '#86efac' : '#facc15' }}>
                       {anyChecked
                         ? `✅ Conferido • Melhor: ${maxHits} pts • Prêmio: ${formatBRL(totalPrizeContest)}`
                         : '⏳ Aguardando resultado oficial'}
@@ -357,15 +482,14 @@ export function LedgerTab({
                     <button
                       type="button"
                       onClick={() => setExpandedContest(isOpen ? null : contestNum)}
-                      style={{ background: 'none', border: 'none', fontSize: '0.76rem', color: '#6b21a8', fontWeight: 800, cursor: 'pointer', padding: '0.2rem' }}
+                      style={{ background: 'none', border: 'none', fontSize: '0.76rem', color: '#e879f9', fontWeight: 800, cursor: 'pointer', padding: '0.2rem' }}
                     >
                       {isOpen ? '▲' : '▼'}
                     </button>
                   </div>
                 </div>
-
-                                {isOpen && (
-                  <div style={{ padding: '0 0.85rem 0.85rem 0.85rem', borderTop: '1px solid #e9d5ff', display: 'flex', flexDirection: 'column', gap: '0.55rem', paddingTop: '0.7rem' }}>
+                {isOpen && (
+                  <div style={{ padding: '0 0.85rem 0.85rem 0.85rem', borderTop: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem', paddingTop: '0.7rem' }}>
                     {drawn && (
                       <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#dcfce7', border: '1px solid #16a34a', fontSize: '0.74rem', color: '#15803d' }}>
                         <strong>Resultado Oficial #{contestNum}: </strong>
@@ -408,9 +532,9 @@ export function LedgerTab({
                     )}
 
                     {ticketsInContest.map((t, idx) => (
-                      <div key={t.id} style={{ padding: '0.65rem', borderRadius: '0.55rem', backgroundColor: '#09060d', border: '1px solid #d8b4fe', fontSize: '0.76rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                      <div key={t.id} style={{ padding: '0.65rem', borderRadius: '0.55rem', backgroundColor: '#09060d', border: '1px solid #3b1747', fontSize: '0.76rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <strong style={{ color: '#6b21a8', fontSize: '0.82rem', fontWeight: 800 }}>
+                          <strong style={{ color: '#f0abfc', fontSize: '0.82rem', fontWeight: 800 }}>
                             🎟️ Cartão #{pad2(idx + 1)} ({t.numbers.length} dez.)
                           </strong>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
@@ -429,7 +553,7 @@ export function LedgerTab({
                                 {t.hits ?? 0} pts • {formatBRL(Number(t.prize_won || 0))}
                               </span>
                             ) : (
-                              <span style={{ color: '#b45309', fontSize: '0.72rem', fontWeight: 700 }}>
+                              <span style={{ color: '#facc15', fontSize: '0.72rem', fontWeight: 700 }}>
                                 ⏳ Pendente
                               </span>
                             )}
@@ -437,7 +561,7 @@ export function LedgerTab({
                               type="button"
                               onClick={() => onDeleteTicket(t.id)}
                               title="Excluir este bilhete"
-                              style={{ background: 'none', border: '1px solid #fca5a5', borderRadius: '0.3rem', padding: '0.12rem 0.4rem', color: '#b91c1c', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
+                              style={{ background: 'none', border: '1px solid #fca5a5', borderRadius: '0.3rem', padding: '0.12rem 0.4rem', color: '#fca5a5', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
                             >
                               ✕
                             </button>

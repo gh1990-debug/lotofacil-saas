@@ -3,6 +3,47 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById, TICKET_SIZE_METRICS } from '@/lib/config/plans';
 import { buildHistoricalAuditReports } from '@/lib/engine/audit-report';
 
+async function recalculateCycleFromTickets(
+  supabase: ReturnType<typeof createAdminClient>,
+  cycleId: string
+) {
+  const { data: cycleTickets } = await supabase
+    .from('generated_tickets')
+    .select('target_contest, cost, bet_cost, prize_won')
+    .eq('cycle_id', cycleId);
+
+  const list = cycleTickets || [];
+  let totalInvested = 0;
+  let totalWon = 0;
+  const distinctContests = new Set<number>();
+
+  for (const t of list) {
+    totalInvested += Number(t.cost ?? t.bet_cost ?? 0);
+    totalWon += Number(t.prize_won ?? 0);
+    if (t.target_contest) {
+      distinctContests.add(Number(t.target_contest));
+    }
+  }
+
+  const cleanInvested = Number(totalInvested.toFixed(2));
+  const cleanWon = Number(totalWon.toFixed(2));
+  const contestsPlayed = distinctContests.size;
+
+  await supabase
+    .from('user_cycles')
+    .update({
+      total_invested: cleanInvested,
+      total_won: cleanWon,
+      contests_played: contestsPlayed,
+    })
+    .eq('id', cycleId);
+
+  return {
+    total_invested: cleanInvested,
+    total_won: cleanWon,
+    contests_played: contestsPlayed,
+  };
+}
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -36,6 +77,7 @@ export async function GET(request: Request) {
     if (drawsError) throw new Error(drawsError.message);
 
     let activeCycle = null;
+    let closedCycles: unknown[] = [];
     let recentTickets: unknown[] = [];
 
     if (userId) {
@@ -47,15 +89,43 @@ export async function GET(request: Request) {
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
-      activeCycle = cycle;
 
-      const { data: tickets } = await supabase
-        .from('generated_tickets')
+      if (cycle) {
+        const synced = await recalculateCycleFromTickets(supabase, cycle.id);
+        activeCycle = {
+          ...cycle,
+          total_invested: synced.total_invested,
+          total_won: synced.total_won,
+          contests_played: synced.contests_played,
+        };
+
+        const { data: tickets } = await supabase
+          .from('generated_tickets')
+          .select('*')
+          .eq('user_id', userId)
+          .eq('cycle_id', cycle.id)
+          .order('created_at', { ascending: false })
+          .limit(200);
+        recentTickets = tickets || [];
+      } else {
+        const { data: tickets } = await supabase
+          .from('generated_tickets')
+          .select('*')
+          .eq('user_id', userId)
+          .is('cycle_id', null)
+          .order('created_at', { ascending: false })
+          .limit(60);
+        recentTickets = tickets || [];
+      }
+
+      const { data: pastCycles } = await supabase
+        .from('user_cycles')
         .select('*')
         .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(40);
-      recentTickets = tickets || [];
+        .neq('status', 'active')
+        .order('cycle_number', { ascending: false })
+        .limit(50);
+      closedCycles = pastCycles || [];
     }
 
     const drawnNumbersMap: Record<number, number[]> = {};
@@ -75,6 +145,7 @@ export async function GET(request: Request) {
       settings: settings || { paywall_enabled: false },
       draws: draws || [],
       activeCycle: activeCycle || null,
+      closedCycles,
       recentTickets,
       drawnNumbersMap,
       matrixByContest,
@@ -87,7 +158,6 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }
-
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -132,6 +202,7 @@ export async function POST(request: Request) {
     }
 
     if (body.action === 'close_cycle' && body.cycleId) {
+      await recalculateCycleFromTickets(supabase, body.cycleId);
       const { error } = await supabase
         .from('user_cycles')
         .update({ status: 'completed' })
@@ -140,87 +211,61 @@ export async function POST(request: Request) {
     }
 
     if ((body.action === 'update_target' || body.action === 'update_goal') && body.cycleId && body.targetContests) {
+      const nextTarget = Math.min(200, Math.max(1, Number(body.targetContests)));
       const { error } = await supabase
         .from('user_cycles')
-        .update({ target_contests: Math.max(1, Number(body.targetContests)) })
+        .update({ target_contests: nextTarget })
         .eq('id', body.cycleId);
       if (error) throw new Error(error.message);
     }
 
-      if (body.action === 'delete_ticket' && body.ticketId) {
+    if (body.action === 'delete_ticket' && body.ticketId) {
       const { data: ticket } = await supabase
         .from('generated_tickets')
-        .select('id, cycle_id, cost, bet_cost, prize_won')
+        .select('id, cycle_id')
         .eq('id', body.ticketId)
         .maybeSingle();
 
       if (ticket) {
         await supabase.from('generated_tickets').delete().eq('id', ticket.id);
-
         if (ticket.cycle_id) {
-          const { data: cycle } = await supabase
-            .from('user_cycles')
-            .select('total_invested, total_won')
-            .eq('id', ticket.cycle_id)
-            .maybeSingle();
-
-          if (cycle) {
-            const ticketCost = Number(ticket.cost ?? ticket.bet_cost ?? 0);
-            const newInvested = Math.max(0, Number(cycle.total_invested) - ticketCost);
-            const newWon = Math.max(0, Number(cycle.total_won) - Number(ticket.prize_won || 0));
-            await supabase
-              .from('user_cycles')
-              .update({ total_invested: newInvested, total_won: newWon })
-              .eq('id', ticket.cycle_id);
-          }
+          await recalculateCycleFromTickets(supabase, ticket.cycle_id);
         }
       }
     }
 
     if (body.action === 'delete_contest_tickets' && userId && body.targetContest) {
       const contestNum = Number(body.targetContest);
-      const { data: ticketsToDel } = await supabase
+      let query = supabase
         .from('generated_tickets')
-        .select('id, cycle_id, cost, bet_cost, prize_won')
+        .select('id, cycle_id')
         .eq('user_id', userId)
         .eq('target_contest', contestNum);
 
+      if (body.cycleId) {
+        query = query.eq('cycle_id', body.cycleId);
+      }
+
+      const { data: ticketsToDel } = await query;
+
       if (ticketsToDel && ticketsToDel.length > 0) {
+        const idsToDel = ticketsToDel.map((t) => t.id);
         await supabase
           .from('generated_tickets')
           .delete()
-          .eq('user_id', userId)
-          .eq('target_contest', contestNum);
+          .in('id', idsToDel);
 
-        const cycleAdjust = new Map<string, { inv: number; won: number }>();
+        const affectedCycleIds = new Set<string>();
         for (const t of ticketsToDel) {
-          if (!t.cycle_id) continue;
-          const prev = cycleAdjust.get(t.cycle_id) || { inv: 0, won: 0 };
-          prev.inv += Number(t.cost ?? t.bet_cost ?? 0);
-          prev.won += Number(t.prize_won ?? 0);
-          cycleAdjust.set(t.cycle_id, prev);
+          if (t.cycle_id) affectedCycleIds.add(t.cycle_id);
         }
 
-        for (const [cId, diff] of cycleAdjust.entries()) {
-          const { data: cycle } = await supabase
-            .from('user_cycles')
-            .select('total_invested, total_won')
-            .eq('id', cId)
-            .maybeSingle();
-          if (cycle) {
-            await supabase
-              .from('user_cycles')
-              .update({
-                total_invested: Math.max(0, Number(cycle.total_invested || 0) - diff.inv),
-                total_won: Math.max(0, Number(cycle.total_won || 0) - diff.won),
-              })
-              .eq('id', cId);
-          }
+        for (const cId of affectedCycleIds) {
+          await recalculateCycleFromTickets(supabase, cId);
         }
       }
     }
-
-      if (body.action === 'add_external_ticket') {
+    if (body.action === 'add_external_ticket') {
       if (!userId) throw new Error('Usuário não identificado.');
       const targetContest = Number(body.targetContest);
       const rawTicketsList: number[][] = Array.isArray(body.ticketsList)
@@ -270,7 +315,7 @@ export async function POST(request: Request) {
 
       let { data: activeCycle } = await supabase
         .from('user_cycles')
-        .select('id, total_invested, total_won')
+        .select('id')
         .eq('user_id', userId)
         .eq('status', 'active')
         .order('created_at', { ascending: false })
@@ -278,11 +323,20 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (!activeCycle) {
+        const { data: lastCycle } = await supabase
+          .from('user_cycles')
+          .select('cycle_number')
+          .eq('user_id', userId)
+          .order('cycle_number', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        const nextCycleNum = (lastCycle?.cycle_number || 0) + 1;
         const { data: newCycle, error: cErr } = await supabase
           .from('user_cycles')
           .insert({
             user_id: userId,
-            cycle_number: 1,
+            cycle_number: nextCycleNum,
             start_contest: targetContest,
             target_contests: cycleGoal,
             contests_played: 1,
@@ -290,7 +344,7 @@ export async function POST(request: Request) {
             total_won: 0,
             status: 'active',
           })
-          .select('id, total_invested, total_won')
+          .select('id')
           .single();
         if (cErr) throw new Error(cErr.message);
         activeCycle = newCycle;
@@ -302,8 +356,6 @@ export async function POST(request: Request) {
         .eq('contest_number', targetContest)
         .maybeSingle();
 
-      let batchCost = 0;
-      let batchPrize = 0;
       const rowsToInsert = cleanedTickets.map((sorted) => {
         let isChecked = false;
         let hits: number | null = null;
@@ -322,8 +374,6 @@ export async function POST(request: Request) {
 
         const multiplier = TICKET_SIZE_METRICS[sorted.length]?.combos ?? 1;
         const singleCost = baseTicketCost * multiplier;
-        batchCost += singleCost;
-        batchPrize += prizeWon;
 
         return {
           user_id: userId,
@@ -344,13 +394,7 @@ export async function POST(request: Request) {
       const { error: insErr } = await supabase.from('generated_tickets').insert(rowsToInsert);
       if (insErr) throw new Error(insErr.message);
 
-      await supabase
-        .from('user_cycles')
-        .update({
-          total_invested: Number(activeCycle.total_invested) + batchCost,
-          total_won: Number(activeCycle.total_won) + batchPrize,
-        })
-        .eq('id', activeCycle.id);
+      await recalculateCycleFromTickets(supabase, activeCycle.id);
     }
 
     return NextResponse.json({ success: true });

@@ -1245,11 +1245,12 @@ export default function LotoEngineApp() {
           </div>
         )}
 
-        {tab === 'caixa' && (
+                {tab === 'caixa' && (
           <LedgerTab
             canUseLedger={canUseLedger}
             onOpenPlans={() => setShowPlanModal(true)}
             activeCycle={activeCycle}
+            closedCycles={closedCycles}
             recentTickets={recentTickets}
             drawnNumbersMap={drawnNumbersMap}
             matrixByContest={matrixByContest}
@@ -1258,9 +1259,10 @@ export default function LotoEngineApp() {
             updatingCycle={updatingCycle}
             onCycleAction={(act) => handleDashboardAction({ action: act, cycleId: activeCycle?.id, targetContests: cycleGoalInput })}
             onDeleteTicket={(tid) => handleDashboardAction({ action: 'delete_ticket', ticketId: tid })}
-            onDeleteContestTickets={(cNum) => handleDashboardAction({ action: 'delete_contest_tickets', targetContest: cNum })}
+            onDeleteContestTickets={(cNum) => handleDashboardAction({ action: 'delete_contest_tickets', targetContest: cNum, cycleId: activeCycle?.id })}
           />
         )}
+
 
         {tab === 'sorteios' && (
           <DrawsTab

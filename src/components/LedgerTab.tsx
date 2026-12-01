@@ -436,10 +436,13 @@ export function LedgerTab({
                 Array.isArray(t.fixed_numbers) && t.fixed_numbers.length >= 17
                   ? [...t.fixed_numbers].sort((a, b) => a - b)
                   : matrixByContest[contestNum] || [];
-              const subKey = `${contestNum}::${modeKey}::${savedMat.join('-')}`;
+              const subKey = `${contestNum}::${modeKey}`;
               const existing = subGroupsMap.get(subKey);
               if (existing) {
                 existing.tickets.push(t);
+                if (existing.matrix.length === 0 && savedMat.length > 0) {
+                  existing.matrix = savedMat;
+                }
               } else {
                 subGroupsMap.set(subKey, { idKey: subKey, modeKey, matrix: savedMat, tickets: [t] });
               }

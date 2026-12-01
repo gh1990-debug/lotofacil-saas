@@ -9,15 +9,16 @@ export async function POST(request: Request) {
     const targetContest = Number(body.targetContest || 0);
     const strategyMode: string = body.strategyMode || 'custom_lab';
     const ticketsText: string = body.ticketsText || '';
-    const matrixNumbers: number[] = Array.isArray(body.matrixNumbers)
+        const matrixNumbers: number[] = Array.isArray(body.matrixNumbers)
       ? Array.from(
-          new Set(
-            body.matrixNumbers
+          new Set<number>(
+            (body.matrixNumbers as unknown[])
               .map(Number)
-              .filter((n: number) => n >= 1 && n <= 25)
+              .filter((n) => Number.isFinite(n) && n >= 1 && n <= 25)
           )
         ).sort((a, b) => a - b)
       : [];
+
     const cycleTargetContests = Math.max(
       1,
       Math.min(200, Number(body.cycleTargetContests || 24))

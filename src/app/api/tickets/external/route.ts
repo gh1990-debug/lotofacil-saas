@@ -7,8 +7,17 @@ export async function POST(request: Request) {
     const body = await request.json();
     const userId: string = body.userId;
     const targetContest = Number(body.targetContest || 0);
-    const strategyMode: string = body.strategyMode || 'external';
+    const strategyMode: string = body.strategyMode || 'custom_lab';
     const ticketsText: string = body.ticketsText || '';
+    const matrixNumbers: number[] = Array.isArray(body.matrixNumbers)
+      ? Array.from(
+          new Set(
+            body.matrixNumbers
+              .map(Number)
+              .filter((n: number) => n >= 1 && n <= 25)
+          )
+        ).sort((a, b) => a - b)
+      : [];
     const cycleTargetContests = Math.max(
       1,
       Math.min(200, Number(body.cycleTargetContests || 24))
@@ -57,7 +66,7 @@ export async function POST(request: Request) {
         .maybeSingle(),
       supabase
         .from('system_settings')
-        .select('base_bet_cost')
+        .select('base_bet_cost, ticket_cost, prize_11, prize_12, prize_13')
         .eq('id', 1)
         .maybeSingle(),
     ]);
@@ -77,7 +86,7 @@ export async function POST(request: Request) {
     }
 
     const maxTicketSize = isAdmin ? 20 : currentPlan.maxTicketSize;
-    const baseBetCost = Number(settings?.base_bet_cost ?? 3.5);
+    const baseBetCost = Number(settings?.base_bet_cost ?? settings?.ticket_cost ?? 3.5);
 
     const oversized = parsedTickets.find((t) => t.length > maxTicketSize);
     if (oversized) {
@@ -90,9 +99,49 @@ export async function POST(request: Request) {
       );
     }
 
+    // Trava Anti-Duplicidade: verifica todos os jogos já salvos neste concurso
+    const { data: existingTickets } = await supabase
+      .from('generated_tickets')
+      .select('numbers')
+      .eq('user_id', userId)
+      .eq('target_contest', targetContest);
+
+    const seenSignatures = new Set<string>();
+    for (const ex of existingTickets || []) {
+      if (Array.isArray(ex.numbers)) {
+        const sig = [...ex.numbers]
+          .map(Number)
+          .sort((a, b) => a - b)
+          .join('-');
+        seenSignatures.add(sig);
+      }
+    }
+
+    const uniqueTicketsToSave: number[][] = [];
+    let duplicatesSkipped = 0;
+
+    for (const card of parsedTickets) {
+      const sig = card.join('-');
+      if (seenSignatures.has(sig)) {
+        duplicatesSkipped++;
+      } else {
+        seenSignatures.add(sig);
+        uniqueTicketsToSave.push(card);
+      }
+    }
+
+    if (uniqueTicketsToSave.length === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Todos os ${duplicatesSkipped} bilhete(s) já estão salvos no Concurso #${targetContest} (duplicatas bloqueadas).`,
+        },
+        { status: 400 }
+      );
+    }
     let { data: activeCycle } = await supabase
       .from('user_cycles')
-      .select('id, contests_played, total_invested')
+      .select('id')
       .eq('user_id', userId)
       .eq('status', 'active')
       .order('created_at', { ascending: false })
@@ -121,7 +170,7 @@ export async function POST(request: Request) {
           total_won: 0,
           status: 'active',
         })
-        .select('id, contests_played, total_invested')
+        .select('id')
         .single();
 
       if (cycleErr) {
@@ -132,28 +181,44 @@ export async function POST(request: Request) {
       }
       activeCycle = createdCycle;
     }
-    let totalCost = 0;
 
-    const rowsToInsert = parsedTickets.map((nums) => {
+    const { data: existingDraw } = await supabase
+      .from('draws')
+      .select('numbers, prize_14_value, prize_15_value')
+      .eq('contest_number', targetContest)
+      .maybeSingle();
+
+    const rowsToInsert = uniqueTicketsToSave.map((nums) => {
       const combosCount = TICKET_SIZE_METRICS[nums.length]?.combos ?? 1;
       const cost = Number((combosCount * baseBetCost).toFixed(2));
-      totalCost += cost;
+      let isChecked = false;
+      let hits: number | null = null;
+      let prizeWon = 0;
+
+      if (existingDraw && Array.isArray(existingDraw.numbers)) {
+        isChecked = true;
+        const drawnSet = new Set(existingDraw.numbers);
+        hits = nums.filter((n) => drawnSet.has(n)).length;
+        if (hits === 11) prizeWon = Number(settings?.prize_11 ?? 7);
+        else if (hits === 12) prizeWon = Number(settings?.prize_12 ?? 14);
+        else if (hits === 13) prizeWon = Number(settings?.prize_13 ?? 35);
+        else if (hits === 14) prizeWon = Number(existingDraw.prize_14_value ?? 0);
+        else if (hits === 15) prizeWon = Number(existingDraw.prize_15_value ?? 0);
+      }
+
       return {
         user_id: userId,
         cycle_id: activeCycle!.id,
         target_contest: targetContest,
         mode: strategyMode,
         numbers: nums,
+        fixed_numbers: matrixNumbers,
         bet_cost: cost,
-        is_checked: false,
+        is_checked: isChecked,
+        hits,
+        prize_won: prizeWon,
       };
     });
-
-    const { count: existingInContest } = await supabase
-      .from('generated_tickets')
-      .select('id', { count: 'exact', head: true })
-      .eq('cycle_id', activeCycle.id)
-      .eq('target_contest', targetContest);
 
     const { error: insertErr } = await supabase
       .from('generated_tickets')
@@ -166,21 +231,33 @@ export async function POST(request: Request) {
       );
     }
 
+    const { data: cycleTickets } = await supabase
+      .from('generated_tickets')
+      .select('target_contest, cost, bet_cost, prize_won')
+      .eq('cycle_id', activeCycle.id);
+
+    let syncedInvested = 0;
+    let syncedWon = 0;
+    const distinctContests = new Set<number>();
+    for (const t of cycleTickets || []) {
+      syncedInvested += Number(t.cost ?? t.bet_cost ?? 0);
+      syncedWon += Number(t.prize_won ?? 0);
+      if (t.target_contest) distinctContests.add(Number(t.target_contest));
+    }
+
     await supabase
       .from('user_cycles')
       .update({
-        contests_played:
-          Number(activeCycle.contests_played || 0) +
-          ((existingInContest || 0) === 0 ? 1 : 0),
-        total_invested: Number(
-          (Number(activeCycle.total_invested || 0) + totalCost).toFixed(2)
-        ),
+        contests_played: distinctContests.size,
+        total_invested: Number(syncedInvested.toFixed(2)),
+        total_won: Number(syncedWon.toFixed(2)),
       })
       .eq('id', activeCycle.id);
 
     return NextResponse.json({
       success: true,
-      savedCount: parsedTickets.length,
+      savedCount: uniqueTicketsToSave.length,
+      duplicatesSkipped,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Erro interno ao salvar.';

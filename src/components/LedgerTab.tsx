@@ -6,7 +6,9 @@ import { formatBRL } from '@/lib/config/plans';
 interface TicketItem {
   id: string;
   target_contest: number;
+  mode?: string;
   numbers: number[];
+  fixed_numbers?: number[];
   is_checked: boolean;
   hits: number | null;
   prize_won: number;
@@ -44,6 +46,25 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
+function getModeDisplay(rawMode?: string): { badge: string; color: string; bg: string } {
+  const m = String(rawMode || '');
+  if (m === 'sniper_15') {
+    return { badge: '🎯 Sniper15', color: '#fbbf24', bg: '#451a03' };
+  }
+  if (m === 'v4_1_elastic_full') {
+    return { badge: '⚡ Motor 4.1 Elástico', color: '#f0abfc', bg: '#3b0764' };
+  }
+  if (m === 'v4_1_pure') {
+    return { badge: '🎯 Motor 4.1 Puro', color: '#c084fc', bg: '#2e1065' };
+  }
+  if (m === 'custom_lab') {
+    return { badge: '🧪 Laboratório Autoral', color: '#38bdf8', bg: '#0c4a6e' };
+  }
+  if (m.includes('externo') || m === 'external') {
+    return { badge: '📝 Bilhete Externo', color: '#86efac', bg: '#14532d' };
+  }
+  return { badge: '🎟️ Lote Salvo', color: '#e4e4e7', bg: '#27272a' };
+}
 export function LedgerTab({
   canUseLedger,
   onOpenPlans,
@@ -112,6 +133,7 @@ export function LedgerTab({
       </div>
     );
   }
+
   const invested = Number(activeCycle?.total_invested || 0);
   const won = Number(activeCycle?.total_won || 0);
   const netProfit = won - invested;
@@ -127,7 +149,6 @@ export function LedgerTab({
   const contestGroups = Array.from(groupedMap.entries()).sort(
     ([contestA], [contestB]) => contestB - contestA
   );
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
       <div
@@ -390,18 +411,13 @@ export function LedgerTab({
 
         {contestGroups.length === 0 ? (
           <div style={{ padding: '1rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem', color: '#d4d4d8', textAlign: 'center' }}>
-            Nenhum bilhete salvo neste ciclo. Gere seus jogos na aba <strong>Gerador</strong>, descarte os que não quiser e clique em <strong>Salvar no Caixa</strong>.
+            Nenhum bilhete salvo ainda. Gere seus jogos na aba <strong>Gerador</strong>, descarte os que não quiser e clique em <strong>Salvar no Caixa</strong>.
           </div>
         ) : (
           contestGroups.map(([contestNum, ticketsInContest]) => {
             const isOpen = expandedContest === contestNum;
             const drawn = drawnNumbersMap[contestNum];
             const drawnSet = drawn ? new Set(drawn) : null;
-            const contestMatrix = matrixByContest[contestNum];
-            const matrixHits =
-              drawnSet && contestMatrix
-                ? contestMatrix.filter((n) => drawnSet.has(n)).length
-                : null;
             const anyChecked = ticketsInContest.some((t) => t.is_checked);
             const totalPrizeContest = ticketsInContest.reduce(
               (acc, t) => acc + Number(t.prize_won || 0),
@@ -411,6 +427,23 @@ export function LedgerTab({
               (best, t) => Math.max(best, Number(t.hits || 0)),
               0
             );
+
+            const subGroupsMap = new Map<string, { modeKey: string; matrix: number[]; tickets: TicketItem[] }>();
+            for (const t of ticketsInContest) {
+              const modeKey = t.mode || 'custom_lab';
+              const savedMat =
+                Array.isArray(t.fixed_numbers) && t.fixed_numbers.length >= 17
+                  ? [...t.fixed_numbers].sort((a, b) => a - b)
+                  : matrixByContest[contestNum] || [];
+              const subKey = `${modeKey}::${savedMat.join('-')}`;
+              const existing = subGroupsMap.get(subKey);
+              if (existing) {
+                existing.tickets.push(t);
+              } else {
+                subGroupsMap.set(subKey, { modeKey, matrix: savedMat, tickets: [t] });
+              }
+            }
+            const subGroups = Array.from(subGroupsMap.values());
 
             return (
               <div
@@ -489,7 +522,7 @@ export function LedgerTab({
                   </div>
                 </div>
                 {isOpen && (
-                  <div style={{ padding: '0 0.85rem 0.85rem 0.85rem', borderTop: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem', paddingTop: '0.7rem' }}>
+                  <div style={{ padding: '0 0.85rem 0.85rem 0.85rem', borderTop: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingTop: '0.75rem' }}>
                     {drawn && (
                       <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#dcfce7', border: '1px solid #16a34a', fontSize: '0.74rem', color: '#15803d' }}>
                         <strong>Resultado Oficial #{contestNum}: </strong>
@@ -497,100 +530,139 @@ export function LedgerTab({
                       </div>
                     )}
 
-                    {drawn && contestMatrix && contestMatrix.length > 0 && (
-                      <div style={{ padding: '0.6rem', borderRadius: '0.55rem', backgroundColor: '#faf5ff', border: '1px solid #c084fc', fontSize: '0.74rem', display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <strong style={{ color: '#6b21a8' }}>
-                            🧬 Matriz do Concurso ({contestMatrix.length} dez.)
-                          </strong>
-                          <span style={{ backgroundColor: '#dcfce7', border: '1px solid #86efac', color: '#15803d', padding: '0.12rem 0.45rem', borderRadius: '999px', fontSize: '0.68rem', fontWeight: 800 }}>
-                            {matrixHits}/15 acertos na matriz
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.24rem' }}>
-                          {contestMatrix.map((num) => {
-                            const hit = drawnSet?.has(num);
-                            return (
-                              <span
-                                key={num}
-                                style={{
-                                  padding: '0.15rem 0.38rem',
-                                  borderRadius: '0.3rem',
-                                  fontSize: '0.7rem',
-                                  fontWeight: 700,
-                                  backgroundColor: hit ? '#16a34a' : '#ffffff',
-                                  border: hit ? '1px solid #15803d' : '1px solid #d8b4fe',
-                                  color: hit ? '#ffffff' : '#6b21a8',
-                                }}
-                              >
-                                {pad2(num)}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
+                    {subGroups.map((sg, sgIdx) => {
+                      const modeInfo = getModeDisplay(sg.modeKey);
+                      const matHits =
+                        drawnSet && sg.matrix.length > 0
+                          ? sg.matrix.filter((n) => drawnSet.has(n)).length
+                          : null;
 
-                    {ticketsInContest.map((t, idx) => (
-                      <div key={t.id} style={{ padding: '0.65rem', borderRadius: '0.55rem', backgroundColor: '#09060d', border: '1px solid #3b1747', fontSize: '0.76rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <strong style={{ color: '#f0abfc', fontSize: '0.82rem', fontWeight: 800 }}>
-                            🎟️ Cartão #{pad2(idx + 1)} ({t.numbers.length} dez.)
-                          </strong>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                            {t.is_checked ? (
-                              <span
-                                style={{
-                                  padding: '0.2rem 0.5rem',
-                                  borderRadius: '0.35rem',
-                                  fontWeight: 800,
-                                  fontSize: '0.72rem',
-                                  backgroundColor: (t.hits || 0) >= 11 ? '#dcfce7' : '#fee2e2',
-                                  border: (t.hits || 0) >= 11 ? '1px solid #16a34a' : '1px solid #fca5a5',
-                                  color: (t.hits || 0) >= 11 ? '#15803d' : '#b91c1c',
-                                }}
-                              >
-                                {t.hits ?? 0} pts • {formatBRL(Number(t.prize_won || 0))}
-                              </span>
-                            ) : (
-                              <span style={{ color: '#facc15', fontSize: '0.72rem', fontWeight: 700 }}>
-                                ⏳ Pendente
+                      return (
+                        <div
+                          key={`${sg.modeKey}-${sgIdx}`}
+                          style={{
+                            padding: '0.65rem',
+                            borderRadius: '0.65rem',
+                            backgroundColor: '#09060d',
+                            border: '1px solid #581c87',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.5rem',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.3rem' }}>
+                            <span
+                              style={{
+                                padding: '0.2rem 0.55rem',
+                                borderRadius: '999px',
+                                backgroundColor: modeInfo.bg,
+                                color: modeInfo.color,
+                                border: '1px solid #7e22ce',
+                                fontSize: '0.72rem',
+                                fontWeight: 800,
+                              }}
+                            >
+                              {modeInfo.badge} • {sg.tickets.length} jogo(s)
+                            </span>
+                            {matHits !== null && (
+                              <span style={{ backgroundColor: '#dcfce7', border: '1px solid #86efac', color: '#15803d', padding: '0.14rem 0.5rem', borderRadius: '999px', fontSize: '0.68rem', fontWeight: 800 }}>
+                                Matriz: {matHits}/15 pts
                               </span>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => onDeleteTicket(t.id)}
-                              title="Excluir este bilhete"
-                              style={{ background: 'none', border: '1px solid #fca5a5', borderRadius: '0.3rem', padding: '0.12rem 0.4rem', color: '#fca5a5', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
-                            >
-                              ✕
-                            </button>
                           </div>
-                        </div>
 
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.26rem' }}>
-                          {t.numbers.map((num) => {
-                            const hit = drawnSet?.has(num);
-                            return (
-                              <span
-                                key={num}
-                                style={{
-                                  padding: '0.16rem 0.4rem',
-                                  borderRadius: '0.32rem',
-                                  fontSize: '0.72rem',
-                                  fontWeight: 700,
-                                  backgroundColor: hit ? '#16a34a' : '#ffffff',
-                                  border: hit ? '1px solid #15803d' : '1px solid #d8b4fe',
-                                  color: hit ? '#ffffff' : '#6b21a8',
-                                }}
-                              >
-                                {pad2(num)}
-                              </span>
-                            );
-                          })}
+                          {sg.matrix.length > 0 && (
+                            <div style={{ padding: '0.5rem', borderRadius: '0.5rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.72rem', display: 'flex', flexDirection: 'column', gap: '0.32rem' }}>
+                              <strong style={{ color: '#d8b4fe', fontSize: '0.7rem' }}>
+                                🧬 Matriz deste grupo ({sg.matrix.length} dez.):
+                              </strong>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.22rem' }}>
+                                {sg.matrix.map((num) => {
+                                  const hit = drawnSet?.has(num);
+                                  return (
+                                    <span
+                                      key={num}
+                                      style={{
+                                        padding: '0.14rem 0.36rem',
+                                        borderRadius: '0.28rem',
+                                        fontSize: '0.68rem',
+                                        fontWeight: 700,
+                                        backgroundColor: hit ? '#16a34a' : '#ffffff',
+                                        border: hit ? '1px solid #15803d' : '1px solid #d8b4fe',
+                                        color: hit ? '#ffffff' : '#6b21a8',
+                                      }}
+                                    >
+                                      {pad2(num)}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {sg.tickets.map((t, idx) => (
+                            <div key={t.id} style={{ padding: '0.6rem', borderRadius: '0.5rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.76rem', display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <strong style={{ color: '#f0abfc', fontSize: '0.8rem', fontWeight: 800 }}>
+                                  🎟️ Cartão #{pad2(idx + 1)} ({t.numbers.length} dez.)
+                                </strong>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                  {t.is_checked ? (
+                                    <span
+                                      style={{
+                                        padding: '0.2rem 0.5rem',
+                                        borderRadius: '0.35rem',
+                                        fontWeight: 800,
+                                        fontSize: '0.72rem',
+                                        backgroundColor: (t.hits || 0) >= 11 ? '#dcfce7' : '#fee2e2',
+                                        border: (t.hits || 0) >= 11 ? '1px solid #16a34a' : '1px solid #fca5a5',
+                                        color: (t.hits || 0) >= 11 ? '#15803d' : '#b91c1c',
+                                      }}
+                                    >
+                                      {t.hits ?? 0} pts • {formatBRL(Number(t.prize_won || 0))}
+                                    </span>
+                                  ) : (
+                                    <span style={{ color: '#facc15', fontSize: '0.72rem', fontWeight: 700 }}>
+                                      ⏳ Pendente
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => onDeleteTicket(t.id)}
+                                    title="Excluir este bilhete"
+                                    style={{ background: 'none', border: '1px solid #fca5a5', borderRadius: '0.3rem', padding: '0.12rem 0.4rem', color: '#fca5a5', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
+                                {t.numbers.map((num) => {
+                                  const hit = drawnSet?.has(num);
+                                  return (
+                                    <span
+                                      key={num}
+                                      style={{
+                                        padding: '0.15rem 0.38rem',
+                                        borderRadius: '0.3rem',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 700,
+                                        backgroundColor: hit ? '#16a34a' : '#ffffff',
+                                        border: hit ? '1px solid #15803d' : '1px solid #d8b4fe',
+                                        color: hit ? '#ffffff' : '#6b21a8',
+                                      }}
+                                    >
+                                      {pad2(num)}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

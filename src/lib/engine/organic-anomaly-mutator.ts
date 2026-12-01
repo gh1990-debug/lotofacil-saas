@@ -524,7 +524,7 @@ export function applyOrganicTicketAnomalies(
     }
   }
 
-  for (let i = 1; i < K; i++) {
+    for (let i = 1; i < K; i++) {
     let collides = false;
     for (let j = 0; j < i; j++) {
       if (getHammingDistance(result.at(i)!, result.at(j)!) < 3) { collides = true; break; }
@@ -532,6 +532,68 @@ export function applyOrganicTicketAnomalies(
     if (collides) {
       const fallbackAnom = K >= 8 && i >= K - 2 ? 'ANOM-15' : 'ANOM-02';
       result[i] = mutateSingleTicket(result.at(i)!, matrix, eiPriority, fixedSet, scoreMap, scoreObjMap, fallbackAnom, result, i, preferOddAsym, maxNonFixedCap);
+    }
+  }
+
+  if (K >= 4) {
+    const maxAllowed = Math.max(2, Math.floor(0.8 * K));
+    const sortedMatrix = [...matrix].sort(
+      (a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0) || a - b
+    );
+
+    const getTotalFreq = (num: number): number => {
+      let c = 0;
+      for (const card of result) {
+        if (card.includes(num)) c++;
+      }
+      return c;
+    };
+
+    for (let idx = K - 1; idx >= 0; idx--) {
+      let changed = true;
+      let guard = 0;
+      while (changed && guard < 15) {
+        guard++;
+        changed = false;
+        const currCard = result.at(idx)!;
+        const overNums = currCard
+          .filter((d) => !fixedSet.has(d) && getTotalFreq(d) > maxAllowed)
+          .sort((a, b) => (scoreMap.get(a) || 0) - (scoreMap.get(b) || 0));
+
+        if (overNums.length === 0) break;
+
+        for (const dropNum of overNums) {
+          let replaced = false;
+          for (const candNum of sortedMatrix) {
+            if (currCard.includes(candNum)) continue;
+            if (getTotalFreq(candNum) >= maxAllowed) continue;
+
+            const nextCard = currCard
+              .filter((n) => n !== dropNum)
+              .concat(Array.of(candNum))
+              .sort((a, b) => a - b);
+
+            let hammingOk = true;
+            for (let otherIdx = 0; otherIdx < K; otherIdx++) {
+              if (
+                otherIdx !== idx &&
+                getHammingDistance(nextCard, result.at(otherIdx)!) < 3
+              ) {
+                hammingOk = false;
+                break;
+              }
+            }
+
+            if (hammingOk && isTicketSane(nextCard)) {
+              result[idx] = nextCard;
+              changed = true;
+              replaced = true;
+              break;
+            }
+          }
+          if (replaced) break;
+        }
+      }
     }
   }
 

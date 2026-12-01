@@ -89,17 +89,17 @@ export default function LotoEngineApp() {
 
   const [draws, setDraws] = useState<Array<{ contest_number: number; numbers: number[]; even_count: number; odd_count: number; frame_count: number; sum_total: number }>>([]);
   const [drawnNumbersMap, setDrawnNumbersMap] = useState<Record<number, number[]>>({});
-  const [matrixByContest, setMatrixByContest] = useState<Record<number, number[]>>({});
+    const [matrixByContest, setMatrixByContest] = useState<Record<number, number[]>>({});
   const [auditReports, setAuditReports] = useState<ContestAuditReport[]>([]);
   const [auditSummary, setAuditSummary] = useState<AuditPerformanceSummary | null>(null);
-    const [activeCycle, setActiveCycle] = useState<{ id: string; cycle_number: number; target_contests: number; contests_played: number; total_invested: number; total_won: number } | null>(null);
+  const [activeCycle, setActiveCycle] = useState<{ id: string; cycle_number: number; target_contests: number; contests_played: number; total_invested: number; total_won: number } | null>(null);
   const [closedCycles, setClosedCycles] = useState<Array<{ id: string; cycle_number: number; start_contest?: number | null; target_contests: number; contests_played: number; total_invested: number; total_won: number; created_at?: string }>>([]);
   const [recentTickets, setRecentTickets] = useState<Array<{ id: string; target_contest: number; mode?: string; numbers: number[]; fixed_numbers?: number[]; is_checked: boolean; hits: number | null; prize_won: number }>>([]);
- is_checked: boolean; hits: number | null; prize_won: number }>>([]);
 
   const [mode, setMode] = useState<GenerationMode>('v4_1_pure');
   const [ticketCount, setTicketCount] = useState(6);
   const [ticketCountText, setTicketCountText] = useState('6');
+
   const [ticketSize, setTicketSize] = useState(15);
   const [diversifyBolao, setDiversifyBolao] = useState(false);
   const [useMirrorShield, setUseMirrorShield] = useState(false);

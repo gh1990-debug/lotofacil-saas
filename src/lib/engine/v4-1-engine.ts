@@ -141,8 +141,7 @@ function selectGravitationalPure(
       { useCore: isAttackPhase, cap: strictCap, hamming: 3 },
       { useCore: isAttackPhase, cap: relaxedCap, hamming: 3 },
       { useCore: false, cap: relaxedCap, hamming: 3 },
-      { useCore: false, cap: relaxedCap, hamming: 2 },
-      { useCore: false, cap: K - 1, hamming: 2 }
+      { useCore: false, cap: K - 1, hamming: 3 }
     );
 
     let chosenItem: (typeof scanPool)[number] | null = null;
@@ -357,9 +356,7 @@ function runCustomLabInternal(
 
   tryPick(true, 3, true);
   if (selected.length < K) tryPick(false, 3, true);
-  if (selected.length < K) tryPick(false, 2, true);
-  if (selected.length < K) tryPick(false, 2, false);
-
+  if (selected.length < K) tryPick(false, 3, false);
   const useMirror =
     K >= 15 ||
     (K >= 6 && K <= 14 && Boolean(opts?.useMirrorShield ?? params.useMirrorShield));
@@ -522,7 +519,7 @@ function runPureGravitationalInternal(
     isDynamicClick
   );
 
-  let mutated15 = cover.tickets;
+  let mutated15 = [...cover.tickets];
   let ticketBlocks: string[] = ['Clássico (100%)'];
   if (!params.disableAnomalies && cover.tickets.length >= 2) {
     const mut = applyOrganicTicketAnomalies(
@@ -535,10 +532,53 @@ function runPureGravitationalInternal(
       targetConcurso,
       effectiveSeed
     );
-    mutated15 = mut.tickets;
+    mutated15 = [...mut.tickets];
     ticketBlocks = mut.appliedBlocks;
   }
 
+  if (mutated15.length >= 2) {
+    const repairPool = generateCombinations(activeMatrix, 15)
+      .filter((c) => passesElasticFilter(c))
+      .sort((a, b) => {
+        const sa = a.reduce((acc, n) => acc + (scoreMap.get(n) || 0), 0);
+        const sb = b.reduce((acc, n) => acc + (scoreMap.get(n) || 0), 0);
+        return sb - sa;
+      });
+    const strictMaxCap = Math.max(2, Math.floor(0.8 * K));
+
+    const freqWithout = (list: number[][], num: number, skipIdx: number): number => {
+      let count = 0;
+      for (let idx = 0; idx < list.length; idx++) {
+        if (idx !== skipIdx && list.at(idx)!.includes(num)) count++;
+      }
+      return count;
+    };
+
+    for (let i = 0; i < mutated15.length - 1; i++) {
+      for (let j = i + 1; j < mutated15.length; j++) {
+        if (getHammingDistance(mutated15.at(i)!, mutated15.at(j)!) < 3) {
+          const replacement = repairPool.find((cand) => {
+            for (let idx = 0; idx < mutated15.length; idx++) {
+              if (idx !== j && getHammingDistance(cand, mutated15.at(idx)!) < 3) {
+                return false;
+              }
+            }
+            if (K >= 4) {
+              for (const n of cand) {
+                if (freqWithout(mutated15, n, j) + 1 > strictMaxCap) {
+                  return false;
+                }
+              }
+            }
+            return true;
+          });
+          if (replacement) {
+            mutated15[j] = [...replacement].sort((a, b) => a - b);
+          }
+        }
+      }
+    }
+  }
   const useMirror =
     K >= 15 || (K >= 6 && K <= 14 && Boolean(params.useMirrorShield));
   let processed15 = mutated15;
@@ -624,6 +664,7 @@ function runPureGravitationalInternal(
     lotQuality,
   };
 }
+
 export function runV41Engine(
   draws: HistoricalDraw[],
   modeOrParams:
@@ -677,6 +718,7 @@ export function runCustomLabEngine(
     customOptions: opts,
   });
 }
+
 export function runBlindBacktest10(
   draws: HistoricalDraw[],
   mode: 'v4_1_elastic_full' | 'v4_1_pure',

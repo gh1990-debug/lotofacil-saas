@@ -399,7 +399,7 @@ export default function LotoEngineApp() {
     });
   }
 
-  async function handleSaveSelectedToLedger() {
+    async function handleSaveSelectedToLedger() {
     if (!userId || !currentResult || currentResult.tickets.length === 0) return;
     if (!canUseLedger) {
       setShowPlanModal(true);
@@ -418,12 +418,17 @@ export default function LotoEngineApp() {
           targetContest: currentResult.analysis.targetContestNumber,
           strategyMode: mode,
           ticketsText,
+          matrixNumbers: currentResult.analysis.matrix19 || [],
           cycleTargetContests: cycleGoalInput,
         }),
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.error || 'Erro ao salvar jogos.');
-      setCopiedMsg(`✅ ${data.savedCount} jogo(s) salvo(s) no Livro-Caixa!`);
+      const dupInfo =
+        Number(data.duplicatesSkipped || 0) > 0
+          ? ` • ${data.duplicatesSkipped} repetido(s) bloqueado(s)`
+          : '';
+      setCopiedMsg(`✅ ${data.savedCount} jogo(s) salvo(s) no Livro-Caixa${dupInfo}!`);
       await loadDashboard(userId);
     } catch (err) {
       setGenError(err instanceof Error ? err.message : 'Erro ao salvar jogos selecionados.');
@@ -431,6 +436,7 @@ export default function LotoEngineApp() {
       setSavingSelected(false);
     }
   }
+
 
   async function handleDashboardAction(extraPayload: Record<string, unknown>) {
     if (!userId) return;

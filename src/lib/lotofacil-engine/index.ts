@@ -31,71 +31,132 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
   const diversifyBolao = Boolean(params.diversifyBolao);
   const batchNumber = Math.max(1, Number(params.batchNumber || 1));
 
-  // Determinismo no Backtest vs Rotação Inédita por Clique na UI
   const baseSeed = params.isBacktest
-    ? hashSeed(['backtest-v5', latestContest, params.mode, k])
+    ? hashSeed(['backtest-v51', latestContest, params.mode, k])
     : params.variationSeed !== undefined
     ? hashSeed([Number(params.variationSeed), latestContest, params.mode, batchNumber])
     : hashSeed([latestContest, params.mode, batchNumber]);
 
   let bestOutput: LotoEngineOutput | null = null;
 
-  // Trava de Garantia 10.0 / 10.0 (Auto-Retry até 5 tentativas)
   for (let retry = 0; retry < 5; retry++) {
     const attemptSeed = (baseSeed + retry * 7919) >>> 0;
 
-    const engineRes =
-      params.mode === 'sniper_15'
-        ? runSniperEngineV5(drawsDesc, regimeInfo, k, attemptSeed, useEi)
-        : params.mode === 'v4_1_elastic_full'
-        ? runElasticEngineV5(
-            drawsDesc,
-            regimeInfo,
-            k,
-            attemptSeed,
-            useEi,
-            diversifyBolao,
-            batchNumber
-          )
-        : runPureEngineV5(drawsDesc, regimeInfo, k, attemptSeed, useEi);
-
-    const audit = evaluateLotQualityV5(engineRes.tickets, {
-      mode: params.mode,
-      regimeInfo,
-      fixedNumbers: engineRes.fixedNumbers,
-      eiNumbers: engineRes.matrixRes.eiNumbers,
-      useEi,
-      metricsDesc: engineRes.metricsDesc,
-    });
-
-    const exhaustedBlocked = engineRes.metricsDesc
-      .filter((m) => m.exhaustedBlocked)
-      .map((m) => m.num);
-
-    const currentOutput: LotoEngineOutput = {
-      tickets: engineRes.tickets,
-      matrix19: engineRes.matrixRes.matrix19,
-      excluded6: engineRes.matrixRes.excluded6,
-      eiNumbers: engineRes.matrixRes.eiNumbers,
-      fixedNumbers: engineRes.fixedNumbers,
-      leaders: engineRes.matrixRes.leaders,
-      satellites: engineRes.matrixRes.satellites,
-      grid4x4: engineRes.grid4x4,
-      regimeInfo,
-      advice,
-      audit,
-      targetContestNumber,
-      appliedBlocks: engineRes.appliedBlocks,
-      mirrorCardIndices: engineRes.mirrorCardIndices,
-      exhaustedBlocked,
-    };
-
-    if (!bestOutput || currentOutput.audit.score > bestOutput.audit.score) {
-      bestOutput = currentOutput;
-    }
-
-    if (currentOutput.audit.passed && currentOutput.audit.score === 10.0) {
-      return currentOutput;
+    if (params.mode === 'sniper_15') {
+      const sniperRes = runSniperEngineV5(drawsDesc, regimeInfo, k, attemptSeed, useEi);
+      const audit = evaluateLotQualityV5(sniperRes.tickets, {
+        mode: params.mode,
+        regimeInfo,
+        fixedNumbers: sniperRes.fixedNumbers,
+        eiNumbers: sniperRes.matrixRes.eiNumbers,
+        useEi,
+        metricsDesc: sniperRes.metricsDesc,
+      });
+      const currentOutput: LotoEngineOutput = {
+        tickets: sniperRes.tickets,
+        matrix19: sniperRes.matrixRes.matrix19,
+        excluded6: sniperRes.matrixRes.excluded6,
+        eiNumbers: sniperRes.matrixRes.eiNumbers,
+        fixedNumbers: sniperRes.fixedNumbers,
+        leaders: sniperRes.matrixRes.leaders,
+        satellites: sniperRes.matrixRes.satellites,
+        grid4x4: sniperRes.grid4x4,
+        regimeInfo,
+        advice,
+        audit,
+        targetContestNumber,
+        appliedBlocks: sniperRes.appliedBlocks,
+        mirrorCardIndices: sniperRes.mirrorCardIndices,
+        exhaustedBlocked: sniperRes.metricsDesc
+          .filter((m) => m.exhaustedBlocked)
+          .map((m) => m.num),
+      };
+      if (!bestOutput || currentOutput.audit.score > bestOutput.audit.score) {
+        bestOutput = currentOutput;
+      }
+      if (currentOutput.audit.passed && currentOutput.audit.score === 10.0) {
+        return currentOutput;
+      }
+    } else if (params.mode === 'v4_1_elastic_full') {
+      const elasticRes = runElasticEngineV5(
+        drawsDesc,
+        regimeInfo,
+        k,
+        attemptSeed,
+        useEi,
+        diversifyBolao,
+        batchNumber
+      );
+      const audit = evaluateLotQualityV5(elasticRes.tickets, {
+        mode: params.mode,
+        regimeInfo,
+        fixedNumbers: elasticRes.fixedNumbers,
+        eiNumbers: elasticRes.matrixRes.eiNumbers,
+        useEi,
+        metricsDesc: elasticRes.metricsDesc,
+      });
+      const currentOutput: LotoEngineOutput = {
+        tickets: elasticRes.tickets,
+        matrix19: elasticRes.matrixRes.matrix19,
+        excluded6: elasticRes.matrixRes.excluded6,
+        eiNumbers: elasticRes.matrixRes.eiNumbers,
+        fixedNumbers: elasticRes.fixedNumbers,
+        leaders: elasticRes.matrixRes.leaders,
+        satellites: elasticRes.matrixRes.satellites,
+        grid4x4: elasticRes.grid4x4,
+        regimeInfo,
+        advice,
+        audit,
+        targetContestNumber,
+        appliedBlocks: elasticRes.appliedBlocks,
+        mirrorCardIndices: elasticRes.mirrorCardIndices,
+        exhaustedBlocked: elasticRes.metricsDesc
+          .filter((m) => m.exhaustedBlocked)
+          .map((m) => m.num),
+      };
+      if (!bestOutput || currentOutput.audit.score > bestOutput.audit.score) {
+        bestOutput = currentOutput;
+      }
+      if (currentOutput.audit.passed && currentOutput.audit.score === 10.0) {
+        return currentOutput;
+      }
+    } else {
+      const pureRes = runPureEngineV5(drawsDesc, regimeInfo, k, attemptSeed, useEi);
+      const audit = evaluateLotQualityV5(pureRes.tickets, {
+        mode: params.mode,
+        regimeInfo,
+        fixedNumbers: [],
+        eiNumbers: pureRes.matrixRes.eiNumbers,
+        useEi,
+        metricsDesc: pureRes.metricsDesc,
+        grid2x10: pureRes.grid2x10,
+      });
+      const currentOutput: LotoEngineOutput = {
+        tickets: pureRes.tickets,
+        matrix19: pureRes.matrixRes.matrix19,
+        excluded6: pureRes.matrixRes.excluded6,
+        eiNumbers: pureRes.matrixRes.eiNumbers,
+        fixedNumbers: [],
+        leaders: pureRes.matrixRes.leaders,
+        satellites: pureRes.matrixRes.satellites,
+        grid4x4: pureRes.grid4x4,
+        grid2x10: pureRes.grid2x10,
+        regimeInfo,
+        advice,
+        audit,
+        targetContestNumber,
+        appliedBlocks: pureRes.appliedBlocks,
+        mirrorCardIndices: pureRes.mirrorCardIndices,
+        exhaustedBlocked: pureRes.metricsDesc
+          .filter((m) => m.exhaustedBlocked)
+          .map((m) => m.num),
+      };
+      if (!bestOutput || currentOutput.audit.score > bestOutput.audit.score) {
+        bestOutput = currentOutput;
+      }
+      if (currentOutput.audit.passed && currentOutput.audit.score === 10.0) {
+        return currentOutput;
+      }
     }
   }
 

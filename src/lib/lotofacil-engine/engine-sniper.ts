@@ -10,10 +10,8 @@ import {
   computeNumberMetrics,
   createMulberry32,
   getHammingDistance,
-  getRow,
   hashSeed,
 } from './core';
-import { selectElasticFixedByRegime } from './engine-elastic';
 import {
   Grid4x4,
   HistoricalDraw,
@@ -35,8 +33,7 @@ export interface SniperEngineResult {
 function selectSniperTridentFixed(
   matrix19: number[],
   metricsDesc: NumberMetrics[],
-  regimeInfo: RegimeDetection,
-  elasticFixed: number[]
+  regimeInfo: RegimeDetection
 ): number[] {
   const matSet = new Set(matrix19);
   const matMetrics = metricsDesc.filter((m) => matSet.has(m.num));
@@ -58,40 +55,21 @@ function selectSniperTridentFixed(
   }
 
   const pool = eligible.length >= 3 ? eligible : matMetrics;
+  const chosen: number[] = [];
+  const usedRows = new Set<number>();
 
-  // Monta base de 3 fixas em 3 linhas distintas
-  const pickTrident = (skipNum?: number): number[] => {
-    const chosen: number[] = [];
-    const usedRows = new Set<number>();
-    for (const item of pool) {
-      if (item.num === skipNum) continue;
-      if (chosen.length >= 3) break;
-      if (!usedRows.has(item.row)) {
-        chosen.push(item.num);
-        usedRows.add(item.row);
-      }
+  for (const item of pool) {
+    if (chosen.length >= 3) break;
+    if (!usedRows.has(item.row)) {
+      chosen.push(item.num);
+      usedRows.add(item.row);
     }
-    for (const item of pool) {
-      if (item.num === skipNum) continue;
-      if (chosen.length >= 3) break;
-      if (!chosen.includes(item.num)) chosen.push(item.num);
-    }
-    return chosen.slice(0, 3).sort((a, b) => a - b);
-  };
-
-  const firstAttempt = pickTrident();
-  const elasticSet = new Set(elasticFixed);
-  const isIdenticalToElastic =
-    firstAttempt.length === elasticFixed.length &&
-    firstAttempt.every((n) => elasticSet.has(n));
-
-  if (isIdenticalToElastic && firstAttempt.length === 3) {
-    // Rotaciona a 3ª fixa pelo próximo líder elegível do Q1 garantindo blindagem cruzada
-    const rotated = pickTrident(firstAttempt.at(2));
-    if (rotated.length === 3) return rotated;
   }
-
-  return firstAttempt;
+  for (const item of pool) {
+    if (chosen.length >= 3) break;
+    if (!chosen.includes(item.num)) chosen.push(item.num);
+  }
+  return chosen.slice(0, 3).sort((a, b) => a - b);
 }
 
 export function runSniperEngineV5(
@@ -104,16 +82,10 @@ export function runSniperEngineV5(
   const metricsDesc = computeNumberMetrics(drawsDesc, regimeInfo);
   const matrixSize = k >= 16 ? 20 : 19;
   const matrixRes = buildStratifiedMatrix19(metricsDesc, regimeInfo, matrixSize);
-  const elasticFixed = selectElasticFixedByRegime(
-    matrixRes.matrix19,
-    metricsDesc,
-    regimeInfo
-  );
   const fixedNumbers = selectSniperTridentFixed(
     matrixRes.matrix19,
     metricsDesc,
-    regimeInfo,
-    elasticFixed
+    regimeInfo
   );
   const fixedSet = new Set(fixedNumbers);
   const grid4x4 = buildGrid4x4(matrixRes.matrix19, fixedNumbers, metricsDesc);
@@ -128,7 +100,6 @@ export function runSniperEngineV5(
   const minRepeat = isHighCompress ? 9 : 8;
   const maxRepeat = isHighCompress ? 11 : 10;
 
-  // Cota exata de assimetria Par/Ímpar (30% do lote)
   const asymTargetCount = k >= 6 ? Math.max(2, Math.round(k * 0.3)) : 0;
   const asymIndices = new Set<number>();
   if (asymTargetCount > 0) {
@@ -142,45 +113,37 @@ export function runSniperEngineV5(
   const varFreq = new Map<number, number>();
   const selected: number[][] = [];
   const selectedKeys = new Set<string>();
-
-  const pickFromQuadrant = (
+  const pickTopFromQuad = (
     quad: number[],
     count: number,
     rng: () => number,
-    currentCard: Set<number>
+    cardSet: Set<number>
   ) => {
-    const avail = quad.filter((n) => !currentCard.has(n));
-    const shuffled = [...avail].sort(
+    const ordered = [...quad].sort(
       (a, b) =>
-        (varFreq.get(a) || 0) - (varFreq.get(b) || 0) ||
-        rng() - 0.5 ||
-        (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0)
+        (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0) + (rng() - 0.5) * 0.14
     );
-    for (const n of shuffled) {
-      if (currentCard.size >= 15) break;
-      if (avail.length - shuffled.filter((x) => currentCard.has(x)).length <= 4 - count) {
-        break;
+    for (const n of ordered) {
+      if (cardSet.size >= 15) break;
+      const inQ = quad.filter((x) => cardSet.has(x)).length;
+      if (inQ >= count) break;
+      if (!cardSet.has(n) && (varFreq.get(n) || 0) < maxVarCap) {
+        cardSet.add(n);
       }
-      if ((varFreq.get(n) || 0) < maxVarCap) {
-        currentCard.add(n);
-      }
-      const pickedInQuad = quad.filter((x) => currentCard.has(x)).length;
-      if (pickedInQuad >= count) break;
     }
-    // Completa se algum atingiu teto
-    for (const n of shuffled) {
-      const pickedInQuad = quad.filter((x) => currentCard.has(x)).length;
-      if (pickedInQuad >= count || currentCard.size >= 15) break;
-      currentCard.add(n);
+    for (const n of ordered) {
+      if (cardSet.size >= 15) break;
+      const inQ = quad.filter((x) => cardSet.has(x)).length;
+      if (inQ >= count) break;
+      cardSet.add(n);
     }
   };
 
   for (let slot = 0; slot < k; slot++) {
     const blockId = slot < 4 ? 1 : slot < 6 ? 2 : slot < 8 ? 3 : 4;
-    const rng = createMulberry32(hashSeed([seed, 'sniper', blockId, slot]));
+    const rng = createMulberry32(hashSeed([seed, 'sniper-opt', blockId, slot]));
     const requireAsymmetry = asymIndices.has(slot);
 
-    // 70% do lote: 4 Q1 + 3 Q2 + 3 Q3 + 2 Q4 | 30%: 3 Q1 + 4 Q2 + 3 Q3 + 2 Q4
     const useAltQuota = slot >= Math.ceil(k * 0.7);
     const q1Quota = useAltQuota ? 3 : 4;
     const q2Quota = useAltQuota ? 4 : 3;
@@ -195,17 +158,18 @@ export function runSniperEngineV5(
       allowRun5: regimeInfo.regime === 'CAÇA' && slot === 0,
     };
 
-    let chosenCard: number[] | null = null;
+    let bestCard: number[] | null = null;
+    let bestScore = -999;
 
-    for (let attempt = 1; attempt <= 2500; attempt++) {
-      const softFallback = attempt > 1200;
-      const relaxRepeat = attempt > 2000;
+    for (let attempt = 1; attempt <= 1800; attempt++) {
+      const softFallback = attempt > 900;
+      const relaxRepeat = attempt > 1450;
       const cardSet = new Set<number>(fixedNumbers);
 
-      pickFromQuadrant(grid4x4.q1, q1Quota, rng, cardSet);
-      pickFromQuadrant(grid4x4.q2, q2Quota, rng, cardSet);
-      pickFromQuadrant(grid4x4.q3, q3Quota, rng, cardSet);
-      pickFromQuadrant(grid4x4.q4, q4Quota, rng, cardSet);
+      pickTopFromQuad(grid4x4.q1, q1Quota, rng, cardSet);
+      pickTopFromQuad(grid4x4.q2, q2Quota, rng, cardSet);
+      pickTopFromQuad(grid4x4.q3, q3Quota, rng, cardSet);
+      pickTopFromQuad(grid4x4.q4, q4Quota, rng, cardSet);
 
       if (cardSet.size < 15) {
         for (const n of grid4x4.all16) {
@@ -245,11 +209,15 @@ export function runSniperEngineV5(
         continue;
       }
 
-      chosenCard = sorted;
-      break;
+      const cardScore = sorted.reduce((acc, n) => acc + (scoreMap.get(n) || 0), 0);
+      if (cardScore > bestScore) {
+        bestScore = cardScore;
+        bestCard = sorted;
+      }
+      if (bestCard && attempt >= 160 && !softFallback) break;
     }
 
-    if (!chosenCard) {
+    if (!bestCard) {
       const fallbackSet = new Set<number>(fixedNumbers);
       const rankedVars = [...grid4x4.all16].sort(
         (a, b) =>
@@ -260,12 +228,12 @@ export function runSniperEngineV5(
         if (fallbackSet.size >= 15) break;
         fallbackSet.add(n);
       }
-      chosenCard = Array.from(fallbackSet).sort((a, b) => a - b);
+      bestCard = Array.from(fallbackSet).sort((a, b) => a - b);
     }
 
-    selected.push(chosenCard);
-    selectedKeys.add(chosenCard.join('-'));
-    for (const n of chosenCard) {
+    selected.push(bestCard);
+    selectedKeys.add(bestCard.join('-'));
+    for (const n of bestCard) {
       if (!fixedSet.has(n)) {
         varFreq.set(n, (varFreq.get(n) || 0) + 1);
       }

@@ -1159,4 +1159,3 @@ export default function LotoEngineApp() {
     </div>
   );
 }
-}

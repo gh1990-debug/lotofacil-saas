@@ -348,6 +348,7 @@ export function runV41Engine(
     regimeInfo: v5.regimeInfo,
     advice: v5.advice,
     grid4x4: v5.grid4x4,
+    grid2x10: v5.grid2x10,
     auditV5: v5.audit,
     stateReason: v5.regimeInfo.stateReason,
     avgRep2: v5.regimeInfo.avgRep2,
@@ -401,17 +402,17 @@ export function runBlindBacktest10(
   mode: 'v4_1_elastic_full' | 'v4_1_pure' | 'sniper_15',
   ticketsPerContest = 10
 ) {
-  const chrono = [...draws]
-    .filter((d) => Array.isArray(d.numbers) && d.numbers.length === 15)
-    .sort((a, b) => a.contest_number - b.contest_number);
-
+  const chrono = normalizeDrawsDesc(draws).reverse();
   const effectiveCount = mode === 'sniper_15' ? 12 : ticketsPerContest;
 
   let targetIndexes: number[] = [];
   if (mode === 'sniper_15') {
     for (let idx = 3; idx < chrono.length; idx++) {
-      const pastHistory = chrono.slice(0, idx);
-      const reg5 = detectRegime5(normalizeDrawsDesc(pastHistory));
+      const candDraw = chrono.at(idx)!;
+      const pastHistory = chrono.filter(
+        (d) => d.contest_number < candDraw.contest_number
+      );
+      const reg5 = detectRegime5(pastHistory);
       if (
         reg5.regime === 'CAÇA' ||
         reg5.regime === 'CAÇA-RESSACA' ||
@@ -441,7 +442,9 @@ export function runBlindBacktest10(
 
   for (const idx of targetIndexes) {
     const targetDraw = chrono.at(idx)!;
-    const pastHistory = chrono.slice(0, idx);
+    const pastHistory = chrono.filter(
+      (d) => d.contest_number < targetDraw.contest_number
+    );
     const actualSet = new Set(targetDraw.numbers);
 
     const v5Sim = runLotoEngineV5({

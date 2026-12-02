@@ -801,14 +801,14 @@ export default function LotoEngineApp() {
               <button
                 type="button"
                 onClick={handleSelectSniperTab}
-                style={{
+                  style={{
                   padding: '0.48rem 0.2rem',
                   borderRadius: '0.5rem',
                   border: mode === 'sniper_15' ? '1px solid #facc15' : 'none',
                   fontSize: '0.68rem',
                   fontWeight: 800,
                   backgroundColor: mode === 'sniper_15' ? '#b45309' : 'transparent',
-                  color: mode === 'sniper_15' ? '#fff' : !isAdmin ? '#a1a1aa' : upcomingEngineState === 'CACA' ? '#fbbf24' : '#71717a',
+                  color: mode === 'sniper_15' ? '#fff' : !sniperUnlocked ? '#a1a1aa' : upcomingEngineState === 'CACA' ? '#fbbf24' : '#71717a',
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
@@ -816,9 +816,10 @@ export default function LotoEngineApp() {
                   gap: '0.12rem',
                 }}
               >
-                <span>{!isAdmin ? '🔒 Sniper15' : upcomingEngineState === 'CACA' ? '🎯 Sniper15' : '⏳ Sniper15'}</span>
+                <span>{!sniperUnlocked ? '🔒 Sniper15' : upcomingEngineState === 'CACA' ? '🎯 Sniper15' : '⏳ Sniper15'}</span>
                 <span style={{ fontSize: '0.56rem', padding: '0.05rem 0.32rem', borderRadius: '999px', backgroundColor: '#78350f', color: '#fde68a', fontWeight: 800 }}>Matador</span>
               </button>
+
             </div>
 
             {sniperAlert && (

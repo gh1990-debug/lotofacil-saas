@@ -178,6 +178,17 @@ export const PLANS_LIST: PlanConfig[] = [
   },
 ];
 
+export const SUBSCRIPTION_PLANS: PlanConfig[] = PLANS_LIST.filter(
+  (p) => p.id !== 'free'
+);
+
+export function formatBRL(value: number): string {
+  return Number(value || 0).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  });
+}
+
 export function getPlanById(planId: string): PlanConfig {
   return PLANS_LIST.find((p) => p.id === planId) || PLANS_LIST[0];
 }

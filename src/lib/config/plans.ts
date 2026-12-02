@@ -1,186 +1,169 @@
-export type PlanTier = 'free' | 'weekly' | 'monthly' | 'quarterly' | 'semiannual' | 'annual';
-
-export interface PlanDefinition {
-  id: PlanTier;
+export interface PlanConfig {
+  id: 'free' | 'weekly' | 'monthly' | 'semiannual' | 'annual';
   name: string;
+  badge?: string;
   durationDays: number;
-  periodLabel: string;
-  originalPrice: number;
-  price: number;
-  discountBadge: string;
+  priceCents: number;
+  priceFormatted: string;
   monthlyEquivalent: string;
   maxTicketsPerClick: number;
   maxTicketSize: number;
   allowElasticEngine: boolean;
+  allowSniperEngine: boolean;
   allowLedgerAndCycle: boolean;
   allowBolaoDiversify: boolean;
-  highlightBadge?: string;
-  featuredInTop3: boolean;
-  initialSpotsMin: number;
-  initialSpotsMax: number;
-  perksSummary: string[];
+  features: string[];
 }
 
 export const SUPPORT_CONTACTS = {
-  salesEmail: 'lotoenginesupport@gmail.com',
-  supportEmail: 'lotoenginesupport@gmail.com',
-  whatsappInviteCode: 'DSs5KFGwuIPAvGLyF5LZbe',
+  supportEmail: 'suporte@lotoengine.com.br',
   whatsappGroupUrl: 'https://whatsapp.com',
-  instagramUrl: '',
-  facebookUrl: '',
-};
-
-export const PLAN_RANK: Record<PlanTier, number> = {
-  free: 0,
-  weekly: 1,
-  monthly: 2,
-  quarterly: 3,
-  semiannual: 4,
-  annual: 5,
 };
 
 export const TICKET_SIZE_METRICS: Record<
   number,
   { combos: number; gainLabel: string; minPlanLabel: string; minRank: number }
 > = {
-  15: { combos: 1, gainLabel: 'Base padrão (1x)', minPlanLabel: 'Todos', minRank: 1 },
-  16: { combos: 16, gainLabel: '+1.500% de cobertura (16x)', minPlanLabel: 'Semestral+', minRank: 4 },
-  17: { combos: 136, gainLabel: '+13.500% de cobertura (136x)', minPlanLabel: 'Semestral+', minRank: 4 },
-  18: { combos: 816, gainLabel: '+81.500% de cobertura (816x)', minPlanLabel: 'Anual', minRank: 5 },
-  19: { combos: 3876, gainLabel: '+387.500% de cobertura (3.876x)', minPlanLabel: 'Anual', minRank: 5 },
-  20: { combos: 15504, gainLabel: '+1.550.300% de cobertura (15.504x)', minPlanLabel: 'Anual', minRank: 5 },
+  15: {
+    combos: 1,
+    gainLabel: 'Base padrão (1x)',
+    minPlanLabel: 'Todos os planos',
+    minRank: 1,
+  },
+  16: {
+    combos: 16,
+    gainLabel: '16x combinações (15 dez.)',
+    minPlanLabel: 'Mensal+',
+    minRank: 2,
+  },
+  17: {
+    combos: 136,
+    gainLabel: '136x combinações (15 dez.)',
+    minPlanLabel: 'Semestral+',
+    minRank: 3,
+  },
+  18: {
+    combos: 816,
+    gainLabel: '816x combinações (15 dez.)',
+    minPlanLabel: 'Semestral+',
+    minRank: 3,
+  },
+  19: {
+    combos: 3876,
+    gainLabel: '3.876x combinações (15 dez.)',
+    minPlanLabel: 'Anual',
+    minRank: 4,
+  },
+  20: {
+    combos: 15504,
+    gainLabel: '15.504x combinações (15 dez.)',
+    minPlanLabel: 'Anual',
+    minRank: 4,
+  },
 };
-export const SUBSCRIPTION_PLANS: PlanDefinition[] = [
+
+export const PLANS_LIST: PlanConfig[] = [
   {
     id: 'free',
     name: 'Conta Gratuita',
-    durationDays: 3650,
-    periodLabel: 'Acesso gratuito contínuo',
-    originalPrice: 0,
-    price: 0,
-    discountBadge: 'GRÁTIS',
-    monthlyEquivalent: 'R$ 0,00 / sempre',
+    durationDays: 0,
+    priceCents: 0,
+    priceFormatted: 'R$ 0,00',
+    monthlyEquivalent: 'Acesso livre',
     maxTicketsPerClick: 0,
     maxTicketSize: 15,
     allowElasticEngine: false,
+    allowSniperEngine: false,
     allowLedgerAndCycle: false,
     allowBolaoDiversify: false,
-    featuredInTop3: false,
-    initialSpotsMin: 90,
-    initialSpotsMax: 99,
-    perksSummary: [
-      'Acompanhamento dos Resultados Oficiais da Caixa',
-      'Acesso à vitrine de Análises & Backtest Cego (10)',
-      'Conferidor Rápido de bilhetes (15 dezenas)',
+    features: [
+      'Conferidor Rápido de Bilhetes',
+      'Análise de Cenário Térmico e Histórico',
+      'Auditoria Cega (Backtest) liberada',
     ],
   },
   {
     id: 'weekly',
     name: 'Plano Semanal',
     durationDays: 7,
-    periodLabel: '7 dias de acesso',
-    originalPrice: 19.9,
-    price: 15.9,
-    discountBadge: 'ENTRADA',
-    monthlyEquivalent: 'R$ 15,90 / semana',
-    maxTicketsPerClick: 6,
+    priceCents: 1990,
+    priceFormatted: 'R$ 19,90',
+    monthlyEquivalent: '7 dias de acesso',
+    maxTicketsPerClick: 10,
     maxTicketSize: 15,
     allowElasticEngine: false,
-    allowLedgerAndCycle: false,
+    allowSniperEngine: false,
+    allowLedgerAndCycle: true,
     allowBolaoDiversify: false,
-    featuredInTop3: false,
-    initialSpotsMin: 58,
-    initialSpotsMax: 70,
-    perksSummary: [
-      'Gerações ILIMITADAS por 7 dias (até 6 cartões/clique • 15 dez.)',
-      'Motores V4.1 Puro (+842% densidade) e Laboratório Autoral',
-      'Conferidor Rápido (15 dez.) + Exportação (WhatsApp, TXT, PDF, CSV)',
+    features: [
+      'Pure Supreme (Matriz 20 • Grade 2×10 • Alta Recorrência)',
+      'Cartões de 15 dezenas (até 10 por clique)',
+      'Livro-Caixa + Planejamento de Ciclo',
     ],
   },
   {
     id: 'monthly',
     name: 'Plano Mensal',
     durationDays: 30,
-    periodLabel: '30 dias de acesso',
-    originalPrice: 39.9,
-    price: 31.9,
-    discountBadge: '20% OFF',
-    monthlyEquivalent: 'R$ 31,90 / mês',
-    maxTicketsPerClick: 10,
-    maxTicketSize: 15,
+    priceCents: 4990,
+    priceFormatted: 'R$ 49,90',
+    monthlyEquivalent: 'R$ 49,90 / mês',
+    maxTicketsPerClick: 25,
+    maxTicketSize: 16,
     allowElasticEngine: false,
+    allowSniperEngine: false,
     allowLedgerAndCycle: true,
     allowBolaoDiversify: false,
-    featuredInTop3: true,
-    initialSpotsMin: 48,
-    initialSpotsMax: 62,
-    perksSummary: [
-      'Até 10 cartões/clique (15 dez.) nos motores Puro e Laboratório',
-      'Libera Livro-Caixa completo, Salvamento e Planejamento de Ciclo',
-      'Conferidor Rápido (15 dez.) + Exportação profissional completa',
+    features: [
+      'Pure Supreme (Matriz 20 • Grade 2×10 • Alta Recorrência)',
+      'Cartões de 15 e 16 dezenas (até 25 por clique)',
+      'Livro-Caixa + Planejamento de Ciclo',
     ],
   },
   {
     id: 'semiannual',
     name: 'Plano Semestral',
+    badge: 'MAIS ESCOLHIDO',
     durationDays: 180,
-    periodLabel: '6 meses de acesso',
-    originalPrice: 199.9,
-    price: 119.9,
-    discountBadge: '40% OFF',
-    monthlyEquivalent: 'Equivale a R$ 19,98 / mês',
-    maxTicketsPerClick: 15,
-    maxTicketSize: 17,
+    priceCents: 19990,
+    priceFormatted: 'R$ 199,90',
+    monthlyEquivalent: 'R$ 33,31 / mês',
+    maxTicketsPerClick: 50,
+    maxTicketSize: 18,
     allowElasticEngine: true,
+    allowSniperEngine: false,
     allowLedgerAndCycle: true,
     allowBolaoDiversify: true,
-    highlightBadge: '🔥 MAIS ESCOLHIDO',
-    featuredInTop3: true,
-    initialSpotsMin: 33,
-    initialSpotsMax: 42,
-    perksSummary: [
-      'Libera Motor V4.1 Elástico (+1.900%) + Escudo Espelho Invertido (ei)',
-      'Até 15 cartões/clique + Diversificar Lotes Múltiplos (Bolão)',
-      'Geração e Conferência de 16 e 17 dezenas + Livro-Caixa e Ciclo',
+    features: [
+      'Motor Elástico Full (Matador) + Pure Supreme + Lab Autoral',
+      'Cartões de 15 até 18 dezenas (até 50 por clique)',
+      'Escudo Espelho Invertido (ei) + Diversificação de Bolão',
+      'Livro-Caixa + Planejamento de Ciclo',
     ],
   },
   {
     id: 'annual',
     name: 'Plano Anual',
+    badge: 'ELITE • TODOS OS MOTORES',
     durationDays: 365,
-    periodLabel: '12 meses de acesso',
-    originalPrice: 399.9,
-    price: 159.9,
-    discountBadge: '60% OFF',
-    monthlyEquivalent: 'Equivale a R$ 13,32 / mês',
-    maxTicketsPerClick: 30,
+    priceCents: 29990,
+    priceFormatted: 'R$ 299,90',
+    monthlyEquivalent: 'R$ 24,99 / mês',
+    maxTicketsPerClick: 100,
     maxTicketSize: 20,
     allowElasticEngine: true,
+    allowSniperEngine: true,
     allowLedgerAndCycle: true,
     allowBolaoDiversify: true,
-    highlightBadge: '👑 MELHOR VANTAGEM',
-    featuredInTop3: true,
-    initialSpotsMin: 30,
-    initialSpotsMax: 37,
-    perksSummary: [
-      'Até 30 cartões/clique + Escudo Espelho Invertido (ei) máximo',
-      'Geração e Conferência de fechamentos de até 20 dezenas',
-      'Todos os motores + Diversificar Lotes (Bolão) + Livro-Caixa e Ciclo',
+    features: [
+      'Modo Sniper15 Exclusivo (Grade 4×4 Tridente) + Elástico Full + Pure Supreme',
+      'Cartões de 15 até 20 dezenas (máximo poder combinatório)',
+      'Até 100 cartões por clique + Diversificação de Bolão',
+      'Livro-Caixa + Planejamento de Ciclo + Suporte Prioritário',
     ],
   },
 ];
 
-export const PAID_SUBSCRIPTION_PLANS: PlanDefinition[] = SUBSCRIPTION_PLANS.filter(
-  (p) => p.id !== 'free'
-);
-
-export function getPlanById(id: string): PlanDefinition {
-  if (id === 'quarterly') {
-    return SUBSCRIPTION_PLANS.find((p) => p.id === 'monthly') || SUBSCRIPTION_PLANS.at(0)!;
-  }
-  return SUBSCRIPTION_PLANS.find((p) => p.id === id) || SUBSCRIPTION_PLANS.at(0)!;
-}
-
-export function formatBRL(value: number): string {
-  return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export function getPlanById(planId: string): PlanConfig {
+  return PLANS_LIST.find((p) => p.id === planId) || PLANS_LIST[0];
 }

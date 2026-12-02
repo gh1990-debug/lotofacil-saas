@@ -511,7 +511,7 @@ export default function LotoEngineApp() {
       : mode === 'v4_1_elastic_full'
       ? 'Motor 4.1 Elástico Full'
       : mode === 'v4_1_pure'
-      ? 'Motor 4.1 Puro (Frequência 100%)'
+      ? 'Motor 4.1 Puro (Alta Recorrência)'
       : 'Laboratório Autoral';
 
   const isMirrorOptionalRange = ticketCount >= 6 && ticketCount < 15;
@@ -678,7 +678,7 @@ export default function LotoEngineApp() {
                   ? 'Sniper15 (Matador)'
                   : primaryRec === 'v4_1_elastic_full'
                   ? 'Elástico Full (Matador)'
-                  : 'Modo Puro (Frequência 100%)';
+                  : 'Modo Puro (Alta Recorrência)';
 
               const badgeBg =
                 liveAdvice.badgeColor === 'emerald'
@@ -783,7 +783,7 @@ export default function LotoEngineApp() {
               </button>
               <button type="button" onClick={() => { setMode('v4_1_pure'); setGenError(''); setSniperAlert(''); }} style={{ padding: '0.48rem 0.2rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer', backgroundColor: mode === 'v4_1_pure' ? '#7e22ce' : 'transparent', color: mode === 'v4_1_pure' ? '#fff' : '#a1a1aa', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.12rem' }}>
                 <span>🎯 Puro</span>
-                <span style={{ fontSize: '0.56rem', padding: '0.05rem 0.32rem', borderRadius: '999px', backgroundColor: '#14532d', color: '#86efac', fontWeight: 800 }}>Frequência 100%</span>
+                <span style={{ fontSize: '0.56rem', padding: '0.05rem 0.32rem', borderRadius: '999px', backgroundColor: '#14532d', color: '#86efac', fontWeight: 800 }}>Alta Recorrência</span>
               </button>
               <button type="button" onClick={() => { setMode('custom_lab'); setGenError(''); setSniperAlert(''); }} style={{ padding: '0.48rem 0.2rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer', backgroundColor: mode === 'custom_lab' ? '#6b21a8' : 'transparent', color: mode === 'custom_lab' ? '#fff' : '#a1a1aa', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.12rem' }}>
                 <span>🧪 Lab</span>

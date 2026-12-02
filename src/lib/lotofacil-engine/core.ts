@@ -1,0 +1,509 @@
+import {
+  BadgeColor,
+  EngineMode,
+  GenerationAdvice,
+  Grid4x4,
+  HistoricalDraw,
+  Matrix19Result,
+  NumberMetrics,
+  Regime5,
+  RegimeDetection,
+} from './types';
+
+export const FRAME_SET = new Set(
+  Array.of(1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25)
+);
+
+export const PRIMES_SET = new Set(Array.of(2, 3, 5, 7, 11, 13, 17, 19, 23));
+
+export function getRow(n: number): number {
+  return Math.floor((n - 1) / 5);
+}
+
+export function getCol(n: number): number {
+  return (n - 1) % 5;
+}
+
+export function hashSeed(parts: Array<number | string>): number {
+  let h = 2166136261 >>> 0;
+  for (const p of parts) {
+    const str = String(p);
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+  }
+  return h >>> 0;
+}
+
+export function createMulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function getHammingDistance(a: number[], b: number[]): number {
+  const setB = new Set(b);
+  let diff = 0;
+  for (const n of a) {
+    if (!setB.has(n)) diff++;
+  }
+  return diff;
+}
+
+export function getSpatialCrossersCount(ticket: number[]): {
+  crossers: number;
+  maxCol: number;
+  maxRow: number;
+} {
+  const rowCounts = Array.of(0, 0, 0, 0, 0);
+  const colCounts = Array.of(0, 0, 0, 0, 0);
+  for (const n of ticket) {
+    rowCounts[getRow(n)]++;
+    colCounts[getCol(n)]++;
+  }
+  let crossers = 0;
+  for (const n of ticket) {
+    if (rowCounts[getRow(n)] >= 3 && colCounts[getCol(n)] >= 3) {
+      crossers++;
+    }
+  }
+  return {
+    crossers,
+    maxCol: Math.max(...colCounts),
+    maxRow: Math.max(...rowCounts),
+  };
+}
+
+export function normalizeDrawsDesc(draws: HistoricalDraw[]): HistoricalDraw[] {
+  return [...draws]
+    .filter((d) => Array.isArray(d.numbers) && d.numbers.length === 15)
+    .map((d) => ({
+      ...d,
+      numbers: [...d.numbers].map(Number).sort((a, b) => a - b),
+    }))
+    .sort((a, b) => b.contest_number - a.contest_number);
+}
+export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
+  const d0 = drawsDesc.at(0);
+  const d1 = drawsDesc.at(1);
+  const d2 = drawsDesc.at(2);
+
+  if (!d0 || !d1) {
+    return {
+      regime: 'CRUZEIRO-NEUTRO',
+      legacyState: 'CRUZEIRO',
+      lastRep: 9,
+      prevRep: 9,
+      avgRep2: 9.0,
+      stateReason: 'Base inicial em equilíbrio estatístico (9P / 6A).',
+      weights: { w4: 0.25, w8: 0.25, w15: 0.25, w30: 0.25 },
+      targetPresentInMatrix: 13,
+      targetAbsentInMatrix: 6,
+      targetCrossers: 7,
+    };
+  }
+
+  const set1 = new Set(d1.numbers);
+  const lastRep = d0.numbers.filter((n) => set1.has(n)).length;
+
+  let prevRep = lastRep;
+  if (d2) {
+    const set2 = new Set(d2.numbers);
+    prevRep = d1.numbers.filter((n) => set2.has(n)).length;
+  }
+
+  const avgRep2 = Number(((lastRep + prevRep) / 2).toFixed(2));
+
+  // Ordem estrita de prioridade dos 5 Regimes
+  if (lastRep >= 11 || avgRep2 >= 10.5) {
+    return {
+      regime: 'CAÇA-RESSACA',
+      legacyState: 'CACA',
+      lastRep,
+      prevRep,
+      avgRep2,
+      stateReason: `Saturação extrema (${lastRep} rep no último; média ${avgRep2}). Alta probabilidade de inversão térmica.`,
+      weights: { w4: 0.4, w8: 0.35, w15: 0.15, w30: 0.1 },
+      targetPresentInMatrix: 12,
+      targetAbsentInMatrix: 7,
+      targetCrossers: 6,
+    };
+  }
+
+  if (lastRep <= 7 || avgRep2 <= 8.0) {
+    return {
+      regime: 'REBOTE-DE-FUNDO',
+      legacyState: 'CACA',
+      lastRep,
+      prevRep,
+      avgRep2,
+      stateReason: `Renovação violenta (${lastRep} rep; ${15 - lastRep} ausentes entraram). Rebote de compressão esperado.`,
+      weights: { w4: 0.45, w8: 0.3, w15: 0.15, w30: 0.1 },
+      targetPresentInMatrix: 14,
+      targetAbsentInMatrix: 5,
+      targetCrossers: 8,
+    };
+  }
+
+  if (avgRep2 >= 9.5 && lastRep <= 10) {
+    return {
+      regime: 'CAÇA',
+      legacyState: 'CACA',
+      lastRep,
+      prevRep,
+      avgRep2,
+      stateReason: `Compressão térmica plena sustentada (${lastRep} rep; média ${avgRep2}).`,
+      weights: { w4: 0.3, w8: 0.3, w15: 0.25, w30: 0.15 },
+      targetPresentInMatrix: 14,
+      targetAbsentInMatrix: 5,
+      targetCrossers: 8,
+    };
+  }
+
+  if (avgRep2 > 8.0 && avgRep2 <= 8.5 && lastRep >= 8) {
+    return {
+      regime: 'CRUZEIRO-PROFUNDO',
+      legacyState: 'CRUZEIRO',
+      lastRep,
+      prevRep,
+      avgRep2,
+      stateReason: `Contra-ataque de renovação (média ${avgRep2}): dezenas jovens e bate-volta dominam.`,
+      weights: { w4: 0.45, w8: 0.3, w15: 0.15, w30: 0.1 },
+      targetPresentInMatrix: 14,
+      targetAbsentInMatrix: 5,
+      targetCrossers: 8,
+    };
+  }
+
+  return {
+    regime: 'CRUZEIRO-NEUTRO',
+    legacyState: 'CRUZEIRO',
+    lastRep,
+    prevRep,
+    avgRep2,
+    stateReason: `Equilíbrio estatístico 9P / 6A (${lastRep} rep; média ${avgRep2}).`,
+    weights: { w4: 0.25, w8: 0.25, w15: 0.25, w30: 0.25 },
+    targetPresentInMatrix: 13,
+    targetAbsentInMatrix: 6,
+    targetCrossers: 7,
+  };
+}
+
+export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
+  const { regime, lastRep, avgRep2 } = info;
+  if (regime === 'CAÇA-RESSACA') {
+    return {
+      regime,
+      badgeLabel: 'CAÇA-RESSACA (INVERSÃO)',
+      badgeColor: 'amber',
+      recommendedMotors: ['v4_1_elastic_full', 'sniper_15', 'v4_1_pure'],
+      primaryEngineTip:
+        'Saturação extrema detectada: use Elástico Full (inversão 12P+7A) ou Sniper15 para lucrar na ressaca, ou Modo Puro para 100% de frequência.',
+      lastRep,
+      avgRep2,
+    };
+  }
+  if (regime === 'REBOTE-DE-FUNDO') {
+    return {
+      regime,
+      badgeLabel: 'REBOTE DE FUNDO',
+      badgeColor: 'cyan',
+      recommendedMotors: ['sniper_15', 'v4_1_elastic_full', 'v4_1_pure'],
+      primaryEngineTip:
+        'Rebote de fundo ativo: ataque com Sniper15 (3 fixas recém-chegadas na Grade 4×4) e Elástico Full para capturar a compressão.',
+      lastRep,
+      avgRep2,
+    };
+  }
+  if (regime === 'CAÇA') {
+    return {
+      regime,
+      badgeLabel: 'CAÇA PLENA',
+      badgeColor: 'emerald',
+      recommendedMotors: ['v4_1_elastic_full', 'sniper_15', 'v4_1_pure'],
+      primaryEngineTip:
+        'Cenário Caça Plena: opere Elástico Full (piso de ~99% ROI) + Sniper15 (teto 14/15 pts) + Puro (seguro 100% frequência).',
+      lastRep,
+      avgRep2,
+    };
+  }
+  if (regime === 'CRUZEIRO-PROFUNDO') {
+    return {
+      regime,
+      badgeLabel: 'CRUZEIRO PROFUNDO (CONTRA-ATAQUE)',
+      badgeColor: 'indigo',
+      recommendedMotors: ['v4_1_elastic_full', 'v4_1_pure'],
+      primaryEngineTip:
+        'Cruzeiro Profundo (Contra-Ataque): ativada lente curta 4/8 (75%) + bate-volta. Use Elástico Full (3 fixas jovens) ou Modo Puro.',
+      lastRep,
+      avgRep2,
+    };
+  }
+  return {
+    regime: 'CRUZEIRO-NEUTRO',
+    badgeLabel: 'CRUZEIRO NEUTRO (TRANSIÇÃO)',
+    badgeColor: 'slate',
+    recommendedMotors: ['v4_1_pure', 'v4_1_elastic_full'],
+    primaryEngineTip:
+      'Cruzeiro Neutro (Equilíbrio 9P/6A): priorize o Modo Puro (0 fixas) para frequência garantida (100%) e retorno estável.',
+    lastRep,
+    avgRep2,
+  };
+}
+export function computeNumberMetrics(
+  drawsDesc: HistoricalDraw[],
+  regimeInfo: RegimeDetection
+): NumberMetrics[] {
+  const lastDrawSet = new Set(drawsDesc.at(0)?.numbers || []);
+  const { w4, w8, w15, w30 } = regimeInfo.weights;
+  const metrics: NumberMetrics[] = [];
+
+  for (let num = 1; num <= 25; num++) {
+    let freq4 = 0;
+    let freq8 = 0;
+    let freq15 = 0;
+    let freq30 = 0;
+    let jejum = 0;
+    let streak = 0;
+    let foundFirst = false;
+
+    const limit = Math.min(30, drawsDesc.length);
+    for (let i = 0; i < limit; i++) {
+      const has = drawsDesc.at(i)!.numbers.includes(num);
+      if (has) {
+        if (i < 4) freq4++;
+        if (i < 8) freq8++;
+        if (i < 15) freq15++;
+        freq30++;
+      }
+      if (!foundFirst) {
+        if (has) {
+          streak++;
+        } else if (streak > 0) {
+          foundFirst = true;
+        } else {
+          jejum++;
+        }
+      } else if (streak === 0 && has) {
+        foundFirst = true;
+      }
+    }
+
+    const wasPresent = lastDrawSet.has(num);
+    let neighborsCount = 0;
+    if (num > 1 && lastDrawSet.has(num - 1)) neighborsCount++;
+    if (num < 25 && lastDrawSet.has(num + 1)) neighborsCount++;
+
+    const r4 = freq4 / Math.max(1, Math.min(4, drawsDesc.length));
+    const r8 = freq8 / Math.max(1, Math.min(8, drawsDesc.length));
+    const r15 = freq15 / Math.max(1, Math.min(15, drawsDesc.length));
+    const r30 = freq30 / Math.max(1, Math.min(30, drawsDesc.length));
+
+    let score = r4 * w4 + r8 * w8 + r15 * w15 + r30 * w30;
+
+    // Bônus térmicos e bate-volta conforme regime
+    if (regimeInfo.regime === 'CAÇA') {
+      if (streak === 1 || streak === 2) score += 0.08;
+      if (streak >= 4) score *= 0.6; // -40% peso anti-exaustão
+    } else if (regimeInfo.regime === 'CAÇA-RESSACA') {
+      if (streak >= 4) score *= 0.45;
+      else if (streak === 3) score *= 0.72;
+      if (!wasPresent && (jejum === 2 || jejum === 3)) score += 0.14;
+      if (wasPresent && (streak === 1 || streak === 2)) score += 0.08;
+    } else if (regimeInfo.regime === 'REBOTE-DE-FUNDO') {
+      if (wasPresent && streak === 1) score += 0.16;
+      if (!wasPresent && jejum === 1) score += 0.09;
+    } else if (regimeInfo.regime === 'CRUZEIRO-PROFUNDO') {
+      if (!wasPresent && jejum === 1) score += 0.18; // bate-volta
+      if (wasPresent && streak === 1) score += 0.12;
+      if (streak >= 3) score *= 0.65;
+    } else {
+      if (streak === 2) score += 0.07;
+      if (!wasPresent && (jejum === 1 || jejum === 2)) score += 0.07;
+    }
+
+    score += neighborsCount * 0.015;
+
+    metrics.push({
+      num,
+      freq4,
+      freq8,
+      freq15,
+      freq30,
+      jejum,
+      streak,
+      wasPresent,
+      neighborsCount,
+      row: getRow(num),
+      col: getCol(num),
+      isFrame: FRAME_SET.has(num),
+      isPrime: PRIMES_SET.has(num),
+      score: Number(score.toFixed(5)),
+      exhaustedBlocked: streak >= 4,
+    });
+  }
+
+  return metrics.sort((a, b) => b.score - a.score || a.num - b.num);
+}
+
+export function buildStratifiedMatrix19(
+  metricsDesc: NumberMetrics[],
+  regimeInfo: RegimeDetection,
+  targetSize = 19
+): Matrix19Result {
+  const { targetPresentInMatrix, targetAbsentInMatrix, regime } = regimeInfo;
+
+  // Divisão em Terços (Top 9, Meio 8, Fundo 8)
+  const top9 = new Set(metricsDesc.slice(0, 9).map((m) => m.num));
+  const mid8 = new Set(metricsDesc.slice(9, 17).map((m) => m.num));
+  const bot8 = new Set(metricsDesc.slice(17, 25).map((m) => m.num));
+
+  const presentPool = metricsDesc.filter((m) => m.wasPresent);
+  const absentPool = metricsDesc.filter((m) => !m.wasPresent);
+
+  const selected = new Set<number>();
+
+  // 1. Garante no Cruzeiro Profundo ao menos 3 ausentes de bate-volta (jejum === 1)
+  if (regime === 'CRUZEIRO-PROFUNDO') {
+    const bateVolta = absentPool.filter((m) => m.jejum === 1);
+    for (const item of bateVolta.slice(0, 3)) {
+      if (selected.size < targetAbsentInMatrix) {
+        selected.add(item.num);
+      }
+    }
+  }
+
+  // 2. Preenche cota de Presentes respeitando corte de streak >= 4 na CAÇA-RESSACA
+  const eligiblePresent =
+    regime === 'CAÇA-RESSACA'
+      ? [
+          ...presentPool.filter((m) => m.streak < 4),
+          ...presentPool.filter((m) => m.streak >= 4),
+        ]
+      : presentPool;
+
+  for (const item of eligiblePresent) {
+    const currentPresent = Array.from(selected).filter((n) =>
+      presentPool.some((p) => p.num === n)
+    ).length;
+    if (currentPresent >= targetPresentInMatrix) break;
+    selected.add(item.num);
+  }
+
+  // 3. Preenche cota de Ausentes garantindo representação de Meio 8 e Fundo 8
+  for (const item of absentPool) {
+    if (selected.size >= 19) break;
+    selected.add(item.num);
+  }
+
+  // 4. Ajuste fino de Terços (8-7-4): garante >= 4 no Meio 8 e >= 2 no Fundo 8
+  const countMid = () => Array.from(selected).filter((n) => mid8.has(n)).length;
+  const countBot = () => Array.from(selected).filter((n) => bot8.has(n)).length;
+
+  if (countMid() < 4) {
+    for (const item of metricsDesc.filter((m) => mid8.has(m.num) && !selected.has(m.num))) {
+      if (countMid() >= 4) break;
+      const dropCand = Array.from(selected)
+        .filter((n) => top9.has(n) && item.wasPresent === presentPool.some((p) => p.num === n))
+        .reverse()
+        .at(0);
+      if (dropCand !== undefined) {
+        selected.delete(dropCand);
+        selected.add(item.num);
+      }
+    }
+  }
+
+  if (countBot() < 2) {
+    for (const item of metricsDesc.filter((m) => bot8.has(m.num) && !selected.has(m.num))) {
+      if (countBot() >= 2) break;
+      const dropCand = Array.from(selected)
+        .filter((n) => top9.has(n) && item.wasPresent === presentPool.some((p) => p.num === n))
+        .reverse()
+        .at(0);
+      if (dropCand !== undefined) {
+        selected.delete(dropCand);
+        selected.add(item.num);
+      }
+    }
+  }
+
+  if (targetSize === 20 && selected.size < 20) {
+    const nextBest = metricsDesc.find((m) => !selected.has(m.num));
+    if (nextBest) selected.add(nextBest.num);
+  }
+
+  const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
+  const matrix19 = Array.from(selected).sort(
+    (a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0) || a - b
+  );
+  const excluded6 = metricsDesc
+    .filter((m) => !selected.has(m.num))
+    .map((m) => m.num);
+
+  const eiNumbers = [...excluded6]
+    .sort((a, b) => {
+      const ma = metricsDesc.find((m) => m.num === a);
+      const mb = metricsDesc.find((m) => m.num === b);
+      return (
+        Number(mb?.wasPresent || false) - Number(ma?.wasPresent || false) ||
+        (mb?.score || 0) - (ma?.score || 0)
+      );
+    })
+    .slice(0, 2);
+
+  const t1 = matrix19.filter((n) => top9.has(n)).length;
+  const t2 = matrix19.filter((n) => mid8.has(n)).length;
+  const t3 = matrix19.filter((n) => bot8.has(n)).length;
+
+  return {
+    matrix19,
+    excluded6,
+    eiNumbers,
+    leaders: matrix19.slice(0, 9),
+    satellites: matrix19.slice(9),
+    presentCount: matrix19.filter((n) => presentPool.some((p) => p.num === n)).length,
+    absentCount: matrix19.filter((n) => absentPool.some((p) => p.num === n)).length,
+    thirdsSplit: [t1, t2, t3],
+  };
+}
+
+export function buildGrid4x4(
+  matrix19: number[],
+  fixedNumbers: number[],
+  metricsDesc: NumberMetrics[]
+): Grid4x4 {
+  const fixedSet = new Set(fixedNumbers);
+  const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
+  const varsSorted = matrix19
+    .filter((n) => !fixedSet.has(n))
+    .sort((a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0) || a - b);
+
+  // Completa até 16 variáveis caso fixedNumbers tenha menos de 3 dezenas
+  if (varsSorted.length < 16) {
+    for (const m of metricsDesc) {
+      if (varsSorted.length >= 16) break;
+      if (!fixedSet.has(m.num) && !varsSorted.includes(m.num)) {
+        varsSorted.push(m.num);
+      }
+    }
+  }
+
+  const all16 = varsSorted.slice(0, 16);
+  const pickIdx = (indices: number[]) =>
+    indices.map((idx) => all16.at(idx - 1)!).filter((n) => n !== undefined);
+
+  return {
+    q1: pickIdx(Array.of(1, 2, 5, 6)),
+    q2: pickIdx(Array.of(3, 4, 7, 8)),
+    q3: pickIdx(Array.of(9, 10, 13, 14)),
+    q4: pickIdx(Array.of(11, 12, 15, 16)),
+    all16,
+  };
+}

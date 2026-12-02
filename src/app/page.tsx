@@ -855,17 +855,18 @@ export default function LotoEngineApp() {
                   )}
                 </>
               )}
-              {mode === 'v4_1_pure' && (
+                            {mode === 'v4_1_pure' && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ color: '#e879f9' }}>🎯 Modo Puro — Alta Recorrência - Anti-Zebra</strong>
+                    <strong style={{ color: '#e879f9' }}>🎯 Pure Supreme (Matriz 20 • Grade 2×10)</strong>
                     <span style={{ backgroundColor: '#14532d', color: '#86efac', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>Alta Recorrência</span>
                   </div>
                   <span style={{ color: '#d4d4d8' }}>
-                    Zero fixas em todos os regimes, matriz 19 estratificada por Terços (8-7-4), teto anti-monopólio de 80% e roteador gravitacional 3-3-2-2.
+                    Elimina as 5 dezenas mortas e preserva 20 vivas (imunidade de líderes), distribuídas na Grade 2×10 com cota 3-3-3-3-3 e densidade uniforme.
                   </span>
                 </>
               )}
+
               {mode === 'custom_lab' && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

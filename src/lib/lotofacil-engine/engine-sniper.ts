@@ -6,7 +6,7 @@ import {
 } from './anomaly-mutator';
 import {
   buildGrid4x4,
-  buildStratifiedMatrix19,
+  buildOptimizedMatrix19,
   computeNumberMetrics,
   createMulberry32,
   getHammingDistance,
@@ -82,7 +82,7 @@ export function runSniperEngineV5(
 ): SniperEngineResult {
   const metricsDesc = computeNumberMetrics(drawsDesc, regimeInfo);
   const matrixSize = k >= 16 ? 20 : 19;
-  const matrixRes = buildStratifiedMatrix19(metricsDesc, regimeInfo, matrixSize);
+  const matrixRes = buildOptimizedMatrix19(metricsDesc, regimeInfo, matrixSize);
   const fixedNumbers = selectSniperTridentFixed(
     matrixRes.matrix19,
     metricsDesc,
@@ -129,14 +129,11 @@ export function runSniperEngineV5(
     );
     for (const n of shuffled) {
       if (currentCard.size >= 15) break;
-      if (avail.length - shuffled.filter((x) => currentCard.has(x)).length <= 4 - count) {
-        break;
-      }
+      const pickedInQuad = quad.filter((x) => currentCard.has(x)).length;
+      if (pickedInQuad >= count) break;
       if ((varFreq.get(n) || 0) < maxVarCap) {
         currentCard.add(n);
       }
-      const pickedInQuad = quad.filter((x) => currentCard.has(x)).length;
-      if (pickedInQuad >= count) break;
     }
     for (const n of shuffled) {
       const pickedInQuad = quad.filter((x) => currentCard.has(x)).length;
@@ -146,7 +143,23 @@ export function runSniperEngineV5(
   };
 
   for (let slot = 0; slot < k; slot++) {
-    const blockId = slot < 4 ? 1 : slot < 6 ? 2 : slot < 8 ? 3 : 4;
+    const blockId =
+      k === 12
+        ? slot < 4
+          ? 1
+          : slot < 8
+          ? 2
+          : slot < 10
+          ? 3
+          : 4
+        : slot < 4
+        ? 1
+        : slot < 6
+        ? 2
+        : slot < 8
+        ? 3
+        : 4;
+
     const rng = createMulberry32(hashSeed([seed, 'sniper', blockId, slot]));
     const requireAsymmetry = asymIndices.has(slot);
 
@@ -229,6 +242,12 @@ export function runSniperEngineV5(
         if (fallbackSet.size >= 15) break;
         fallbackSet.add(n);
       }
+      if (fallbackSet.size < 15) {
+        for (const m of metricsDesc) {
+          if (fallbackSet.size >= 15) break;
+          fallbackSet.add(m.num);
+        }
+      }
       chosenCard = Array.from(fallbackSet).sort((a, b) => a - b);
     }
 
@@ -266,7 +285,9 @@ export function runSniperEngineV5(
   );
 
   const appliedBlocks =
-    k === 10
+    k === 12
+      ? ['Grade 4×4 B1 (4)', 'Grade 4×4 B2 (4)', 'Grade 4×4 B3 (2)', 'Grade 4×4 B4 (2)']
+      : k === 10
       ? ['Grade 4×4 B1 (4)', 'Grade 4×4 B2 (2)', 'Grade 4×4 B3 (2)', 'Grade 4×4 B4 (2)']
       : [`Grade 4×4 Tridente (${k})`];
 

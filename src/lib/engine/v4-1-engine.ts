@@ -24,6 +24,7 @@ import {
   TicketOutput,
 } from './engine-core';
 import { runLotoEngineV5 } from '../lotofacil-engine';
+
 function selectCustomFixed(
   matItems: ScoredNumber[],
   desiredCount: number,
@@ -103,7 +104,6 @@ function runCustomLabInternal(
   const activeExcluded = excItems.map((i) => i.num);
   const fixedNumbers = selectCustomFixed(matItems, fixedLen, diversify, batch);
   const varsPool = activeMatrix.filter((n) => !fixedNumbers.includes(n));
-
   const weightedPool: number[] = [];
   varsPool.forEach((num, idx) => {
     const w = Math.max(1, 12 - Math.floor(idx / 2));
@@ -291,11 +291,10 @@ export function runV41Engine(
   const S = Math.max(15, Math.min(20, Number(params.ticketSize || 15)));
   const useEi = K >= 15 || (K >= 6 && Boolean(params.useMirrorShield));
 
-    const v5 = runLotoEngineV5({
+  const v5 = runLotoEngineV5({
     draws,
     mode: params.mode || 'v4_1_pure',
     ticketCount: K,
-
     ticketSize: S,
     variationSeed: params.variationSeed,
     useEi,
@@ -393,7 +392,6 @@ export function runCustomLabEngine(
     customOptions: opts,
   });
 }
-
 export function runBlindBacktest10(
   draws: HistoricalDraw[],
   mode: 'v4_1_elastic_full' | 'v4_1_pure' | 'sniper_15',
@@ -442,32 +440,6 @@ export function runBlindBacktest10(
       draws: pastHistory,
       mode,
       ticketCount: effectiveCount,
-      ticketSize: 15,
-      isBacktest: true,
-    });
-
-  const rounds: Array<{
-    contestNumber: number;
-    state: string;
-    matrixHits: number;
-    bestTicketHits: number;
-    tickets11: number;
-    tickets12: number;
-    tickets13: number;
-    tickets14: number;
-    tickets15: number;
-  }> = [];
-
-  for (const targetDraw of testSlice) {
-    const idx = chrono.findIndex((d) => d.contest_number === targetDraw.contest_number);
-    if (idx < 3) continue;
-    const pastHistory = chrono.slice(0, idx);
-    const actualSet = new Set(targetDraw.numbers);
-
-    const v5Sim = runLotoEngineV5({
-      draws: pastHistory,
-      mode,
-      ticketCount: ticketsPerContest,
       ticketSize: 15,
       isBacktest: true,
     });
@@ -523,5 +495,4 @@ export function runBlindBacktest10(
     },
     rounds: rounds.reverse(),
   };
-}
 }

@@ -1,16 +1,25 @@
 export type PlanTier = 'free' | 'weekly' | 'monthly' | 'semiannual' | 'annual';
 
+export const PLAN_RANK: Record<PlanTier, number> = {
+  free: 0,
+  weekly: 1,
+  monthly: 2,
+  semiannual: 3,
+  annual: 4,
+};
+
 export interface PlanConfig {
   id: PlanTier;
   name: string;
   badge?: string;
-  highlight?: boolean;
-  tagline?: string;
-  description?: string;
+  highlightBadge?: string;
+  featuredInTop3: boolean;
   periodLabel: string;
   durationDays: number;
+  originalPrice: number;
   price: number;
   priceCents: number;
+  discountBadge: string;
   priceFormatted: string;
   monthlyEquivalent: string;
   maxTicketsPerClick: number;
@@ -19,12 +28,17 @@ export interface PlanConfig {
   allowSniperEngine: boolean;
   allowLedgerAndCycle: boolean;
   allowBolaoDiversify: boolean;
+  initialSpotsMin: number;
+  initialSpotsMax: number;
+  perksSummary: string[];
   features: string[];
 }
 
 export const SUPPORT_CONTACTS = {
   supportEmail: 'suporte@lotoengine.com.br',
+  salesEmail: 'contato@lotoengine.com.br',
   whatsappGroupUrl: 'https://whatsapp.com',
+  whatsappInviteCode: '',
 };
 
 export const TICKET_SIZE_METRICS: Record<
@@ -73,12 +87,13 @@ export const PLANS_LIST: PlanConfig[] = [
   {
     id: 'free',
     name: 'Conta Gratuita',
-    tagline: 'Explore o sistema e confira bilhetes grátis',
-    description: 'Acesso ao Conferidor Rápido, Cenário Térmico e Backtest Cego.',
+    featuredInTop3: false,
     periodLabel: 'Grátis',
     durationDays: 0,
+    originalPrice: 0,
     price: 0,
     priceCents: 0,
+    discountBadge: 'GRÁTIS',
     priceFormatted: 'R$ 0,00',
     monthlyEquivalent: 'Acesso livre',
     maxTicketsPerClick: 0,
@@ -87,6 +102,13 @@ export const PLANS_LIST: PlanConfig[] = [
     allowSniperEngine: false,
     allowLedgerAndCycle: false,
     allowBolaoDiversify: false,
+    initialSpotsMin: 99,
+    initialSpotsMax: 99,
+    perksSummary: [
+      'Conferidor Rápido de Bilhetes',
+      'Análise de Cenário Térmico e Histórico',
+      'Auditoria Cega (Backtest) liberada',
+    ],
     features: [
       'Conferidor Rápido de Bilhetes',
       'Análise de Cenário Térmico e Histórico',
@@ -96,20 +118,28 @@ export const PLANS_LIST: PlanConfig[] = [
   {
     id: 'weekly',
     name: 'Plano Semanal',
-    tagline: 'Entrada rápida com Pure Supreme (Matriz 20)',
-    description: 'Ideal para testar a geração blindada por 7 dias.',
+    featuredInTop3: false,
     periodLabel: '7 dias',
     durationDays: 7,
+    originalPrice: 29.9,
     price: 19.9,
     priceCents: 1990,
+    discountBadge: '33% OFF',
     priceFormatted: 'R$ 19,90',
-    monthlyEquivalent: '7 dias de acesso',
+    monthlyEquivalent: '7 dias de acesso completo',
     maxTicketsPerClick: 10,
     maxTicketSize: 15,
     allowElasticEngine: false,
     allowSniperEngine: false,
     allowLedgerAndCycle: true,
     allowBolaoDiversify: false,
+    initialSpotsMin: 14,
+    initialSpotsMax: 22,
+    perksSummary: [
+      'Pure Supreme (Matriz 20 • Grade 2×10 • Alta Recorrência)',
+      'Cartões de 15 dezenas (até 10 por clique)',
+      'Livro-Caixa + Planejamento de Ciclo',
+    ],
     features: [
       'Pure Supreme (Matriz 20 • Grade 2×10 • Alta Recorrência)',
       'Cartões de 15 dezenas (até 10 por clique)',
@@ -119,12 +149,13 @@ export const PLANS_LIST: PlanConfig[] = [
   {
     id: 'monthly',
     name: 'Plano Mensal',
-    tagline: 'Constância diária e fechamentos de 16 dezenas',
-    description: 'Geração ilimitada no Pure Supreme com até 25 cartões por clique.',
+    featuredInTop3: true,
     periodLabel: '30 dias',
     durationDays: 30,
+    originalPrice: 79.9,
     price: 49.9,
     priceCents: 4990,
+    discountBadge: '38% OFF',
     priceFormatted: 'R$ 49,90',
     monthlyEquivalent: 'R$ 49,90 / mês',
     maxTicketsPerClick: 25,
@@ -133,6 +164,13 @@ export const PLANS_LIST: PlanConfig[] = [
     allowSniperEngine: false,
     allowLedgerAndCycle: true,
     allowBolaoDiversify: false,
+    initialSpotsMin: 11,
+    initialSpotsMax: 18,
+    perksSummary: [
+      'Pure Supreme (Matriz 20 • Grade 2×10 • Alta Recorrência)',
+      'Cartões de 15 e 16 dezenas (até 25 por clique)',
+      'Livro-Caixa + Planejamento de Ciclo',
+    ],
     features: [
       'Pure Supreme (Matriz 20 • Grade 2×10 • Alta Recorrência)',
       'Cartões de 15 e 16 dezenas (até 25 por clique)',
@@ -143,13 +181,14 @@ export const PLANS_LIST: PlanConfig[] = [
     id: 'semiannual',
     name: 'Plano Semestral',
     badge: 'MAIS ESCOLHIDO',
-    highlight: true,
-    tagline: 'Libera Elástico Full (Matador) + Bolão',
-    description: 'Desbloqueia o motor Elástico Full, Lab Autoral e cartões até 18 dezenas.',
+    highlightBadge: 'MAIS ESCOLHIDO',
+    featuredInTop3: true,
     periodLabel: '180 dias',
     durationDays: 180,
+    originalPrice: 299.4,
     price: 199.9,
     priceCents: 19990,
+    discountBadge: '33% OFF',
     priceFormatted: 'R$ 199,90',
     monthlyEquivalent: 'R$ 33,31 / mês',
     maxTicketsPerClick: 50,
@@ -158,6 +197,14 @@ export const PLANS_LIST: PlanConfig[] = [
     allowSniperEngine: false,
     allowLedgerAndCycle: true,
     allowBolaoDiversify: true,
+    initialSpotsMin: 8,
+    initialSpotsMax: 14,
+    perksSummary: [
+      'Motor Elástico Full (Matador) + Pure Supreme + Lab Autoral',
+      'Cartões de 15 até 18 dezenas (até 50 por clique)',
+      'Escudo Espelho Invertido (ei) + Diversificação de Bolão',
+      'Livro-Caixa + Planejamento de Ciclo',
+    ],
     features: [
       'Motor Elástico Full (Matador) + Pure Supreme + Lab Autoral',
       'Cartões de 15 até 18 dezenas (até 50 por clique)',
@@ -169,12 +216,14 @@ export const PLANS_LIST: PlanConfig[] = [
     id: 'annual',
     name: 'Plano Anual',
     badge: 'ELITE • TODOS OS MOTORES',
-    tagline: 'Acesso total: Sniper15 + Elástico Full + 20 dezenas',
-    description: 'Todos os motores liberados, incluindo o Sniper15 exclusivo.',
+    highlightBadge: 'ELITE • SNIPER15 LIBERADO',
+    featuredInTop3: true,
     periodLabel: '365 dias',
     durationDays: 365,
+    originalPrice: 598.8,
     price: 299.9,
     priceCents: 29990,
+    discountBadge: '50% OFF',
     priceFormatted: 'R$ 299,90',
     monthlyEquivalent: 'R$ 24,99 / mês',
     maxTicketsPerClick: 100,
@@ -183,6 +232,14 @@ export const PLANS_LIST: PlanConfig[] = [
     allowSniperEngine: true,
     allowLedgerAndCycle: true,
     allowBolaoDiversify: true,
+    initialSpotsMin: 7,
+    initialSpotsMax: 11,
+    perksSummary: [
+      'Modo Sniper15 Exclusivo (Grade 4×4 Tridente) + Elástico Full + Pure Supreme',
+      'Cartões de 15 até 20 dezenas (máximo poder combinatório)',
+      'Até 100 cartões por clique + Diversificação de Bolão',
+      'Livro-Caixa + Planejamento de Ciclo + Suporte Prioritário',
+    ],
     features: [
       'Modo Sniper15 Exclusivo (Grade 4×4 Tridente) + Elástico Full + Pure Supreme',
       'Cartões de 15 até 20 dezenas (máximo poder combinatório)',

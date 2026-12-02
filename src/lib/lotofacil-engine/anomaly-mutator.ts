@@ -131,8 +131,9 @@ export function enforceTailEiContainment(
 
         if (nextCard.length !== 15) continue;
 
+        // Mantém a cauda estritamente em 3..4 seguidas para nunca estourar a cota de longas (5-6)
         const maxRun = getMaxConsecutive(nextCard);
-        if (maxRun < 3 || maxRun > 6) continue;
+        if (maxRun < 3 || maxRun > 4) continue;
 
         const sum = nextCard.reduce((a, b) => a + b, 0);
         const frame = nextCard.filter((n) => FRAME_SET.has(n)).length;
@@ -217,8 +218,9 @@ export function balanceAntiMonopolyCap(
           .map((n) => (n === overNum ? repNum : n))
           .sort((a, b) => a - b);
 
+        // Mantém 3..4 seguidas na troca de teto para nunca estourar a cota de longas (5-6)
         const maxRun = getMaxConsecutive(nextCard);
-        if (maxRun < 3 || maxRun > 6) continue;
+        if (maxRun < 3 || maxRun > 4) continue;
 
         const sum = nextCard.reduce((a, b) => a + b, 0);
         const frame = nextCard.filter((n) => FRAME_SET.has(n)).length;

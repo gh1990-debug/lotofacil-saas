@@ -396,6 +396,37 @@ export function buildStratifiedMatrix19(
     selected.add(item.num);
   }
 
+  const countMid = () => Array.from(selected).filter((n) => mid8.has(n)).length;
+  const countBot = () => Array.from(selected).filter((n) => bot8.has(n)).length;
+
+  if (countMid() < 4) {
+    for (const item of metricsDesc.filter((m) => mid8.has(m.num) && !selected.has(m.num))) {
+      if (countMid() >= 4) break;
+      const dropCand = Array.from(selected)
+        .filter((n) => top9.has(n) && item.wasPresent === presentPool.some((p) => p.num === n))
+        .reverse()
+        .at(0);
+      if (dropCand !== undefined) {
+        selected.delete(dropCand);
+        selected.add(item.num);
+      }
+    }
+  }
+
+  if (countBot() < 2) {
+    for (const item of metricsDesc.filter((m) => bot8.has(m.num) && !selected.has(m.num))) {
+      if (countBot() >= 2) break;
+      const dropCand = Array.from(selected)
+        .filter((n) => top9.has(n) && item.wasPresent === presentPool.some((p) => p.num === n))
+        .reverse()
+        .at(0);
+      if (dropCand !== undefined) {
+        selected.delete(dropCand);
+        selected.add(item.num);
+      }
+    }
+  }
+
   if (targetSize === 20 && selected.size < 20) {
     const nextBest = metricsDesc.find((m) => !selected.has(m.num));
     if (nextBest) selected.add(nextBest.num);

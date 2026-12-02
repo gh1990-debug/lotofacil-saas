@@ -44,7 +44,9 @@ function selectSniperTridentFixed(
     eligible = matMetrics.filter((m) => m.wasPresent && m.streak === 1);
   } else if (regime === 'CAÇA-RESSACA') {
     eligible = matMetrics.filter(
-      (m) => m.wasPresent && (m.streak === 1 || m.streak === 2)
+      (m) =>
+        (m.wasPresent && (m.streak === 1 || m.streak === 2)) ||
+        (!m.wasPresent && (m.jejum === 2 || m.jejum === 3))
     );
   } else if (regime === 'CRUZEIRO-NEUTRO') {
     eligible = matMetrics.filter((m) => m.streak <= 2);
@@ -52,22 +54,22 @@ function selectSniperTridentFixed(
     eligible = matMetrics.filter((m) => m.streak <= 3);
   }
 
-  const pool = eligible.length >= 3 ? eligible : matMetrics.filter((m) => m.streak < 3);
-  const finalPool = pool.length >= 3 ? pool : matMetrics;
+  const pool = eligible.length >= 3 ? eligible : matMetrics;
   const chosen: number[] = [];
   const usedRows = new Set<number>();
 
-  for (const item of finalPool) {
+  for (const item of pool) {
     if (chosen.length >= 3) break;
     if (!usedRows.has(item.row)) {
       chosen.push(item.num);
       usedRows.add(item.row);
     }
   }
-  for (const item of finalPool) {
+  for (const item of pool) {
     if (chosen.length >= 3) break;
     if (!chosen.includes(item.num)) chosen.push(item.num);
   }
+
   return chosen.slice(0, 3).sort((a, b) => a - b);
 }
 
@@ -91,11 +93,13 @@ export function runSniperEngineV5(
   const lastDrawSet = new Set(drawsDesc.at(0)?.numbers || []);
   const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
 
-  const minRepeat = 8;
-  const maxRepeat =
-    regimeInfo.regime === 'CAÇA-RESSACA' || regimeInfo.regime === 'CRUZEIRO-NEUTRO'
-      ? 10
-      : 11;
+  const isHighCompress =
+    regimeInfo.regime === 'CAÇA' ||
+    regimeInfo.regime === 'REBOTE-DE-FUNDO' ||
+    regimeInfo.regime === 'CRUZEIRO-PROFUNDO';
+
+  const minRepeat = isHighCompress ? 9 : 8;
+  const maxRepeat = isHighCompress ? 11 : 10;
 
   const asymTargetCount = k >= 6 ? Math.max(2, Math.round(k * 0.3)) : 0;
   const asymIndices = new Set<number>();
@@ -110,35 +114,40 @@ export function runSniperEngineV5(
   const varFreq = new Map<number, number>();
   const selected: number[][] = [];
   const selectedKeys = new Set<string>();
-  const pickTopFromQuad = (
+  const pickFromQuadrant = (
     quad: number[],
     count: number,
     rng: () => number,
-    cardSet: Set<number>
+    currentCard: Set<number>
   ) => {
-    const ordered = [...quad].sort(
+    const avail = quad.filter((n) => !currentCard.has(n));
+    const shuffled = [...avail].sort(
       (a, b) =>
-        (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0) + (rng() - 0.5) * 0.14
+        (varFreq.get(a) || 0) - (varFreq.get(b) || 0) ||
+        rng() - 0.5 ||
+        (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0)
     );
-    for (const n of ordered) {
-      if (cardSet.size >= 15) break;
-      const inQ = quad.filter((x) => cardSet.has(x)).length;
-      if (inQ >= count) break;
-      if (!cardSet.has(n) && (varFreq.get(n) || 0) < maxVarCap) {
-        cardSet.add(n);
+    for (const n of shuffled) {
+      if (currentCard.size >= 15) break;
+      if (avail.length - shuffled.filter((x) => currentCard.has(x)).length <= 4 - count) {
+        break;
       }
+      if ((varFreq.get(n) || 0) < maxVarCap) {
+        currentCard.add(n);
+      }
+      const pickedInQuad = quad.filter((x) => currentCard.has(x)).length;
+      if (pickedInQuad >= count) break;
     }
-    for (const n of ordered) {
-      if (cardSet.size >= 15) break;
-      const inQ = quad.filter((x) => cardSet.has(x)).length;
-      if (inQ >= count) break;
-      cardSet.add(n);
+    for (const n of shuffled) {
+      const pickedInQuad = quad.filter((x) => currentCard.has(x)).length;
+      if (pickedInQuad >= count || currentCard.size >= 15) break;
+      currentCard.add(n);
     }
   };
 
   for (let slot = 0; slot < k; slot++) {
     const blockId = slot < 4 ? 1 : slot < 6 ? 2 : slot < 8 ? 3 : 4;
-    const rng = createMulberry32(hashSeed([seed, 'sniper-opt', blockId, slot]));
+    const rng = createMulberry32(hashSeed([seed, 'sniper', blockId, slot]));
     const requireAsymmetry = asymIndices.has(slot);
 
     const useAltQuota = slot >= Math.ceil(k * 0.7);
@@ -155,18 +164,17 @@ export function runSniperEngineV5(
       allowRun5: regimeInfo.regime === 'CAÇA' && slot === 0,
     };
 
-    let bestCard: number[] | null = null;
-    let bestScore = -999;
+    let chosenCard: number[] | null = null;
 
-    for (let attempt = 1; attempt <= 1800; attempt++) {
-      const softFallback = attempt > 900;
-      const relaxRepeat = attempt > 1450;
+    for (let attempt = 1; attempt <= 2500; attempt++) {
+      const softFallback = attempt > 1200;
+      const relaxRepeat = attempt > 2000;
       const cardSet = new Set<number>(fixedNumbers);
 
-      pickTopFromQuad(grid4x4.q1, q1Quota, rng, cardSet);
-      pickTopFromQuad(grid4x4.q2, q2Quota, rng, cardSet);
-      pickTopFromQuad(grid4x4.q3, q3Quota, rng, cardSet);
-      pickTopFromQuad(grid4x4.q4, q4Quota, rng, cardSet);
+      pickFromQuadrant(grid4x4.q1, q1Quota, rng, cardSet);
+      pickFromQuadrant(grid4x4.q2, q2Quota, rng, cardSet);
+      pickFromQuadrant(grid4x4.q3, q3Quota, rng, cardSet);
+      pickFromQuadrant(grid4x4.q4, q4Quota, rng, cardSet);
 
       if (cardSet.size < 15) {
         for (const n of grid4x4.all16) {
@@ -206,15 +214,11 @@ export function runSniperEngineV5(
         continue;
       }
 
-      const cardScore = sorted.reduce((acc, n) => acc + (scoreMap.get(n) || 0), 0);
-      if (cardScore > bestScore) {
-        bestScore = cardScore;
-        bestCard = sorted;
-      }
-      if (bestCard && attempt >= 160 && !softFallback) break;
+      chosenCard = sorted;
+      break;
     }
 
-    if (!bestCard) {
+    if (!chosenCard) {
       const fallbackSet = new Set<number>(fixedNumbers);
       const rankedVars = [...grid4x4.all16].sort(
         (a, b) =>
@@ -225,12 +229,12 @@ export function runSniperEngineV5(
         if (fallbackSet.size >= 15) break;
         fallbackSet.add(n);
       }
-      bestCard = Array.from(fallbackSet).sort((a, b) => a - b);
+      chosenCard = Array.from(fallbackSet).sort((a, b) => a - b);
     }
 
-    selected.push(bestCard);
-    selectedKeys.add(bestCard.join('-'));
-    for (const n of bestCard) {
+    selected.push(chosenCard);
+    selectedKeys.add(chosenCard.join('-'));
+    for (const n of chosenCard) {
       if (!fixedSet.has(n)) {
         varFreq.set(n, (varFreq.get(n) || 0) + 1);
       }

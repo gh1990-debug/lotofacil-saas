@@ -396,14 +396,56 @@ export function runCustomLabEngine(
 
 export function runBlindBacktest10(
   draws: HistoricalDraw[],
-  mode: 'v4_1_elastic_full' | 'v4_1_pure',
+  mode: 'v4_1_elastic_full' | 'v4_1_pure' | 'sniper_15',
   ticketsPerContest = 10
 ) {
   const chrono = [...draws]
     .filter((d) => Array.isArray(d.numbers) && d.numbers.length === 15)
     .sort((a, b) => a.contest_number - b.contest_number);
 
-  const testSlice = chrono.slice(-10);
+  const effectiveCount = mode === 'sniper_15' ? 12 : ticketsPerContest;
+
+  let targetIndexes: number[] = [];
+  if (mode === 'sniper_15') {
+    for (let idx = 3; idx < chrono.length; idx++) {
+      const pastHistory = chrono.slice(0, idx);
+      const { regime } = analyzeRegime(pastHistory);
+      if (regime === 'CACA') {
+        targetIndexes.push(idx);
+      }
+    }
+    targetIndexes = targetIndexes.slice(-10);
+  } else {
+    for (let idx = Math.max(3, chrono.length - 10); idx < chrono.length; idx++) {
+      targetIndexes.push(idx);
+    }
+  }
+
+  const rounds: Array<{
+    contestNumber: number;
+    state: string;
+    matrixHits: number;
+    bestTicketHits: number;
+    tickets11: number;
+    tickets12: number;
+    tickets13: number;
+    tickets14: number;
+    tickets15: number;
+  }> = [];
+
+  for (const idx of targetIndexes) {
+    const targetDraw = chrono.at(idx)!;
+    const pastHistory = chrono.slice(0, idx);
+    const actualSet = new Set(targetDraw.numbers);
+
+    const v5Sim = runLotoEngineV5({
+      draws: pastHistory,
+      mode,
+      ticketCount: effectiveCount,
+      ticketSize: 15,
+      isBacktest: true,
+    });
+
   const rounds: Array<{
     contestNumber: number;
     state: string;

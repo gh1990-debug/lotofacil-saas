@@ -1,36 +1,24 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import {
-  CustomLabOptions,
-  runCustomLabEngine,
-  runV41Engine,
-} from '@/lib/engine/v4-1-engine';
-import { getPlanById, TICKET_SIZE_METRICS } from '@/lib/config/plans';
+import { getPlanById } from '@/lib/config/plans';
+import { runV41Engine } from '@/lib/engine/v4-1-engine';
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const userId: string = body.userId;
-    const mode: 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab' | 'sniper_15' =
-      body.mode || 'v4_1_pure';
-    const requestedCount = Math.max(1, Math.min(100, Number(body.ticketCount || 10)));
-    const requestedSize = Math.max(15, Math.min(20, Number(body.ticketSize || 15)));
-    const diversifyBolao = Boolean(body.diversifyBolao);
-    const batchNumber = Math.max(1, Number(body.batchNumber || 1));
-    const useMirrorShield = Boolean(body.useMirrorShield);
-    const variationSeed =
-      body.variationSeed !== undefined && body.variationSeed !== null
-        ? Number(body.variationSeed)
-        : undefined;
-    const saveToLedger = Boolean(body.saveToLedger);
-    const cycleTargetContests = Math.max(
-      1,
-      Math.min(200, Number(body.cycleTargetContests || 24))
-    );
+    const body = await request.json().catch(() => ({}));
+    const userId = String(body.userId || '').trim();
+    const mode =
+      body.mode === 'sniper_15'
+        ? 'sniper_15'
+        : body.mode === 'v4_1_elastic_full'
+        ? 'v4_1_elastic_full'
+        : body.mode === 'custom_lab'
+        ? 'custom_lab'
+        : 'v4_1_pure';
 
     if (!userId) {
       return NextResponse.json(
-        { success: false, error: 'Usuário não identificado.' },
+        { success: false, error: 'Usuário não autenticado.' },
         { status: 401 }
       );
     }
@@ -40,249 +28,134 @@ export async function POST(request: Request) {
     const [{ data: profile }, { data: settings }] = await Promise.all([
       supabase
         .from('profiles')
-        .select('is_admin, plan_tier, subscription_status, subscription_expires_at')
+        .select('is_admin, plan_tier, subscription_status')
         .eq('id', userId)
         .maybeSingle(),
       supabase
-        .from('system_settings')
-        .select('paywall_enabled, base_bet_cost')
+        .from('app_settings')
+        .select('paywall_enabled')
         .eq('id', 1)
         .maybeSingle(),
     ]);
+
     const isAdmin = Boolean(profile?.is_admin);
+    const plan = getPlanById(profile?.plan_tier || 'free');
     const paywallEnabled = Boolean(settings?.paywall_enabled);
-    const baseBetCost = Number(settings?.base_bet_cost ?? 3.5);
-    const currentPlan = getPlanById(profile?.plan_tier || 'free');
 
-    if (!isAdmin && currentPlan.id === 'free') {
+    if (!isAdmin && plan.id === 'free') {
       return NextResponse.json(
         {
           success: false,
-          error:
-            'A Conta Gratuita permite apenas conferir jogos e acompanhar resultados. Assine um plano para gerar bilhetes.',
+          error: 'Assine um plano para liberar a geração de bilhetes.',
         },
         { status: 403 }
       );
     }
 
-    if (mode === 'sniper_15' && !isAdmin) {
+    if (
+      !isAdmin &&
+      paywallEnabled &&
+      profile?.subscription_status !== 'active'
+    ) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Modo Sniper15 em testes exclusivos para administração.',
+          error: 'Sua assinatura não está ativa. Renove seu plano para continuar.',
         },
         { status: 403 }
       );
     }
 
-    if (!isAdmin && paywallEnabled) {
-      const isExpired =
-        profile?.subscription_expires_at &&
-        new Date(profile.subscription_expires_at).getTime() < Date.now();
-      if (profile?.subscription_status !== 'active' || isExpired) {
-        return NextResponse.json(
-          {
-            success: false,
-            error:
-              'Sua assinatura está pendente ou vencida. Renove seu plano para gerar jogos.',
-          },
-          { status: 403 }
-        );
-      }
-    }
-
-    if (!isAdmin && mode === 'v4_1_elastic_full' && !currentPlan.allowElasticEngine) {
+    if (mode === 'sniper_15' && !isAdmin && plan.id !== 'annual') {
       return NextResponse.json(
         {
           success: false,
-          error:
-            'O Motor V4.1 Elástico está disponível a partir do Plano Semestral. Faça upgrade para liberar.',
+          error: 'O modo Sniper15 é exclusivo para assinantes do Plano Anual.',
         },
         { status: 403 }
       );
     }
 
-    if (!isAdmin && diversifyBolao && !currentPlan.allowBolaoDiversify) {
+    if (mode === 'v4_1_elastic_full' && !isAdmin && !plan.allowElasticEngine) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            'Diversificar Lotes Múltiplos (Bolão) está disponível a partir do Plano Semestral.',
-        },
-        { status: 403 }
-      );
-    }
-    const maxAllowedTickets = isAdmin ? 100 : currentPlan.maxTicketsPerClick;
-    if (requestedCount > maxAllowedTickets) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: `Seu ${currentPlan.name} permite até ${maxAllowedTickets} cartões por clique.`,
+          error: 'O modo Elástico Full está disponível a partir do Plano Semestral.',
         },
         { status: 403 }
       );
     }
 
-    const maxAllowedSize = isAdmin ? 20 : currentPlan.maxTicketSize;
-    if (requestedSize > maxAllowedSize) {
+    const requestedCount = Math.max(1, Number(body.ticketCount || 10));
+    const requestedSize = Math.max(15, Math.min(20, Number(body.ticketSize || 15)));
+    const maxAllowedCount = isAdmin ? 100 : Math.max(1, plan.maxTicketsPerClick);
+    const maxAllowedSize = isAdmin ? 20 : plan.maxTicketSize;
+
+    if (!isAdmin && requestedCount > maxAllowedCount) {
       return NextResponse.json(
         {
           success: false,
-          error: `Volantes de ${requestedSize} dezenas exigem upgrade de plano (seu plano atual permite até ${maxAllowedSize} dezenas).`,
+          error: `Seu plano permite até ${maxAllowedCount} cartões por clique.`,
         },
         { status: 403 }
       );
     }
+
+    if (!isAdmin && requestedSize > maxAllowedSize) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Seu plano permite cartões de até ${maxAllowedSize} dezenas.`,
+        },
+        { status: 403 }
+      );
+    }
+
+    const diversifyBolao =
+      Boolean(body.diversifyBolao) && (isAdmin || plan.allowBolaoDiversify);
+    const useMirrorShield =
+      Boolean(body.useMirrorShield) && (isAdmin || plan.allowElasticEngine);
 
     const { data: draws, error: drawsError } = await supabase
       .from('draws')
-      .select('contest_number, numbers')
-      .order('contest_number', { ascending: true });
+      .select('contest_number, draw_date, numbers')
+      .order('contest_number', { ascending: false })
+      .limit(60);
 
-    if (drawsError || !draws || draws.length < 2) {
+    if (drawsError || !draws || draws.length < 3) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Cadastre pelo menos 2 sorteios oficiais antes de gerar.',
+          error: 'Base de sorteios insuficiente para gerar bilhetes.',
         },
         { status: 400 }
       );
     }
 
-    let output;
-    if (mode === 'custom_lab') {
-      const customOpts: CustomLabOptions = {
-        matrixSize: Number(body.customOptions?.matrixSize || 19),
-        fixedCount: Number(body.customOptions?.fixedCount ?? 5),
-        ticketCount: requestedCount,
-        ticketSize: requestedSize,
-        diversifyBolao,
-        batchNumber,
-        useMirrorShield,
-        variationSeed,
-      };
-      output = runCustomLabEngine(draws, customOpts);
-    } else {
-      output = runV41Engine(
-        draws,
-        mode,
-        requestedCount,
-        requestedSize,
-        diversifyBolao,
-        batchNumber,
-        { useMirrorShield, variationSeed }
-      );
-    }
-    if (saveToLedger && output.tickets.length > 0) {
-      const sizeMetric = TICKET_SIZE_METRICS[requestedSize] || {
-        combos: 1,
-        gainLabel: 'Base padrão (1x)',
-        minPlanLabel: 'Todos',
-        minRank: 1,
-      };
-      const singleTicketCost = Number((sizeMetric.combos * baseBetCost).toFixed(2));
-      const totalCost = Number((output.tickets.length * singleTicketCost).toFixed(2));
-
-      let { data: activeCycle } = await supabase
-        .from('user_cycles')
-        .select('id, contests_played, total_invested')
-        .eq('user_id', userId)
-        .eq('status', 'active')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (!activeCycle) {
-        const { data: lastCycle } = await supabase
-          .from('user_cycles')
-          .select('cycle_number')
-          .eq('user_id', userId)
-          .order('cycle_number', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        const nextCycleNum = (lastCycle?.cycle_number || 0) + 1;
-        const { data: createdCycle, error: cycleErr } = await supabase
-          .from('user_cycles')
-          .insert({
-            user_id: userId,
-            cycle_number: nextCycleNum,
-            start_contest: output.analysis.targetContestNumber,
-            target_contests: cycleTargetContests,
-            contests_played: 0,
-            total_invested: 0,
-            total_won: 0,
-            status: 'active',
-          })
-          .select('id, contests_played, total_invested')
-          .single();
-
-        if (cycleErr) {
-          throw new Error(`Erro ao abrir ciclo no Livro-Caixa: ${cycleErr.message}`);
-        }
-        activeCycle = createdCycle;
-      }
-
-      if (activeCycle) {
-        const { count: existingInContest } = await supabase
-          .from('generated_tickets')
-          .select('id', { count: 'exact', head: true })
-          .eq('cycle_id', activeCycle.id)
-          .eq('target_contest', output.analysis.targetContestNumber);
-
-        const rowsToInsert = output.tickets.map((nums) => ({
-          user_id: userId,
-          cycle_id: activeCycle!.id,
-          target_contest: output.analysis.targetContestNumber,
-          mode,
-          numbers: nums,
-          bet_cost: singleTicketCost,
-          is_checked: false,
-        }));
-
-        const { error: ticketsErr } = await supabase
-          .from('generated_tickets')
-          .insert(rowsToInsert);
-
-        if (ticketsErr) {
-          throw new Error(`Erro ao salvar cartões no Livro-Caixa: ${ticketsErr.message}`);
-        }
-
-        const { error: updateCycleErr } = await supabase
-          .from('user_cycles')
-          .update({
-            contests_played:
-              Number(activeCycle.contests_played || 0) +
-              ((existingInContest || 0) === 0 ? 1 : 0),
-            total_invested: Number(
-              (Number(activeCycle.total_invested || 0) + totalCost).toFixed(2)
-            ),
-          })
-          .eq('id', activeCycle.id);
-
-        if (updateCycleErr) {
-          throw new Error(`Erro ao atualizar saldo do ciclo: ${updateCycleErr.message}`);
-        }
-      }
-    }
+    const result = runV41Engine(draws, {
+      mode,
+      ticketCount: requestedCount,
+      ticketSize: requestedSize,
+      diversifyBolao,
+      batchNumber: Math.max(1, Number(body.batchNumber || 1)),
+      useMirrorShield,
+      variationSeed:
+        body.variationSeed !== undefined ? Number(body.variationSeed) : undefined,
+      customOptions: body.customOptions,
+    });
 
     return NextResponse.json({
       success: true,
-      ...output,
+      analysis: result.analysis,
+      tickets: result.tickets,
+      detailedTickets: result.detailedTickets,
+      entryAdvisory: result.entryAdvisory,
+      anomalySummary: result.anomalySummary,
+      lotQuality: result.lotQuality,
     });
-  } catch (error: unknown) {
-    const rawMsg =
-      error instanceof Error ? error.message : 'Erro interno no motor.';
-    if (rawMsg === 'SNIPER_REQUIRES_HUNT_MODE') {
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            'Sniper15 bloqueado: aguarde a ativação do MODO CAÇA (compressão) para disparar.',
-        },
-        { status: 400 }
-      );
-    }
-    return NextResponse.json({ success: false, error: rawMsg }, { status: 500 });
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : 'Erro interno ao gerar bilhetes.';
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }

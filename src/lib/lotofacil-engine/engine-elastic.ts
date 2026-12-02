@@ -6,7 +6,7 @@ import {
 } from './anomaly-mutator';
 import {
   buildGrid4x4,
-  buildStratifiedMatrix19,
+  buildOptimizedMatrix19,
   computeNumberMetrics,
   createMulberry32,
   getHammingDistance,
@@ -42,14 +42,19 @@ export function selectElasticFixedByRegime(
   const matMetrics = metricsDesc.filter((m) => matSet.has(m.num));
   const { regime } = regimeInfo;
 
-  const pickDistinctRows = (pool: NumberMetrics[], count: number, already: number[]): number[] => {
+  const pickDistinctRows = (
+    pool: NumberMetrics[],
+    count: number,
+    already: number[]
+  ): number[] => {
     const chosen = [...already];
     const usedRows = new Set(chosen.map((n) => getRow(n)));
     const offset =
       diversifyBolao && batchNumber >= 2 && pool.length > count
         ? ((batchNumber - 1) * 2) % pool.length
         : 0;
-    const rotated = offset > 0 ? [...pool.slice(offset), ...pool.slice(0, offset)] : pool;
+    const rotated =
+      offset > 0 ? [...pool.slice(offset), ...pool.slice(0, offset)] : pool;
 
     for (const item of rotated) {
       if (chosen.length >= count) break;
@@ -73,7 +78,6 @@ export function selectElasticFixedByRegime(
   }
 
   if (regime === 'CAÇA-RESSACA') {
-    // 2 presentes jovens (streak 1..2) + 1 ausente de retorno (jejum 2..3), 0 com streak >= 3
     const youngPresent = matMetrics.filter(
       (m) => m.wasPresent && (m.streak === 1 || m.streak === 2)
     );
@@ -90,20 +94,17 @@ export function selectElasticFixedByRegime(
   }
 
   if (regime === 'REBOTE-DE-FUNDO') {
-    // 100% das 3 fixas com streak === 1 (recém-chegadas em lastDraw)
     const streak1 = matMetrics.filter((m) => m.wasPresent && m.streak === 1);
     const fallback = matMetrics.filter((m) => m.streak < 3);
     return pickDistinctRows(streak1.length >= 3 ? streak1 : fallback, 3, []);
   }
 
   if (regime === 'CRUZEIRO-PROFUNDO') {
-    // Proibido streak >= 3 -> 3 fixas exclusivas de streak === 1 em linhas distintas
     const streak1 = matMetrics.filter((m) => m.wasPresent && m.streak === 1);
     const fallback = matMetrics.filter((m) => m.streak < 3);
     return pickDistinctRows(streak1.length >= 3 ? streak1 : fallback, 3, []);
   }
 
-  // CRUZEIRO-NEUTRO: 2 fixas de ciclo médio (streak === 2)
   const streak2 = matMetrics.filter((m) => m.wasPresent && m.streak === 2);
   const fallback = matMetrics.filter((m) => m.streak <= 2);
   return pickDistinctRows(streak2.length >= 2 ? streak2 : fallback, 2, []);
@@ -118,7 +119,7 @@ export function runElasticEngineV5(
   batchNumber = 1
 ): ElasticEngineResult {
   const metricsDesc = computeNumberMetrics(drawsDesc, regimeInfo);
-  const matrixRes = buildStratifiedMatrix19(metricsDesc, regimeInfo, 19);
+  const matrixRes = buildOptimizedMatrix19(metricsDesc, regimeInfo, 19);
   const fixedNumbers = selectElasticFixedByRegime(
     matrixRes.matrix19,
     metricsDesc,
@@ -132,7 +133,6 @@ export function runElasticEngineV5(
   const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
 
   const varsPool = matrixRes.matrix19.filter((n) => !fixedSet.has(n));
-  const varsNeeded = 15 - fixedNumbers.length;
 
   const weightedVars: number[] = [];
   varsPool.forEach((num, idx) => {
@@ -140,7 +140,6 @@ export function runElasticEngineV5(
     for (let c = 0; c < w; c++) weightedVars.push(num);
   });
 
-  // Cota exata de assimetria (30% do lote)
   const asymTargetCount = k >= 6 ? Math.max(2, Math.round(k * 0.3)) : 0;
   const asymIndices = new Set<number>();
   if (asymTargetCount > 0) {
@@ -160,7 +159,6 @@ export function runElasticEngineV5(
     const rng = createMulberry32(hashSeed([seed, 'elastic', slot]));
     const requireAsymmetry = asymIndices.has(slot);
 
-    // Roteamento bifurcado na CAÇA-RESSACA: 60% (0..5) em 8..9 rep; 40% (6..9) em 10..11 rep
     let minRepeat = 8;
     let maxRepeat = 11;
     if (regimeInfo.regime === 'CAÇA-RESSACA') {
@@ -215,7 +213,6 @@ export function runElasticEngineV5(
       const key = sorted.join('-');
       if (selectedKeys.has(key)) continue;
 
-      // Complementos disjuntos das variáveis não utilizadas da matriz
       const compKey = varsPool.filter((v) => !pickSet.has(v)).join('-');
       if (attempt < 900 && disjointComplementKeys.has(compKey)) continue;
 
@@ -257,8 +254,15 @@ export function runElasticEngineV5(
           (varFreq.get(a) || 0) - (varFreq.get(b) || 0) ||
           (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0)
       );
-      for (const n of rankedVars.slice(0, varsNeeded)) {
+      for (const n of rankedVars) {
+        if (fallbackSet.size >= 15) break;
         fallbackSet.add(n);
+      }
+      if (fallbackSet.size < 15) {
+        for (const m of metricsDesc) {
+          if (fallbackSet.size >= 15) break;
+          fallbackSet.add(m.num);
+        }
       }
       chosenCard = Array.from(fallbackSet).sort((a, b) => a - b);
     }

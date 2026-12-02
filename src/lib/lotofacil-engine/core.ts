@@ -204,7 +204,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'amber',
       recommendedMotors: ['v4_1_elastic_full', 'sniper_15', 'v4_1_pure'],
       primaryEngineTip:
-        'Saturação extrema detectada: use Elástico Full (inversão 12P+7A) ou Sniper15 para lucrar na ressaca, ou Modo Puro para 100% de frequência.',
+        'Saturação extrema detectada: use Elástico Full (inversão 12P+7A) ou Sniper15 para buscar lucro na ressaca, ou Modo Puro para alta recorrência.',
       lastRep,
       avgRep2,
     };
@@ -228,7 +228,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'emerald',
       recommendedMotors: ['v4_1_elastic_full', 'sniper_15', 'v4_1_pure'],
       primaryEngineTip:
-        'Cenário Caça Plena: opere Elástico Full (piso de ~99% ROI) + Sniper15 (teto 14/15 pts) + Puro (seguro 100% frequência).',
+        'Cenário Caça Plena: opere Elástico Full (sustentação de caixa) + Sniper15 (teto 14/15 pts) + Puro (alta recorrência sem fixas).',
       lastRep,
       avgRep2,
     };
@@ -251,11 +251,12 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
     badgeColor: 'slate',
     recommendedMotors: ['v4_1_pure', 'v4_1_elastic_full'],
     primaryEngineTip:
-      'Cruzeiro Neutro (Equilíbrio 9P/6A): priorize o Modo Puro (0 fixas) para frequência garantida (100%) e retorno estável.',
+      'Cruzeiro Neutro (Equilíbrio 9P/6A): priorize o Modo Puro (0 fixas) para alta recorrência e equilíbrio nas faixas intermediárias.',
     lastRep,
     avgRep2,
   };
 }
+
 export function computeNumberMetrics(
   drawsDesc: HistoricalDraw[],
   regimeInfo: RegimeDetection

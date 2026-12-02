@@ -1,3 +1,4 @@
+import { getMaxConsecutive } from './anomaly-mutator';
 import {
   FRAME_SET,
   getHammingDistance,
@@ -43,6 +44,7 @@ export function evaluateLotQualityV5(
     };
   }
 
+  // 1. Hamming Mínimo (-3.0 pts se falhar)
   let minPairwiseHamming = 15;
   for (let i = 0; i < K - 1; i++) {
     for (let j = i + 1; j < K; j++) {
@@ -55,6 +57,23 @@ export function evaluateLotQualityV5(
     warnings.push(`Hamming mínimo ${minPairwiseHamming} (< 3).`);
   }
 
+  // 1B. Controle de Sequências Consecutivas (-3.0 pts se maxRun > 6 ou longSeqCount > 20% / > 2)
+  let maxBatchConsecutive = 0;
+  let longSeqCount = 0;
+  for (const card of tickets) {
+    const run = getMaxConsecutive(card);
+    if (run > maxBatchConsecutive) maxBatchConsecutive = run;
+    if (run === 5 || run === 6) longSeqCount++;
+  }
+  const maxAllowedLongSeq = K >= 5 ? Math.min(2, Math.max(1, Math.floor(0.2 * K))) : 1;
+  if (maxBatchConsecutive > 6 || longSeqCount > maxAllowedLongSeq) {
+    score -= 3.0;
+    warnings.push(
+      `Sequência consecutiva fora da cota (máx ${maxBatchConsecutive}, longas 5-6: ${longSeqCount}/${maxAllowedLongSeq}).`
+    );
+  }
+
+  // 2. Teto Anti-Monopólio (-2.0 pts se falhar)
   const fixedSet = new Set(context.fixedNumbers);
   const maxAllowedVarAppearances = K >= 4 ? Math.max(2, Math.floor(0.8 * K)) : K;
   const freqMap = new Map<number, number>();
@@ -75,6 +94,8 @@ export function evaluateLotQualityV5(
       `Variável repetida ${maxVarAppearances}/${K} (teto ${maxAllowedVarAppearances}/${K}).`
     );
   }
+
+  // 2B. Validação Grade 2×10 Cota 3-3-3-3-3 no Modo Pure Supreme
   if (context.mode === 'v4_1_pure' && context.grid2x10) {
     const g = context.grid2x10;
     const coreLimit = context.useEi && K >= 8 ? K - 2 : K;
@@ -88,6 +109,7 @@ export function evaluateLotQualityV5(
     }
   }
 
+  // 3. Cota de Assimetria Par/Ímpar (-1.5 pts se falhar)
   let asymCount = 0;
   for (const card of tickets) {
     const odd = card.filter((n) => n % 2 !== 0).length;
@@ -99,6 +121,7 @@ export function evaluateLotQualityV5(
     warnings.push(`Assimetria Par/Ímpar fora da faixa 20%..45% (${Math.round(asymmetryRatio * 100)}%).`);
   }
 
+  // 4. Conformidade de Fixas do Cenário (-1.5 pts se falhar)
   const metricsMap = new Map(context.metricsDesc.map((m) => [m.num, m]));
   const { regime, targetCrossers } = context.regimeInfo;
   if (context.fixedNumbers.length > 0) {
@@ -121,6 +144,7 @@ export function evaluateLotQualityV5(
     }
   }
 
+  // 5. Densidade de Cruzadores Espaciais (-1.0 pt se falhar)
   let totalCrossers = 0;
   for (const card of tickets) {
     totalCrossers += getSpatialCrossersCount(card).crossers;
@@ -131,6 +155,7 @@ export function evaluateLotQualityV5(
     warnings.push(`Média de cruzadores ${avgCrossers} (< ${targetCrossers - 0.5}).`);
   }
 
+  // 6. Contenção eiNumbers na Cauda (-0.5 pt se falhar)
   if (K >= 8 && context.useEi && context.eiNumbers.length >= 2) {
     const ei1 = context.eiNumbers.at(0)!;
     const ei2 = context.eiNumbers.at(1)!;
@@ -144,6 +169,7 @@ export function evaluateLotQualityV5(
     }
   }
 
+  // 7. Soma Física & Moldura (-0.5 pt se falhar)
   const badPhysics = tickets.some((card) => {
     const sum = card.reduce((a, b) => a + b, 0);
     const frame = card.filter((n) => FRAME_SET.has(n)).length;

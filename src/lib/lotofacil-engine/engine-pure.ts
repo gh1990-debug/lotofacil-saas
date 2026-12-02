@@ -5,14 +5,16 @@ import {
   TicketFilterSpec,
 } from './anomaly-mutator';
 import {
+  buildGrid2x10,
   buildGrid4x4,
-  buildStratifiedMatrix19,
+  buildPureMatrix20,
   computeNumberMetrics,
   createMulberry32,
   getHammingDistance,
   hashSeed,
 } from './core';
 import {
+  Grid2x10,
   Grid4x4,
   HistoricalDraw,
   Matrix19Result,
@@ -25,6 +27,7 @@ export interface PureEngineResult {
   fixedNumbers: number[];
   matrixRes: Matrix19Result;
   grid4x4: Grid4x4;
+  grid2x10: Grid2x10;
   metricsDesc: NumberMetrics[];
   appliedBlocks: string[];
   mirrorCardIndices: number[];
@@ -38,7 +41,8 @@ export function runPureEngineV5(
   useEi: boolean
 ): PureEngineResult {
   const metricsDesc = computeNumberMetrics(drawsDesc, regimeInfo);
-  const matrixRes = buildStratifiedMatrix19(metricsDesc, regimeInfo, 19);
+  const matrixRes = buildPureMatrix20(metricsDesc, regimeInfo);
+  const grid2x10 = buildGrid2x10(matrixRes.matrix19);
   const grid4x4 = buildGrid4x4(matrixRes.matrix19, [], metricsDesc);
   const lastDrawSet = new Set(drawsDesc.at(0)?.numbers || []);
   const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
@@ -60,20 +64,47 @@ export function runPureEngineV5(
     }
   }
 
-  const weightedPool: number[] = [];
-  matrixRes.matrix19.forEach((num, idx) => {
-    const w = Math.max(2, 14 - Math.floor(idx / 2));
-    for (let c = 0; c < w; c++) weightedPool.push(num);
-  });
-
   const maxVarCap = k >= 4 ? Math.max(2, Math.floor(0.8 * k)) : k;
   const varFreq = new Map<number, number>();
   const selected: number[][] = [];
   const selectedKeys = new Set<string>();
+  const quads = Array.of(
+    grid2x10.b1,
+    grid2x10.b2,
+    grid2x10.b3,
+    grid2x10.b4,
+    grid2x10.b5
+  );
 
+  const buildQuota3Card = (rng: () => number, enforceUniformCap: boolean): number[] => {
+    const picked: number[] = [];
+    for (const q of quads) {
+      const ordered = [...q].sort((a, b) => {
+        const fDiff = (varFreq.get(a) || 0) - (varFreq.get(b) || 0);
+        if (fDiff !== 0) return fDiff;
+        return rng() - 0.5 || (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0);
+      });
+      let qCount = 0;
+      for (const n of ordered) {
+        if (qCount >= 3) break;
+        if (!enforceUniformCap || (varFreq.get(n) || 0) < maxVarCap) {
+          picked.push(n);
+          qCount++;
+        }
+      }
+      for (const n of ordered) {
+        if (qCount >= 3) break;
+        if (!picked.includes(n)) {
+          picked.push(n);
+          qCount++;
+        }
+      }
+    }
+    return picked.sort((a, b) => a - b);
+  };
   for (let slot = 0; slot < k; slot++) {
     const blockId = slot < 3 ? 1 : slot < 6 ? 2 : slot < 8 ? 3 : 4;
-    const rng = createMulberry32(hashSeed([seed, 'pure', blockId, slot]));
+    const rng = createMulberry32(hashSeed([seed, 'pure-supreme', blockId, slot]));
     const requireAsymmetry = asymIndices.has(slot);
 
     const spec: TicketFilterSpec = {
@@ -87,34 +118,24 @@ export function runPureEngineV5(
     let chosenCard: number[] | null = null;
 
     for (let attempt = 1; attempt <= 2500; attempt++) {
-      const softFallback = attempt > 1000;
-      const relaxRepeat = attempt > 1800;
-      const pickSet = new Set<number>();
-      let guard = 0;
+      const softFallback = attempt > 1100;
+      const relaxRepeat = attempt > 1900;
+      const sorted = buildQuota3Card(rng, attempt <= 2100);
 
-      while (pickSet.size < 15 && guard < 150) {
-        guard++;
-        const candNum = weightedPool.at(Math.floor(rng() * weightedPool.length))!;
-        if ((varFreq.get(candNum) || 0) < maxVarCap) {
-          pickSet.add(candNum);
-        } else if (guard > 55) {
-          pickSet.add(candNum);
-        }
-      }
-
-      if (pickSet.size !== 15) continue;
-      const sorted = Array.from(pickSet).sort((a, b) => a - b);
+      if (sorted.length !== 15) continue;
       const key = sorted.join('-');
       if (selectedKeys.has(key)) continue;
 
-      let capOk = true;
-      for (const n of sorted) {
-        if ((varFreq.get(n) || 0) + 1 > maxVarCap) {
-          capOk = false;
-          break;
+      if (attempt <= 2100) {
+        let capOk = true;
+        for (const n of sorted) {
+          if ((varFreq.get(n) || 0) + 1 > maxVarCap) {
+            capOk = false;
+            break;
+          }
         }
+        if (!capOk) continue;
       }
-      if (!capOk) continue;
 
       let hammingOk = true;
       for (const prev of selected) {
@@ -138,34 +159,7 @@ export function runPureEngineV5(
     }
 
     if (!chosenCard) {
-      // Garantia absoluta de 15 dezenas: preenche respeitando teto e completa com as melhores restantes se necessário
-      const fallbackSet = new Set<number>();
-      const rankedMatrix = [...matrixRes.matrix19].sort(
-        (a, b) =>
-          (varFreq.get(a) || 0) - (varFreq.get(b) || 0) ||
-          (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0)
-      );
-
-      for (const n of rankedMatrix) {
-        if (fallbackSet.size >= 15) break;
-        if ((varFreq.get(n) || 0) < maxVarCap) {
-          fallbackSet.add(n);
-        }
-      }
-
-      for (const n of rankedMatrix) {
-        if (fallbackSet.size >= 15) break;
-        fallbackSet.add(n);
-      }
-
-      if (fallbackSet.size < 15) {
-        for (const m of metricsDesc) {
-          if (fallbackSet.size >= 15) break;
-          fallbackSet.add(m.num);
-        }
-      }
-
-      chosenCard = Array.from(fallbackSet).sort((a, b) => a - b);
+      chosenCard = buildQuota3Card(rng, false);
     }
 
     selected.push(chosenCard);
@@ -196,19 +190,20 @@ export function runPureEngineV5(
     matrixRes.matrix19,
     [],
     metricsDesc,
-    hashSeed([seed, 'pure-cap'])
+    hashSeed([seed, 'pure-supreme-cap'])
   );
 
   const appliedBlocks =
     k === 10
-      ? ['Bloco 1 (3)', 'Bloco 2 (3)', 'Bloco 3 (2)', 'Bloco 4 (2)']
-      : [`Roteador Gravitacional (${k})`];
+      ? ['Pure Supreme M20', 'Grade 2×10 (3-3-3-3-3)', 'Blocos 3-3-2-2']
+      : [`Pure Supreme M20 • Grade 2×10 (${k})`];
 
   return {
     tickets: final15,
     fixedNumbers: [],
     matrixRes,
     grid4x4,
+    grid2x10,
     metricsDesc,
     appliedBlocks,
     mirrorCardIndices,

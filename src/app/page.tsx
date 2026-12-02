@@ -24,6 +24,10 @@ import {
   SUPPORT_CONTACTS,
   TICKET_SIZE_METRICS,
 } from '@/lib/config/plans';
+import {
+  buildGenerationAdvice,
+  detectRegime5,
+} from '@/lib/lotofacil-engine/core';
 
 type GenerationMode = 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab' | 'sniper_15';
 type ActiveTab = 'gerador' | 'caixa' | 'sorteios';
@@ -37,7 +41,6 @@ interface ModeResult {
     excluded6: number[];
     matrix19?: number[];
     fixedNumbers: number[];
-
     leaders?: number[];
     satellites?: number[];
     convergenceIndex?: number;
@@ -52,22 +55,20 @@ interface ModeResult {
     };
     exhaustedBlocked?: number[];
     entryAdvisory?: EntryAdvisory;
-     anomalySummary?: {
-   exclusionPattern: string;
-   ticketBlocks: string[];
- };
-     lotQuality?: {
-   score: number;
-   warnings: string[];
- };
-    
-    
+    anomalySummary?: {
+      exclusionPattern: string;
+      ticketBlocks: string[];
+    };
+    lotQuality?: {
+      score: number;
+      warnings: string[];
+    };
   };
   tickets: number[][];
   entryAdvisory?: EntryAdvisory;
 }
 
-const SESSION_STATE_KEY = 'loto_engine_v48_session_v1';
+const SESSION_STATE_KEY = 'loto_engine_v50_session_v1';
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
@@ -89,7 +90,7 @@ export default function LotoEngineApp() {
 
   const [draws, setDraws] = useState<Array<{ contest_number: number; numbers: number[]; even_count: number; odd_count: number; frame_count: number; sum_total: number }>>([]);
   const [drawnNumbersMap, setDrawnNumbersMap] = useState<Record<number, number[]>>({});
-    const [matrixByContest, setMatrixByContest] = useState<Record<number, number[]>>({});
+  const [matrixByContest, setMatrixByContest] = useState<Record<number, number[]>>({});
   const [auditReports, setAuditReports] = useState<ContestAuditReport[]>([]);
   const [auditSummary, setAuditSummary] = useState<AuditPerformanceSummary | null>(null);
   const [activeCycle, setActiveCycle] = useState<{ id: string; cycle_number: number; target_contests: number; contests_played: number; total_invested: number; total_won: number } | null>(null);
@@ -99,7 +100,6 @@ export default function LotoEngineApp() {
   const [mode, setMode] = useState<GenerationMode>('v4_1_pure');
   const [ticketCount, setTicketCount] = useState(6);
   const [ticketCountText, setTicketCountText] = useState('6');
-
   const [ticketSize, setTicketSize] = useState(15);
   const [diversifyBolao, setDiversifyBolao] = useState(false);
   const [useMirrorShield, setUseMirrorShield] = useState(false);
@@ -234,13 +234,12 @@ export default function LotoEngineApp() {
         setMatrixByContest(data.matrixByContest || {});
         setAuditReports(data.auditReports || []);
         setAuditSummary(data.auditSummary || null);
-                setActiveCycle(data.activeCycle || null);
+        setActiveCycle(data.activeCycle || null);
         setClosedCycles(data.closedCycles || []);
         if (data.activeCycle?.target_contests) {
           setCycleGoalInput(Number(data.activeCycle.target_contests));
         }
         setRecentTickets(data.recentTickets || []);
-
         const hasSavedMode = Boolean(sessionStorage.getItem(SESSION_STATE_KEY));
         if (!hasSavedMode) {
           const p = getPlanById(data.profile?.plan_tier || 'free');
@@ -294,18 +293,17 @@ export default function LotoEngineApp() {
     try {
       const prevNonce = Number(localStorage.getItem('loto_click_nonce') || '0') + 1;
       localStorage.setItem('loto_click_nonce', String(prevNonce));
-            const randCrypto =
+      const randCrypto =
         typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function'
           ? crypto.getRandomValues(new Uint32Array(1)).at(0) || 0
           : Math.floor(Math.random() * 1e9);
 
       const variationSeed = (Date.now() ^ randCrypto ^ (prevNonce * 2654435761)) >>> 0;
-
       const latestContest = draws.at(0)?.contest_number || 0;
       const batchKey = `${mode}_${latestContest}`;
       const nextBatchNum = (batchCounter[batchKey] || 0) + 1;
 
-            const payload: Record<string, unknown> = {
+      const payload: Record<string, unknown> = {
         userId,
         mode,
         ticketCount: validTicketCount,
@@ -315,7 +313,6 @@ export default function LotoEngineApp() {
         variationSeed,
         batchNumber: nextBatchNum,
         saveToLedger: false,
-
         cycleTargetContests: cycleGoalInput,
       };
       if (mode === 'custom_lab') {
@@ -399,7 +396,7 @@ export default function LotoEngineApp() {
     });
   }
 
-    async function handleSaveSelectedToLedger() {
+  async function handleSaveSelectedToLedger() {
     if (!userId || !currentResult || currentResult.tickets.length === 0) return;
     if (!canUseLedger) {
       setShowPlanModal(true);
@@ -437,7 +434,6 @@ export default function LotoEngineApp() {
     }
   }
 
-
   async function handleDashboardAction(extraPayload: Record<string, unknown>) {
     if (!userId) return;
     setUpdatingCycle(true);
@@ -463,8 +459,8 @@ export default function LotoEngineApp() {
 
   if (authLoading) {
     return (
-      <div style={{ minHeight: '100vh', backgroundColor: '#f7f4fb', color: '#6b21a8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
-        Carregando LOTO ENGINE...
+      <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#e879f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
+        Carregando LOTO ENGINE v5.0...
       </div>
     );
   }
@@ -472,7 +468,6 @@ export default function LotoEngineApp() {
   if (!userId) {
     return <AuthScreen />;
   }
-
   const isAdmin = Boolean(profile?.is_admin);
   const currentPlan = getPlanById(profile?.plan_tier || 'free');
   const isFreePlan = !isAdmin && currentPlan.id === 'free';
@@ -499,41 +494,24 @@ export default function LotoEngineApp() {
       />
     );
   }
+
   const currentResult = resultsByMode[mode];
   const latestDraw = draws.at(0);
   const nextContestNum = latestDraw ? latestDraw.contest_number + 1 : 1;
   const sizeMetric = TICKET_SIZE_METRICS[ticketSize] || { combos: 1, gainLabel: 'Base padrão (1x)', minPlanLabel: 'Todos', minRank: 1 };
-
   const sizeOptions = Array.of(15, 16, 17, 18, 19, 20);
 
-  const upcomingEngineState: 'CACA' | 'CRUZEIRO' = (() => {
-    if (draws.length < 2) return 'CRUZEIRO';
-    const chrono = [...draws].sort((a, b) => a.contest_number - b.contest_number);
-    let st: 'CACA' | 'CRUZEIRO' = 'CRUZEIRO';
-    let lastRep = 0;
-    for (let i = 1; i < chrono.length; i++) {
-      const prevSet = new Set(chrono.at(i - 1)!.numbers);
-      const currNums = chrono.at(i)!.numbers;
-      const rep = currNums.filter((n) => prevSet.has(n)).length;
-      const aus = 15 - rep;
-      const avgRep2 = i >= 2 ? (rep + lastRep) / 2 : rep;
-      if ((rep >= 10 && avgRep2 >= 9.0) || (i >= 2 && rep >= 9 && lastRep >= 9)) {
-        st = 'CACA';
-      } else if (aus >= 8 || rep <= 7) {
-        st = 'CRUZEIRO';
-      }
-      lastRep = rep;
-    }
-    return st;
-  })();
+  const liveRegimeInfo = detectRegime5(draws);
+  const liveAdvice = buildGenerationAdvice(liveRegimeInfo);
+  const upcomingEngineState: 'CACA' | 'CRUZEIRO' = liveRegimeInfo.legacyState;
 
   const modeHumanLabel =
     mode === 'sniper_15'
-      ? 'Sniper15 (Tridente Caça)'
+      ? 'Sniper15 (Tridente Grade 4×4)'
       : mode === 'v4_1_elastic_full'
-      ? 'Motor 4.1 Elástico'
+      ? 'Motor 4.1 Elástico Full'
       : mode === 'v4_1_pure'
-      ? 'Motor 4.1 Puro'
+      ? 'Motor 4.1 Puro (Frequência 100%)'
       : 'Laboratório Autoral';
 
   const isMirrorOptionalRange = ticketCount >= 6 && ticketCount < 15;
@@ -552,7 +530,7 @@ export default function LotoEngineApp() {
       return;
     }
     if (upcomingEngineState !== 'CACA') {
-      setSniperAlert('⏳ Sniper15 bloqueado: aguarde a ativação do MODO CAÇA (compressão) para disparar.');
+      setSniperAlert('⏳ Sniper15 bloqueado: aguarde a ativação de cenário CAÇA, CAÇA-RESSACA ou REBOTE-DE-FUNDO.');
       return;
     }
     setSniperAlert('');
@@ -562,7 +540,6 @@ export default function LotoEngineApp() {
       setTicketCountText('12');
     }
   }
-
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', paddingBottom: '5.5rem' }}>
       <InstallAppBanner />
@@ -600,7 +577,7 @@ export default function LotoEngineApp() {
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.35rem' }}>
             <h1 style={{ fontSize: '1.05rem', fontWeight: 900, margin: 0, color: '#e879f9' }}>LOTO ENGINE</h1>
-            <span style={{ fontSize: '0.58rem', color: '#c084fc', fontWeight: 700 }}>v4.5 FINAL</span>
+            <span style={{ fontSize: '0.58rem', color: '#c084fc', fontWeight: 700 }}>v5.0 HYBRID</span>
           </div>
           <span style={{ display: 'block', fontSize: '0.7rem', color: '#a1a1aa' }}>
             {latestDraw ? `Base: #${latestDraw.contest_number} • Alvo: #${nextContestNum}` : 'Aguardando sorteios'}
@@ -694,33 +671,146 @@ export default function LotoEngineApp() {
               </div>
             )}
 
+            {draws.length >= 2 && (() => {
+              const primaryRec = liveAdvice.recommendedMotors.at(0) || 'v4_1_pure';
+              const recLabel =
+                primaryRec === 'sniper_15'
+                  ? 'Sniper15 (Matador)'
+                  : primaryRec === 'v4_1_elastic_full'
+                  ? 'Elástico Full (Matador)'
+                  : 'Modo Puro (Frequência 100%)';
+
+              const badgeBg =
+                liveAdvice.badgeColor === 'emerald'
+                  ? '#14532d'
+                  : liveAdvice.badgeColor === 'amber'
+                  ? '#78350f'
+                  : liveAdvice.badgeColor === 'cyan'
+                  ? '#164e63'
+                  : liveAdvice.badgeColor === 'indigo'
+                  ? '#312e81'
+                  : '#27272a';
+
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                  <div
+                    style={{
+                      padding: '0.72rem 0.85rem',
+                      borderRadius: '0.75rem',
+                      backgroundColor: '#120d18',
+                      border: '1.5px solid #930089',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div>
+                      <span style={{ display: 'block', fontSize: '0.66rem', color: '#a1a1aa', fontWeight: 700 }}>
+                        🌡️ CENÁRIO TÉRMICO ATUAL (LOTO ENGINE v5.0)
+                      </span>
+                      <strong style={{ fontSize: '0.88rem', color: '#f0abfc' }}>
+                        {liveAdvice.badgeLabel}
+                      </strong>
+                    </div>
+                    <span
+                      style={{
+                        padding: '0.22rem 0.55rem',
+                        borderRadius: '999px',
+                        backgroundColor: badgeBg,
+                        border: '1px solid #c084fc',
+                        color: '#ffffff',
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                      }}
+                    >
+                      Último: {liveRegimeInfo.lastRep} rep • Média 2C: {liveRegimeInfo.avgRep2}
+                    </span>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: '0.68rem 0.82rem',
+                      borderRadius: '0.7rem',
+                      backgroundColor: '#1d1129',
+                      border: '1px solid #c084fc',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.45rem',
+                    }}
+                  >
+                    <p style={{ margin: 0, fontSize: '0.74rem', color: '#f4f4f5', lineHeight: 1.42 }}>
+                      <strong style={{ color: '#facc15' }}>💡 Orientação do Motor: </strong>
+                      {liveAdvice.primaryEngineTip}
+                    </p>
+                    {mode !== primaryRec && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (primaryRec === 'sniper_15') {
+                            handleSelectSniperTab();
+                          } else {
+                            setMode(primaryRec);
+                            setGenError('');
+                            setSniperAlert('');
+                          }
+                        }}
+                        style={{
+                          alignSelf: 'flex-start',
+                          padding: '0.32rem 0.7rem',
+                          borderRadius: '0.45rem',
+                          border: 'none',
+                          background: 'linear-gradient(90deg, #930089, #7e22ce)',
+                          color: '#ffffff',
+                          fontSize: '0.7rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        ⚡ Aplicar Motor Recomendado: {recLabel}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.28rem', backgroundColor: '#120d18', padding: '0.32rem', borderRadius: '0.75rem', border: '1px solid #3b1747' }}>
-              <button type="button" onClick={() => { setMode('v4_1_elastic_full'); setGenError(''); setSniperAlert(''); }} style={{ padding: '0.55rem 0.2rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', backgroundColor: mode === 'v4_1_elastic_full' ? '#930089' : 'transparent', color: mode === 'v4_1_elastic_full' ? '#fff' : '#a1a1aa' }}>
-                {elasticUnlocked ? '⚡ Elástico' : '🔒 Elástico'}
+              <button type="button" onClick={() => { setMode('v4_1_elastic_full'); setGenError(''); setSniperAlert(''); }} style={{ padding: '0.48rem 0.2rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer', backgroundColor: mode === 'v4_1_elastic_full' ? '#930089' : 'transparent', color: mode === 'v4_1_elastic_full' ? '#fff' : '#a1a1aa', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.12rem' }}>
+                <span>{elasticUnlocked ? '⚡ Elástico' : '🔒 Elástico'}</span>
+                <span style={{ fontSize: '0.56rem', padding: '0.05rem 0.32rem', borderRadius: '999px', backgroundColor: '#78350f', color: '#fde68a', fontWeight: 800 }}>Matador</span>
               </button>
-              <button type="button" onClick={() => { setMode('v4_1_pure'); setGenError(''); setSniperAlert(''); }} style={{ padding: '0.55rem 0.2rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', backgroundColor: mode === 'v4_1_pure' ? '#7e22ce' : 'transparent', color: mode === 'v4_1_pure' ? '#fff' : '#a1a1aa' }}>
-                🎯 Puro
+              <button type="button" onClick={() => { setMode('v4_1_pure'); setGenError(''); setSniperAlert(''); }} style={{ padding: '0.48rem 0.2rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer', backgroundColor: mode === 'v4_1_pure' ? '#7e22ce' : 'transparent', color: mode === 'v4_1_pure' ? '#fff' : '#a1a1aa', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.12rem' }}>
+                <span>🎯 Puro</span>
+                <span style={{ fontSize: '0.56rem', padding: '0.05rem 0.32rem', borderRadius: '999px', backgroundColor: '#14532d', color: '#86efac', fontWeight: 800 }}>Frequência 100%</span>
               </button>
-              <button type="button" onClick={() => { setMode('custom_lab'); setGenError(''); setSniperAlert(''); }} style={{ padding: '0.55rem 0.2rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', backgroundColor: mode === 'custom_lab' ? '#6b21a8' : 'transparent', color: mode === 'custom_lab' ? '#fff' : '#a1a1aa' }}>
-                🧪 Lab
+              <button type="button" onClick={() => { setMode('custom_lab'); setGenError(''); setSniperAlert(''); }} style={{ padding: '0.48rem 0.2rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer', backgroundColor: mode === 'custom_lab' ? '#6b21a8' : 'transparent', color: mode === 'custom_lab' ? '#fff' : '#a1a1aa', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.12rem' }}>
+                <span>🧪 Lab</span>
+                <span style={{ fontSize: '0.56rem', color: '#c084fc', fontWeight: 700 }}>Autoral</span>
               </button>
               <button
                 type="button"
                 onClick={handleSelectSniperTab}
                 style={{
-                  padding: '0.55rem 0.2rem',
+                  padding: '0.48rem 0.2rem',
                   borderRadius: '0.5rem',
                   border: mode === 'sniper_15' ? '1px solid #facc15' : 'none',
-                  fontSize: '0.7rem',
+                  fontSize: '0.68rem',
                   fontWeight: 800,
                   backgroundColor: mode === 'sniper_15' ? '#b45309' : 'transparent',
-                  color: mode === 'sniper_15' ? '#fff' : !isAdmin ? '#a1a1aa' : upcomingEngineState === 'CACA' ? '#b45309' : '#71717a',
+                  color: mode === 'sniper_15' ? '#fff' : !isAdmin ? '#a1a1aa' : upcomingEngineState === 'CACA' ? '#fbbf24' : '#71717a',
                   cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '0.12rem',
                 }}
               >
-                {!isAdmin ? '🔒 Sniper15' : upcomingEngineState === 'CACA' ? '🎯 Sniper15' : '⏳ Sniper15'}
+                <span>{!isAdmin ? '🔒 Sniper15' : upcomingEngineState === 'CACA' ? '🎯 Sniper15' : '⏳ Sniper15'}</span>
+                <span style={{ fontSize: '0.56rem', padding: '0.05rem 0.32rem', borderRadius: '999px', backgroundColor: '#78350f', color: '#fde68a', fontWeight: 800 }}>Matador</span>
               </button>
             </div>
+
             {sniperAlert && (
               <div style={{ padding: '0.65rem 0.8rem', borderRadius: '0.6rem', backgroundColor: '#fefce8', border: '1px solid #facc15', color: '#854d0e', fontSize: '0.76rem', fontWeight: 700 }}>
                 {sniperAlert}
@@ -731,22 +821,22 @@ export default function LotoEngineApp() {
               {mode === 'sniper_15' && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ color: '#b45309' }}>🎯 Sniper15 — Fechamento Cirúrgico (ADM PRO)</strong>
-                    <span style={{ backgroundColor: '#dcfce7', color: '#15803d', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>Exclusivo Caça</span>
+                    <strong style={{ color: '#fbbf24' }}>🎯 Sniper15 — Grade 4×4 Tridente (Matador de Teto)</strong>
+                    <span style={{ backgroundColor: '#dcfce7', color: '#15803d', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>Grade 4×4</span>
                   </div>
-                  <span style={{ color: '#3f3f46' }}>
-                    Tiro Curto (≤15 bilhetes): Matriz 18 + 4 Fixas (364 comb.). Bolão (≥16 bilhetes): Matriz 20 + Núcleo Tridente (3 Fixas em 3 linhas).
+                  <span style={{ color: '#d4d4d8' }}>
+                    3 fixas Tridente em 3 linhas distintas (rotacionadas contra o Elástico) + Grade 4×4 (Q1..Q4) com cota assimétrica e cruzadores espaciais.
                   </span>
                 </>
               )}
               {mode === 'v4_1_elastic_full' && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ color: '#f0abfc' }}>⚡ Perfil Ofensivo (Matriz Dinâmica 17 / 18)</strong>
+                    <strong style={{ color: '#f0abfc' }}>⚡ Elástico Full — Matador de Piso Financeiro</strong>
                     <span style={{ backgroundColor: '#14532d', color: '#86efac', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>+1.900% concentração</span>
                   </div>
                   <span style={{ color: '#d4d4d8' }}>
-                    Matriz 17 + 4 Fixas no Modo Caça ou Matriz 18 + 2 Fixas no Modo Cruzeiro com fechamento exato por Complementos Disjuntos.
+                    Fixas dinâmicas por regime térmico (0 a 4 fixas com freio anti-exaustão), fechamento por complementos disjuntos e roteamento bifurcado na ressaca.
                   </span>
                   {!elasticUnlocked && (
                     <button type="button" onClick={() => setShowPlanModal(true)} style={{ marginTop: '0.35rem', padding: '0.45rem', borderRadius: '0.45rem', border: '1px solid #e879f9', backgroundColor: '#1d1129', color: '#f0abfc', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
@@ -758,11 +848,11 @@ export default function LotoEngineApp() {
               {mode === 'v4_1_pure' && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ color: '#e879f9' }}>🎯 Perfil Recorrente (0 Fixas • Núcleo Gravitacional)</strong>
-                    <span style={{ backgroundColor: '#14532d', color: '#86efac', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>+842% densidade</span>
+                    <strong style={{ color: '#e879f9' }}>🎯 Modo Puro — Frequência 100% & Seguro Anti-Zebra</strong>
+                    <span style={{ backgroundColor: '#14532d', color: '#86efac', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>Frequência 100%</span>
                   </div>
                   <span style={{ color: '#d4d4d8' }}>
-                    Zero fixas com polarização gravitacional (80% Ataque + 20% Defesa), teto anti-monopólio de 80% e complementos disjuntos.
+                    Zero fixas em todos os regimes, matriz 19 estratificada por Terços (8-7-4), teto anti-monopólio de 80% e roteador gravitacional 3-3-2-2.
                   </span>
                 </>
               )}
@@ -775,47 +865,16 @@ export default function LotoEngineApp() {
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem', marginTop: '0.25rem' }}>
                     <div>
                       <label style={{ fontSize: '0.7rem', color: '#a1a1aa' }}>Matriz (17 a 25)</label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={labMatrixText}
-                        onChange={(e) => {
-                          const d = e.target.value.replace(/\D/g, '');
-                          setLabMatrixText(d);
-                          if (d !== '') setLabMatrixSize(Math.min(25, Math.max(17, Number(d))));
-                        }}
-                        onBlur={() => {
-                          const v = Math.min(25, Math.max(17, Number(labMatrixText) || 19));
-                          setLabMatrixSize(v);
-                          setLabMatrixText(String(v));
-                        }}
-                        style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', backgroundColor: '#ffffff', border: '1px solid #930089', color: '#581c87', boxSizing: 'border-box', fontWeight: 800 }}
-                      />
+                      <input type="text" inputMode="numeric" value={labMatrixText} onChange={(e) => { const d = e.target.value.replace(/\D/g, ''); setLabMatrixText(d); if (d !== '') setLabMatrixSize(Math.min(25, Math.max(17, Number(d)))); }} onBlur={() => { const v = Math.min(25, Math.max(17, Number(labMatrixText) || 19)); setLabMatrixSize(v); setLabMatrixText(String(v)); }} style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', backgroundColor: '#ffffff', border: '1px solid #930089', color: '#581c87', boxSizing: 'border-box', fontWeight: 800 }} />
                     </div>
                     <div>
                       <label style={{ fontSize: '0.7rem', color: '#a1a1aa' }}>Fixas (0 a 10)</label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={labFixedText}
-                        onChange={(e) => {
-                          const d = e.target.value.replace(/\D/g, '');
-                          setLabFixedText(d);
-                          if (d !== '') setLabFixedCount(Math.min(10, Math.max(0, Number(d))));
-                        }}
-                        onBlur={() => {
-                          const v = Math.min(10, Math.max(0, Number(labFixedText) || 0));
-                          setLabFixedCount(v);
-                          setLabFixedText(String(v));
-                        }}
-                        style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', backgroundColor: '#ffffff', border: '1px solid #930089', color: '#581c87', boxSizing: 'border-box', fontWeight: 800 }}
-                      />
+                      <input type="text" inputMode="numeric" value={labFixedText} onChange={(e) => { const d = e.target.value.replace(/\D/g, ''); setLabFixedText(d); if (d !== '') setLabFixedCount(Math.min(10, Math.max(0, Number(d)))); }} onBlur={() => { const v = Math.min(10, Math.max(0, Number(labFixedText) || 0)); setLabFixedCount(v); setLabFixedText(String(v)); }} style={{ width: '100%', padding: '0.45rem', borderRadius: '0.4rem', backgroundColor: '#ffffff', border: '1px solid #930089', color: '#581c87', boxSizing: 'border-box', fontWeight: 800 }} />
                     </div>
                   </div>
                 </>
               )}
             </div>
-
             <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem' }}>
                 <span>Dezenas por cartão:</span>
@@ -823,21 +882,7 @@ export default function LotoEngineApp() {
                   {sizeOptions.map((sz) => {
                     const unlocked = isAdmin || sz <= maxTicketSize;
                     return (
-                      <button
-                        key={sz}
-                        type="button"
-                        onClick={() => setTicketSize(sz)}
-                        style={{
-                          padding: '0.28rem 0.45rem',
-                          borderRadius: '0.35rem',
-                          border: ticketSize === sz ? '1.5px solid #e879f9' : '1px solid #3b1747',
-                          backgroundColor: ticketSize === sz ? '#930089' : '#09060d',
-                          color: unlocked ? '#fff' : '#a1a1aa',
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                        }}
-                      >
+                      <button key={sz} type="button" onClick={() => setTicketSize(sz)} style={{ padding: '0.28rem 0.45rem', borderRadius: '0.35rem', border: ticketSize === sz ? '1.5px solid #e879f9' : '1px solid #3b1747', backgroundColor: ticketSize === sz ? '#930089' : '#09060d', color: unlocked ? '#fff' : '#a1a1aa', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
                         {unlocked ? sz : `${sz}🔒`}
                       </button>
                     );
@@ -853,166 +898,53 @@ export default function LotoEngineApp() {
                 )}
               </div>
             </div>
+
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem', margin: '0.15rem 0' }}>
               {draws.length > 0 && (
-                <div
-                  style={{
-                    textAlign: 'center',
-                    fontSize: '0.68rem',
-                    fontWeight: 900,
-                    letterSpacing: '0.04em',
-                    padding: '0.22rem 0.75rem',
-                    borderRadius: '999px',
-                    backgroundColor: upcomingEngineState === 'CACA' ? '#fef3c7' : '#e0f2fe',
-                    border: upcomingEngineState === 'CACA' ? '1px solid #f59e0b' : '1px solid #38bdf8',
-                    color: upcomingEngineState === 'CACA' ? '#92400e' : '#075985',
-                  }}
-                >
-                  {upcomingEngineState === 'CACA'
-                    ? `🔥 MODO CAÇA ATIVO • ALVO #${nextContestNum}`
-                    : `🌊 MODO CRUZEIRO ATIVO • ALVO #${nextContestNum}`}
+                <div style={{ textAlign: 'center', fontSize: '0.68rem', fontWeight: 900, letterSpacing: '0.04em', padding: '0.22rem 0.75rem', borderRadius: '999px', backgroundColor: upcomingEngineState === 'CACA' ? '#fef3c7' : '#e0f2fe', border: upcomingEngineState === 'CACA' ? '1px solid #f59e0b' : '1px solid #38bdf8', color: upcomingEngineState === 'CACA' ? '#92400e' : '#075985' }}>
+                  {`🔥 ${liveAdvice.badgeLabel} • ALVO #${nextContestNum}`}
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={handleGenerate}
-                disabled={generating || draws.length === 0}
-                className={
-                  generating || draws.length === 0
-                    ? undefined
-                    : upcomingEngineState === 'CACA'
-                    ? 'btn-aura-caca'
-                    : 'btn-aura-cruzeiro'
-                }
-                style={{
-                  width: 'auto',
-                  minWidth: '235px',
-                  maxWidth: '92%',
-                  padding: '0.58rem 1.35rem',
-                  borderRadius: '999px',
-                  border: 'none',
-                  borderBottom:
-                    generating || draws.length === 0
-                      ? '4px solid #27272a'
-                      : upcomingEngineState === 'CACA'
-                      ? '4px solid #78350f'
-                      : '4px solid #0c4a6e',
-                  background: generating || draws.length === 0 ? '#52525b' : undefined,
-                  color: '#ffffff',
-                  fontSize: '0.86rem',
-                  fontWeight: 900,
-                  letterSpacing: '0.02em',
-                  cursor: generating || draws.length === 0 ? 'not-allowed' : 'pointer',
-                }}
-              >
-                {generating
-                  ? '⚙️ Processando Motor...'
-                  : draws.length === 0
-                  ? '⚠️ Aguardando sorteios'
-                  : isFreePlan
-                  ? '🔓 Liberar Geração (Ver Planos)'
-                  : `🚀 Gerar Bilhetes (${ticketCount}x • ${ticketSize} dez.)`}
+              <button type="button" onClick={handleGenerate} disabled={generating || draws.length === 0} className={generating || draws.length === 0 ? undefined : upcomingEngineState === 'CACA' ? 'btn-aura-caca' : 'btn-aura-cruzeiro'} style={{ width: 'auto', minWidth: '235px', maxWidth: '92%', padding: '0.58rem 1.35rem', borderRadius: '999px', border: 'none', borderBottom: generating || draws.length === 0 ? '4px solid #27272a' : upcomingEngineState === 'CACA' ? '4px solid #78350f' : '4px solid #0c4a6e', background: generating || draws.length === 0 ? '#52525b' : undefined, color: '#ffffff', fontSize: '0.86rem', fontWeight: 900, letterSpacing: '0.02em', cursor: generating || draws.length === 0 ? 'not-allowed' : 'pointer' }}>
+                {generating ? '⚙️ Processando Motor v5.0...' : draws.length === 0 ? '⚠️ Aguardando sorteios' : isFreePlan ? '🔓 Liberar Geração (Ver Planos)' : `🚀 Gerar Bilhetes (${ticketCount}x • ${ticketSize} dez.)`}
               </button>
             </div>
 
             <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem' }}>
                 <span>Cartões neste clique ({isFreePlan ? 'Assine' : `Máx: ${maxPerClick}`}):</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  disabled={isFreePlan}
-                  value={ticketCountText}
-                  onChange={(e) => {
-                    const digits = e.target.value.replace(/\D/g, '');
-                    setTicketCountText(digits);
-                    if (digits !== '') {
-                      setTicketCount(Math.max(1, Math.min(maxPerClick, Number(digits))));
-                    }
-                  }}
-                  onBlur={() => {
-                    const valid = Math.max(1, Math.min(maxPerClick, Number(ticketCountText) || 1));
-                    setTicketCount(valid);
-                    setTicketCountText(String(valid));
-                  }}
-                  style={{ width: '3.8rem', padding: '0.32rem', borderRadius: '0.4rem', border: '1.5px solid #930089', backgroundColor: '#ffffff', color: '#581c87', textAlign: 'center', fontSize: '0.86rem', fontWeight: 800 }}
-                />
+                <input type="text" inputMode="numeric" disabled={isFreePlan} value={ticketCountText} onChange={(e) => { const digits = e.target.value.replace(/\D/g, ''); setTicketCountText(digits); if (digits !== '') setTicketCount(Math.max(1, Math.min(maxPerClick, Number(digits)))); }} onBlur={() => { const valid = Math.max(1, Math.min(maxPerClick, Number(ticketCountText) || 1)); setTicketCount(valid); setTicketCountText(String(valid)); }} style={{ width: '3.8rem', padding: '0.32rem', borderRadius: '0.4rem', border: '1.5px solid #930089', backgroundColor: '#ffffff', color: '#581c87', textAlign: 'center', fontSize: '0.86rem', fontWeight: 800 }} />
               </div>
 
               {isMirrorOptionalRange && (
                 <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.55rem 0.65rem', borderRadius: '0.5rem', backgroundColor: mirrorActiveForBatch ? '#e0f2fe' : '#faf5ff', border: mirrorActiveForBatch ? '1.5px solid #38bdf8' : '1px solid #d8b4fe', fontSize: '0.74rem', cursor: elasticUnlocked ? 'pointer' : 'not-allowed' }}>
                   <div>
-                    <strong style={{ color: '#0369a1', display: 'block' }}>
-                      {elasticUnlocked
-                        ? '🪞 Ativar Escudo Espelho Invertido (ei) neste lote'
-                        : '🔒 Escudo Espelho Invertido (ei) — Semestral+'}
-                    </strong>
-                    <span style={{ color: '#3f3f46', fontSize: '0.68rem' }}>
-                      Opcional de 6 a 14 bilhetes (protege {Math.max(1, Math.floor(ticketCount * mirrorRatioForPreview))} cartão(ões) finais; automático em ≥ 15).
-                    </span>
+                    <strong style={{ color: '#0369a1', display: 'block' }}>{elasticUnlocked ? '🪞 Ativar Escudo Espelho Invertido (ei) neste lote' : '🔒 Escudo Espelho Invertido (ei) — Semestral+'}</strong>
+                    <span style={{ color: '#3f3f46', fontSize: '0.68rem' }}>Opcional de 6 a 14 bilhetes (protege {Math.max(1, Math.floor(ticketCount * mirrorRatioForPreview))} cartão(ões) finais; automático em ≥ 15).</span>
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={elasticUnlocked && useMirrorShield}
-                    onChange={(e) => {
-                      if (!elasticUnlocked) {
-                        setShowPlanModal(true);
-                        return;
-                      }
-                      setUseMirrorShield(e.target.checked);
-                    }}
-                    style={{ width: '1.15rem', height: '1.15rem', accentColor: '#0284c7', flexShrink: 0, marginLeft: '0.5rem' }}
-                  />
+                  <input type="checkbox" checked={elasticUnlocked && useMirrorShield} onChange={(e) => { if (!elasticUnlocked) { setShowPlanModal(true); return; } setUseMirrorShield(e.target.checked); }} style={{ width: '1.15rem', height: '1.15rem', accentColor: '#0284c7', flexShrink: 0, marginLeft: '0.5rem' }} />
                 </label>
               )}
 
               {isMirrorAutoRange && (
                 <div style={{ padding: '0.55rem 0.65rem', borderRadius: '0.5rem', backgroundColor: '#e0f2fe', border: '1px solid #38bdf8', fontSize: '0.72rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ color: '#0369a1' }}>
-                      🪞 Escudo Espelho Invertido (ei): ATIVO AUTOMÁTICO ({mirrorProtectedCount} cartões)
-                    </strong>
-                    <button
-                      type="button"
-                      onClick={() => setShowMirrorInfo(!showMirrorInfo)}
-                      style={{ background: 'none', border: '1px solid #930089', borderRadius: '999px', padding: '0.1rem 0.45rem', color: '#6b21a8', fontSize: '0.66rem', fontWeight: 800, cursor: 'pointer' }}
-                    >
-                      {showMirrorInfo ? 'Fechar' : '? Como funciona'}
-                    </button>
+                    <strong style={{ color: '#0369a1' }}>🪞 Escudo Espelho Invertido (ei): ATIVO AUTOMÁTICO ({mirrorProtectedCount} cartões)</strong>
+                    <button type="button" onClick={() => setShowMirrorInfo(!showMirrorInfo)} style={{ background: 'none', border: '1px solid #930089', borderRadius: '999px', padding: '0.1rem 0.45rem', color: '#6b21a8', fontSize: '0.66rem', fontWeight: 800, cursor: 'pointer' }}>{showMirrorInfo ? 'Fechar' : '? Como funciona'}</button>
                   </div>
-                  {showMirrorInfo && (
-                    <p style={{ margin: '0.4rem 0 0 0', color: '#27272a', lineHeight: 1.4 }}>
-                      A partir de <strong>15 cartões</strong> no Elástico (30% finais) ou no Puro/Sniper (20% finais), o motor substitui as 2 variáveis mais fracas pelas 2 melhores da borda de exclusão, blindando o lote contra zebras.
-                    </p>
-                  )}
+                  {showMirrorInfo && <p style={{ margin: '0.4rem 0 0 0', color: '#27272a', lineHeight: 1.4 }}>A partir de <strong>15 cartões</strong>, o motor insere as 2 melhores dezenas da borda de exclusão nos cartões finais, blindando o lote contra zebras.</p>}
                 </div>
               )}
 
               <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '0.5rem', borderTop: '1px solid #2e1538', fontSize: '0.78rem', cursor: canDiversifyBolao ? 'pointer' : 'not-allowed', opacity: canDiversifyBolao ? 1 : 0.72 }}>
                 <div>
-                  <strong style={{ color: '#f0abfc', display: 'block' }}>
-                    {canDiversifyBolao ? '🛡️ Diversificar Lotes Múltiplos (Bolão)' : '🔒 Diversificar Lotes Múltiplos (Semestral+)'}
-                  </strong>
-                  <span style={{ color: '#a1a1aa', fontSize: '0.68rem' }}>
-                    Mantém as térmicas principais e rotaciona fixas de borda a partir do 2º lote no mesmo concurso.
-                  </span>
+                  <strong style={{ color: '#f0abfc', display: 'block' }}>{canDiversifyBolao ? '🛡️ Diversificar Lotes Múltiplos (Bolão)' : '🔒 Diversificar Lotes Múltiplos (Semestral+)'}</strong>
+                  <span style={{ color: '#a1a1aa', fontSize: '0.68rem' }}>Mantém as térmicas principais e rotaciona fixas de borda a partir do 2º lote no mesmo concurso.</span>
                 </div>
-                <input
-                  type="checkbox"
-                  checked={canDiversifyBolao && diversifyBolao}
-                  onChange={(e) => {
-                    if (!canDiversifyBolao) {
-                      setShowPlanModal(true);
-                      return;
-                    }
-                    setDiversifyBolao(e.target.checked);
-                  }}
-                  style={{ width: '1.15rem', height: '1.15rem', accentColor: '#930089', flexShrink: 0, marginLeft: '0.5rem' }}
-                />
+                <input type="checkbox" checked={canDiversifyBolao && diversifyBolao} onChange={(e) => { if (!canDiversifyBolao) { setShowPlanModal(true); return; } setDiversifyBolao(e.target.checked); }} style={{ width: '1.15rem', height: '1.15rem', accentColor: '#930089', flexShrink: 0, marginLeft: '0.5rem' }} />
               </label>
             </div>
-
             {canUseLedger && (
               <ExternalTicketBox
                 key={mode}
@@ -1025,22 +957,14 @@ export default function LotoEngineApp() {
             )}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
-              <button
-                type="button"
-                disabled={backtestLoading || draws.length < 13}
-                onClick={handleRunBacktest}
-                style={{ padding: '0.6rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #930089', backgroundColor: '#ffffff', color: '#6b21a8', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
-              >
+              <button type="button" disabled={backtestLoading || draws.length < 13} onClick={handleRunBacktest} style={{ padding: '0.6rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #930089', backgroundColor: '#ffffff', color: '#6b21a8', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}>
                 {backtestLoading ? '⏳ Simulando...' : '🧪 Backtest Cego (10)'}
               </button>
-              <button
-                type="button"
-                onClick={() => setShowQuickChecker(true)}
-                style={{ padding: '0.6rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #16a34a', backgroundColor: '#f0fdf4', color: '#15803d', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
-              >
+              <button type="button" onClick={() => setShowQuickChecker(true)} style={{ padding: '0.6rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #16a34a', backgroundColor: '#f0fdf4', color: '#15803d', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}>
                 ✅ Conferir Bilhetes
               </button>
             </div>
+
             {backtestData && (
               <div style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#ffffff', border: '1.5px solid #930089', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1063,7 +987,7 @@ export default function LotoEngineApp() {
                 </div>
                 <div style={{ maxHeight: '140px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                   {backtestData.rounds.map((r) => (
-                    <div key={r.contestNumber} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.3rem 0.5rem', borderRadius: '0.35rem', backgroundColor: '#faf5ff', fontSize: '0.7rem' }}>
+                    <div key={r.contestNumber} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.3rem 0.5rem', borderRadius: '0.35rem', backgroundColor: '#faf5ff', fontSize: '0.7rem', color: '#18181b' }}>
                       <span><strong>#{r.contestNumber}</strong> ({r.state})</span>
                       <span>Matriz: <strong>{r.matrixHits}/15</strong> • Melhor: <strong style={{ color: r.bestTicketHits >= 11 ? '#15803d' : '#3f3f46' }}>{r.bestTicketHits} pts</strong></span>
                     </div>
@@ -1075,10 +999,7 @@ export default function LotoEngineApp() {
             {genError && <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#fee2e2', border: '1px solid #fca5a5', color: '#b91c1c', fontSize: '0.85rem', fontWeight: 700 }}>❌ {genError}</div>}
 
             {currentResult && (
-              <div
-                ref={resultsAnchorRef}
-                style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', scrollMarginTop: '4.5rem' }}
-              >
+              <div ref={resultsAnchorRef} style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', scrollMarginTop: '4.5rem' }}>
                 <div style={{ padding: '0.95rem', borderRadius: '0.85rem', backgroundColor: '#120d18', border: '1.5px solid #930089', display: 'flex', flexDirection: 'column', gap: '0.6rem', fontSize: '0.78rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem' }}>
                     <span style={{ fontSize: '0.74rem', color: '#d8b4fe', fontWeight: 700 }}>
@@ -1090,87 +1011,18 @@ export default function LotoEngineApp() {
                       </span>
                     )}
                   </div>
+
                   {currentResult.entryAdvisory && (
-                    <div
-                      style={{
-                        padding: '0.65rem',
-                        borderRadius: '0.55rem',
-                        backgroundColor:
-                          currentResult.entryAdvisory.statusLevel === 'MAX_ATTACK' ||
-                          currentResult.entryAdvisory.statusLevel === 'GO' ||
-                          currentResult.entryAdvisory.statusLevel === 'STRONG'
-                            ? '#f0fdf4'
-                            : currentResult.entryAdvisory.statusLevel === 'STOP' ||
-                              currentResult.entryAdvisory.statusLevel === 'SHIELD'
-                            ? '#fef2f2'
-                            : '#fefce8',
-                        border:
-                          currentResult.entryAdvisory.statusLevel === 'MAX_ATTACK' ||
-                          currentResult.entryAdvisory.statusLevel === 'GO' ||
-                          currentResult.entryAdvisory.statusLevel === 'STRONG'
-                            ? '1.5px solid #16a34a'
-                            : currentResult.entryAdvisory.statusLevel === 'STOP' ||
-                              currentResult.entryAdvisory.statusLevel === 'SHIELD'
-                            ? '1.5px solid #f87171'
-                            : '1.5px solid #facc15',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.28rem',
-                      }}
-                    >
+                    <div style={{ padding: '0.65rem', borderRadius: '0.55rem', backgroundColor: currentResult.entryAdvisory.statusLevel === 'MAX_ATTACK' || currentResult.entryAdvisory.statusLevel === 'GO' || currentResult.entryAdvisory.statusLevel === 'STRONG' ? '#f0fdf4' : currentResult.entryAdvisory.statusLevel === 'STOP' || currentResult.entryAdvisory.statusLevel === 'SHIELD' ? '#fef2f2' : '#fefce8', border: currentResult.entryAdvisory.statusLevel === 'MAX_ATTACK' || currentResult.entryAdvisory.statusLevel === 'GO' || currentResult.entryAdvisory.statusLevel === 'STRONG' ? '1.5px solid #16a34a' : currentResult.entryAdvisory.statusLevel === 'STOP' || currentResult.entryAdvisory.statusLevel === 'SHIELD' ? '1.5px solid #f87171' : '1.5px solid #facc15', display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: '0.76rem', color: '#18181b' }}>
-                          {currentResult.entryAdvisory.headline}
-                        </strong>
+                        <strong style={{ fontSize: '0.76rem', color: '#18181b' }}>{currentResult.entryAdvisory.headline}</strong>
                         <span style={{ fontSize: '0.66rem', fontWeight: 800, backgroundColor: '#ffffff', border: '1px solid #d8b4fe', color: '#6b21a8', padding: '0.12rem 0.45rem', borderRadius: '999px' }}>
                           Índice {currentResult.entryAdvisory.opportunityIndex}% • EV {currentResult.entryAdvisory.totalEvPercent}%
                         </span>
                       </div>
-                      <span style={{ fontSize: '0.7rem', color: '#27272a', lineHeight: 1.4 }}>
-                        {currentResult.entryAdvisory.actionMessage}
-                      </span>
+                      <span style={{ fontSize: '0.7rem', color: '#27272a', lineHeight: 1.4 }}>{currentResult.entryAdvisory.actionMessage}</span>
                     </div>
                   )}
-
-                  {currentResult.analysis.bankrollSensor && (
-                    <div
-                      style={{
-                        padding: '0.6rem',
-                        borderRadius: '0.55rem',
-                        backgroundColor:
-                          currentResult.analysis.bankrollSensor.signal === 'GREEN'
-                            ? '#f0fdf4'
-                            : currentResult.analysis.bankrollSensor.signal === 'BLUE'
-                            ? '#eff6ff'
-                            : '#fefce8',
-                        border:
-                          currentResult.analysis.bankrollSensor.signal === 'GREEN'
-                            ? '1px solid #86efac'
-                            : currentResult.analysis.bankrollSensor.signal === 'BLUE'
-                            ? '1px solid #93c5fd'
-                            : '1px solid #facc15',
-                      }}
-                    >
-                      <strong
-                        style={{
-                          display: 'block',
-                          fontSize: '0.76rem',
-                          color:
-                            currentResult.analysis.bankrollSensor.signal === 'GREEN'
-                              ? '#15803d'
-                              : currentResult.analysis.bankrollSensor.signal === 'BLUE'
-                              ? '#1d4ed8'
-                              : '#854d0e',
-                        }}
-                      >
-                        {currentResult.analysis.bankrollSensor.title}
-                      </strong>
-                      <span style={{ fontSize: '0.7rem', color: '#27272a' }}>
-                        {currentResult.analysis.bankrollSensor.recommendation}
-                      </span>
-                    </div>
-                  )}
-
                   {currentResult.analysis.eiNumbers && currentResult.analysis.eiNumbers.length > 0 && (
                     <div><strong style={{ color: '#38bdf8' }}>Termo ei ({currentResult.analysis.eiNumbers.length}): </strong>{currentResult.analysis.eiNumbers.map(pad2).join(' - ')}</div>
                   )}
@@ -1188,16 +1040,16 @@ export default function LotoEngineApp() {
                   )}
                   <div><strong style={{ color: '#f87171' }}>Excluídas ({currentResult.analysis.excluded6.length}): </strong>{currentResult.analysis.excluded6.map(pad2).join(' - ')}</div>
                   {currentResult.analysis.anomalySummary && (
-                 <div style={{ paddingTop: '0.35rem', borderTop: '1px solid #e9d5ff', fontSize: '0.72rem', color: '#581c87' }}>
-                   <strong>🧬 Assinatura Orgânica: </strong>
-                   {currentResult.analysis.anomalySummary.exclusionPattern} •{' '}
-                   {currentResult.analysis.anomalySummary.ticketBlocks.join(' | ')}
-                 </div>
-               )}
-                                    {currentResult.analysis.lotQuality && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem', paddingTop: '0.35rem', borderTop: '1px solid #3b1747', fontSize: '0.72rem' }}>
-                      <strong style={{ color: currentResult.analysis.lotQuality.score >= 9.5 ? '#4ade80' : '#fbbf24' }}>
-                        🏅 Qualidade Auditada do Lote: {currentResult.analysis.lotQuality.score.toFixed(1)} / 10.0
+                    <div style={{ paddingTop: '0.35rem', borderTop: '1px solid #3b1747', fontSize: '0.72rem', color: '#e9d5ff' }}>
+                      <strong>🧬 Assinatura v5.0: </strong>
+                      {currentResult.analysis.anomalySummary.exclusionPattern} •{' '}
+                      {currentResult.analysis.anomalySummary.ticketBlocks.join(' | ')}
+                    </div>
+                  )}
+                  {currentResult.analysis.lotQuality && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem', paddingTop: '0.4rem', borderTop: '1px solid #3b1747', fontSize: '0.72rem' }}>
+                      <strong style={{ color: currentResult.analysis.lotQuality.score === 10.0 ? '#4ade80' : '#fbbf24' }}>
+                        🏅 Auditoria Engine v5.0: {currentResult.analysis.lotQuality.score.toFixed(1)} / 10.0 • Hamming ≥ 3 • Cruzadores L×C Ativos
                       </strong>
                       {currentResult.analysis.lotQuality.warnings.length > 0 && (
                         <span style={{ color: '#fca5a5', fontSize: '0.68rem' }}>
@@ -1206,11 +1058,10 @@ export default function LotoEngineApp() {
                       )}
                     </div>
                   )}
-
                 </div>
+
                 {currentResult.tickets.length > 0 && (() => {
                   const mirrorSet = new Set(currentResult.analysis.mirrorCardIndices || []);
-
                   return (
                     <>
                       <ExportBar
@@ -1224,20 +1075,10 @@ export default function LotoEngineApp() {
                         savingSelected={savingSelected}
                         onSaveSelected={handleSaveSelectedToLedger}
                       />
-
-                      {copiedMsg && <div style={{ textAlign: 'center', fontSize: '0.8rem', color: '#15803d', fontWeight: 700 }}>{copiedMsg}</div>}
-
+                      {copiedMsg && <div style={{ textAlign: 'center', fontSize: '0.8rem', color: '#4ade80', fontWeight: 700 }}>{copiedMsg}</div>}
                       {currentResult.tickets.map((t, idx) => (
-                        <TicketCard
-                          key={`${idx}-${t.join('-')}`}
-                          index={idx}
-                          ticket={t}
-                          fixedNumbers={currentResult.analysis.fixedNumbers}
-                          isMirrorCard={mirrorSet.has(idx)}
-                          onRemove={() => handleRemoveGeneratedTicket(idx)}
-                        />
+                        <TicketCard key={`${idx}-${t.join('-')}`} index={idx} ticket={t} fixedNumbers={currentResult.analysis.fixedNumbers} isMirrorCard={mirrorSet.has(idx)} onRemove={() => handleRemoveGeneratedTicket(idx)} />
                       ))}
-
                       <ExportBar
                         tickets={currentResult.tickets}
                         targetContest={currentResult.analysis.targetContestNumber}
@@ -1257,7 +1098,7 @@ export default function LotoEngineApp() {
           </div>
         )}
 
-                {tab === 'caixa' && (
+        {tab === 'caixa' && (
           <LedgerTab
             canUseLedger={canUseLedger}
             onOpenPlans={() => setShowPlanModal(true)}
@@ -1275,7 +1116,6 @@ export default function LotoEngineApp() {
           />
         )}
 
-
         {tab === 'sorteios' && (
           <DrawsTab
             isAdmin={isAdmin}
@@ -1286,19 +1126,13 @@ export default function LotoEngineApp() {
           />
         )}
 
-        <footer style={{ marginTop: '1.75rem', paddingTop: '0.9rem', borderTop: '1px solid #d8b4fe', textAlign: 'center', fontSize: '0.72rem', color: '#52525b', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+        <footer style={{ marginTop: '1.75rem', paddingTop: '0.9rem', borderTop: '1px solid #d8b4fe', textAlign: 'center', fontSize: '0.72rem', color: '#a1a1aa', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
           <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <button type="button" onClick={() => setLegalTab('terms')} style={{ background: 'none', border: 'none', color: '#6b21a8', textDecoration: 'underline', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}>
-              Termos de Uso
-            </button>
+            <button type="button" onClick={() => setLegalTab('terms')} style={{ background: 'none', border: 'none', color: '#e879f9', textDecoration: 'underline', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}>Termos de Uso</button>
             <span>•</span>
-            <button type="button" onClick={() => setLegalTab('responsible')} style={{ background: 'none', border: 'none', color: '#b45309', textDecoration: 'underline', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}>
-              🔞 Jogo Responsável (+18)
-            </button>
+            <button type="button" onClick={() => setLegalTab('responsible')} style={{ background: 'none', border: 'none', color: '#fbbf24', textDecoration: 'underline', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}>🔞 Jogo Responsável (+18)</button>
             <span>•</span>
-            <button type="button" onClick={() => setLegalTab('privacy')} style={{ background: 'none', border: 'none', color: '#6b21a8', textDecoration: 'underline', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}>
-              Privacidade
-            </button>
+            <button type="button" onClick={() => setLegalTab('privacy')} style={{ background: 'none', border: 'none', color: '#e879f9', textDecoration: 'underline', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}>Privacidade</button>
           </div>
           <p style={{ margin: 0, fontSize: '0.66rem', color: '#71717a', lineHeight: 1.4 }}>
             Ferramenta independente de análise estatística e combinatória. Não possui vínculo com a Caixa Econômica Federal e não garante premiações futuras. Proibido para menores de 18 anos.

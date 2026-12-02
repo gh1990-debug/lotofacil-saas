@@ -5,6 +5,7 @@ import {
   getHammingDistance,
   getRow,
   getSpatialCrossersCount,
+  PRIMES_SET,
 } from './core';
 import { NumberMetrics, Regime5 } from './types';
 
@@ -16,65 +17,70 @@ export interface TicketFilterSpec {
   allowRun5: boolean;
 }
 
-export function isStructurallyValidCard(
-  card: number[],
-  lastDrawSet: Set<number>,
-  spec: TicketFilterSpec,
-  softFallback: boolean
-): boolean {
-  if (card.length !== 15) return false;
-
-  let sum = 0;
-  let odd = 0;
-  let frame = 0;
-  let rep = 0;
+export function getMaxConsecutive(ticket: number[]): number {
   let maxRun = 1;
-  let curRun = 1;
-  const rows = Array.of(0, 0, 0, 0, 0);
-  const cols = Array.of(0, 0, 0, 0, 0);
-
-  for (let i = 0; i < card.length; i++) {
-    const n = card.at(i)!;
-    sum += n;
-    if (n % 2 !== 0) odd++;
-    if (FRAME_SET.has(n)) frame++;
-    if (lastDrawSet.has(n)) rep++;
-    rows[getRow(n)]++;
-    cols[getCol(n)]++;
-
-    if (i > 0) {
-      if (n === card.at(i - 1)! + 1) {
-        curRun++;
-        if (curRun > maxRun) maxRun = curRun;
-      } else {
-        curRun = 1;
-      }
+  let curr = 1;
+  for (let i = 1; i < ticket.length; i++) {
+    if (ticket[i] === ticket[i - 1] + 1) {
+      curr++;
+      if (curr > maxRun) maxRun = curr;
+    } else {
+      curr = 1;
     }
   }
+  return maxRun;
+}
 
-  if (sum < 168 || sum > 225) return false;
-  if (frame < 8 || frame > 11) return false;
-  if (rep < spec.minRepeat || rep > spec.maxRepeat) return false;
+export function isStructurallyValidCard(
+  ticket: number[],
+  lastDrawSet: Set<number>,
+  spec: TicketFilterSpec,
+  softFallback = false
+): boolean {
+  if (ticket.length !== 15) return false;
 
-  const maxAllowedRun = spec.allowRun5 ? 5 : 4;
-  if (maxRun > maxAllowedRun) return false;
+  // Hard Limit: sequências consecutivas obrigatórias entre 3 e 6 (nunca relaxar 7+ no Soft Fallback)
+  const maxRun = getMaxConsecutive(ticket);
+  if (maxRun < 3 || maxRun > 6) return false;
 
-  if (rows.some((r) => r === 5) || cols.some((c) => c === 5)) return false;
-
+  const odd = ticket.filter((n) => n % 2 !== 0).length;
   if (spec.requireAsymmetry) {
     if (odd !== 9 && odd !== 6) return false;
-  } else {
-    if (odd !== 7 && odd !== 8) return false;
+  } else if (odd !== 7 && odd !== 8) {
+    return false;
   }
 
-  const spatial = getSpatialCrossersCount(card);
-  const reqCross = softFallback
-    ? Math.max(5, spec.targetCrossers - 1)
-    : spec.targetCrossers;
-  const reqCol = softFallback ? 3 : 4;
+  const frame = ticket.filter((n) => FRAME_SET.has(n)).length;
+  if (frame < 8 || frame > 11) return false;
 
-  if (spatial.crossers < reqCross) return false;
-  if (spatial.maxCol < reqCol) return false;
+  const sum = ticket.reduce((a, b) => a + b, 0);
+  if (sum < 168 || sum > 225) return false;
+
+  const primes = ticket.filter((n) => PRIMES_SET.has(n)).length;
+  if (primes < 3 || primes > 8) return false;
+
+  const rowCounts = Array.of(0, 0, 0, 0, 0);
+  const colCounts = Array.of(0, 0, 0, 0, 0);
+  for (const n of ticket) {
+    rowCounts[getRow(n)]++;
+    colCounts[getCol(n)]++;
+  }
+  if (rowCounts.some((c) => c === 0 || c === 5)) return false;
+  if (colCounts.some((c) => c === 0 || c === 5)) return false;
+
+  if (!spec.allowRun5 && maxRun >= 5) return false;
+
+  const rep = ticket.filter((n) => lastDrawSet.has(n)).length;
+  if (rep < spec.minRepeat || rep > spec.maxRepeat) return false;
+
+  const { crossers, maxCol } = getSpatialCrossersCount(ticket);
+  const minCrossers = softFallback
+    ? Math.max(4, spec.targetCrossers - 1)
+    : spec.targetCrossers;
+  const minMaxCol = softFallback ? 3 : 4;
+
+  if (crossers < minCrossers) return false;
+  if (maxCol < minMaxCol) return false;
 
   return true;
 }
@@ -92,164 +98,149 @@ export function enforceTailEiContainment(
     return { tickets, mirrorCardIndices: [] };
   }
 
-  const fixedSet = new Set(fixedNumbers);
   const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
-  const maxVarCap = Math.max(2, Math.floor(0.8 * K));
-  const ei1 = eiNumbers.at(0)!;
-  const ei2 = eiNumbers.at(1)!;
-  const result = tickets.map((t) => [...t].sort((a, b) => a - b));
-  const mirrorCardIndices: number[] = [];
+  const fixedSet = new Set(fixedNumbers);
+  const [ei1, ei2] = eiNumbers;
+  const tailIndices = Array.of(K - 2, K - 1);
+  const updated = tickets.map((t) => [...t]);
+  const appliedIndices: number[] = [];
 
-  const freqWithout = (num: number, skipIdx: number): number => {
-    let count = 0;
-    for (let idx = 0; idx < result.length; idx++) {
-      if (idx !== skipIdx && result.at(idx)!.includes(num)) count++;
+  for (const idx of tailIndices) {
+    const baseCard = [...updated.at(idx)!];
+    const neededEi = [ei1, ei2].filter((n) => !baseCard.includes(n));
+    if (neededEi.length === 0) {
+      appliedIndices.push(idx);
+      continue;
     }
-    return count;
-  };
 
-  for (let tailIdx = K - 2; tailIdx < K; tailIdx++) {
-    const base = result.at(tailIdx)!;
-    const removable = base
+    const removable = baseCard
       .filter((n) => !fixedSet.has(n) && n !== ei1 && n !== ei2)
-      .sort((a, b) => {
-        const fDiff = freqWithout(b, tailIdx) - freqWithout(a, tailIdx);
-        if (fDiff !== 0) return fDiff;
-        return (scoreMap.get(a) || 0) - (scoreMap.get(b) || 0);
-      });
+      .sort((a, b) => (scoreMap.get(a) || 0) - (scoreMap.get(b) || 0));
 
-    let applied = false;
-    for (let i = 0; i < Math.min(7, removable.length - 1) && !applied; i++) {
-      for (let j = i + 1; j < Math.min(8, removable.length) && !applied; j++) {
-        const d1 = removable.at(i)!;
-        const d2 = removable.at(j)!;
-        const cand = base
-          .filter((n) => n !== d1 && n !== d2 && n !== ei1 && n !== ei2)
-          .concat(Array.of(ei1, ei2))
+    let bestCandidate: number[] | null = null;
+    const maxTry = Math.min(8, removable.length);
+
+    for (let i = 0; i < maxTry; i++) {
+      for (let j = i + 1; j < maxTry; j++) {
+        const dropA = removable.at(i)!;
+        const dropB = removable.at(j)!;
+        const nextCard = baseCard
+          .filter((n) => n !== dropA && n !== dropB)
+          .concat(neededEi)
           .sort((a, b) => a - b);
 
-        if (cand.length !== 15) continue;
-        const sum = cand.reduce((a, b) => a + b, 0);
-        const frame = cand.filter((n) => FRAME_SET.has(n)).length;
-        const odd = cand.filter((n) => n % 2 !== 0).length;
-        if (sum < 168 || sum > 225 || frame < 8 || frame > 11 || odd < 6 || odd > 9) {
-          continue;
-        }
+        if (nextCard.length !== 15) continue;
 
-        let hammingOk = true;
-        for (let other = 0; other < result.length; other++) {
-          if (other !== tailIdx && getHammingDistance(cand, result.at(other)!) < 3) {
-            hammingOk = false;
-            break;
-          }
-        }
-        if (!hammingOk) continue;
+        const maxRun = getMaxConsecutive(nextCard);
+        if (maxRun < 3 || maxRun > 6) continue;
 
-        let capOk = true;
-        for (const n of cand) {
-          if (!fixedSet.has(n) && freqWithout(n, tailIdx) + 1 > maxVarCap) {
-            capOk = false;
-            break;
-          }
-        }
-        if (!capOk) continue;
+        const sum = nextCard.reduce((a, b) => a + b, 0);
+        const frame = nextCard.filter((n) => FRAME_SET.has(n)).length;
+        const odd = nextCard.filter((n) => n % 2 !== 0).length;
+        const rep = nextCard.filter((n) => lastDrawSet.has(n)).length;
 
-        if (regime === 'CAÇA' && lastDrawSet.size > 0) {
-          // Mantém sanidade mesmo com borda ei
+        if (sum < 168 || sum > 225) continue;
+        if (frame < 8 || frame > 11) continue;
+        if (odd < 6 || odd > 9) continue;
+        if (regime !== 'CAÇA-RESSACA' && (rep < 7 || rep > 12)) continue;
+
+        const otherCards = updated.filter((_, oIdx) => oIdx !== idx);
+        const minH = Math.min(
+          ...otherCards.map((o) => getHammingDistance(nextCard, o))
+        );
+        if (minH >= 3) {
+          bestCandidate = nextCard;
+          break;
         }
-        result[tailIdx] = cand;
-        mirrorCardIndices.push(tailIdx);
-        applied = true;
       }
+      if (bestCandidate) break;
+    }
+
+    if (bestCandidate) {
+      updated[idx] = bestCandidate;
+      appliedIndices.push(idx);
     }
   }
 
-  return { tickets: result, mirrorCardIndices };
+  return { tickets: updated, mirrorCardIndices: appliedIndices };
 }
+
 export function balanceAntiMonopolyCap(
   tickets: number[][],
-  matrix: number[],
+  matrix19: number[],
   fixedNumbers: number[],
   metricsDesc: NumberMetrics[],
   seed: number
 ): number[][] {
   const K = tickets.length;
-  if (K < 4) {
-    return tickets.map((t) => [...t].sort((a, b) => a - b));
-  }
+  if (K < 4) return tickets;
 
-  const maxAllowed = Math.max(2, Math.floor(0.8 * K));
+  const maxCap = Math.max(2, Math.floor(0.8 * K));
   const fixedSet = new Set(fixedNumbers);
   const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
   const rng = createMulberry32(seed);
-  const result = tickets.map((t) => [...t].sort((a, b) => a - b));
+  const updated = tickets.map((t) => [...t]);
 
-  const sortedMatrix = [...matrix].sort(
-    (a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0) || a - b
-  );
-
-  const getFreq = (num: number): number => {
-    let c = 0;
-    for (const card of result) {
-      if (card.includes(num)) c++;
-    }
-    return c;
-  };
-
-  for (let idx = K - 1; idx >= 0; idx--) {
-    let changed = true;
-    let guard = 0;
-    while (changed && guard < 18) {
-      guard++;
-      changed = false;
-      const curr = result.at(idx)!;
-      const overNums = curr
-        .filter((d) => !fixedSet.has(d) && getFreq(d) > maxAllowed)
-        .sort((a, b) => (scoreMap.get(a) || 0) - (scoreMap.get(b) || 0));
-
-      if (overNums.length === 0) break;
-
-      for (const dropNum of overNums) {
-        const candidates = sortedMatrix.filter(
-          (n) => !curr.includes(n) && getFreq(n) < maxAllowed
-        );
-        // Pequena rotação determinística para evitar colisão
-        const rot = candidates.length > 1 ? Math.floor(rng() * Math.min(3, candidates.length)) : 0;
-        const orderedCands =
-          rot > 0 ? [...candidates.slice(rot), ...candidates.slice(0, rot)] : candidates;
-
-        let replaced = false;
-        for (const candNum of orderedCands) {
-          const nextCard = curr
-            .filter((n) => n !== dropNum)
-            .concat(Array.of(candNum))
-            .sort((a, b) => a - b);
-
-          const sum = nextCard.reduce((a, b) => a + b, 0);
-          const frame = nextCard.filter((n) => FRAME_SET.has(n)).length;
-          const odd = nextCard.filter((n) => n % 2 !== 0).length;
-          if (sum < 168 || sum > 225 || frame < 8 || frame > 11 || odd < 6 || odd > 9) {
-            continue;
-          }
-
-          let hammingOk = true;
-          for (let other = 0; other < K; other++) {
-            if (other !== idx && getHammingDistance(nextCard, result.at(other)!) < 3) {
-              hammingOk = false;
-              break;
-            }
-          }
-          if (!hammingOk) continue;
-
-          result[idx] = nextCard;
-          changed = true;
-          replaced = true;
-          break;
-        }
-        if (replaced) break;
+  for (let pass = 0; pass < 40; pass++) {
+    const counts = new Map<number, number>();
+    for (const card of updated) {
+      for (const n of card) {
+        if (!fixedSet.has(n)) counts.set(n, (counts.get(n) || 0) + 1);
       }
     }
+
+    const overEntry = Array.from(counts.entries()).find(([, c]) => c > maxCap);
+    if (!overEntry) break;
+
+    const [overNum] = overEntry;
+    const underPool = matrix19
+      .filter((n) => !fixedSet.has(n) && (counts.get(n) || 0) < maxCap - 1)
+      .sort(
+        (a, b) =>
+          (counts.get(a) || 0) - (counts.get(b) || 0) ||
+          (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0)
+      );
+
+    if (underPool.length === 0) break;
+
+    const candidateCardIndices = updated
+      .map((card, idx) => ({ card, idx }))
+      .filter(({ card }) => card.includes(overNum))
+      .sort(() => rng() - 0.5);
+
+    let swapped = false;
+    for (const { idx } of candidateCardIndices) {
+      const card = updated.at(idx)!;
+      for (const repNum of underPool) {
+        if (card.includes(repNum)) continue;
+        const nextCard = card
+          .map((n) => (n === overNum ? repNum : n))
+          .sort((a, b) => a - b);
+
+        const maxRun = getMaxConsecutive(nextCard);
+        if (maxRun < 3 || maxRun > 6) continue;
+
+        const sum = nextCard.reduce((a, b) => a + b, 0);
+        const frame = nextCard.filter((n) => FRAME_SET.has(n)).length;
+        const odd = nextCard.filter((n) => n % 2 !== 0).length;
+        if (sum < 168 || sum > 225 || frame < 8 || frame > 11 || odd < 6 || odd > 9) {
+          continue;
+        }
+
+        const otherCards = updated.filter((_, oIdx) => oIdx !== idx);
+        const minH = Math.min(
+          ...otherCards.map((o) => getHammingDistance(nextCard, o))
+        );
+        if (minH >= 3) {
+          updated[idx] = nextCard;
+          swapped = true;
+          break;
+        }
+      }
+      if (swapped) break;
+    }
+    if (!swapped) break;
   }
 
-  return result.map((card) => [...card].sort((a, b) => a - b));
+  return updated;
 }

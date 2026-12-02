@@ -360,16 +360,24 @@ export default function LotoEngineApp() {
       setGenerating(false);
     }
   }
-  async function handleRunBacktest() {
+    async function handleRunBacktest() {
     setBacktestLoading(true);
     setGenError('');
     try {
+      const btMode =
+        mode === 'sniper_15'
+          ? 'sniper_15'
+          : mode === 'v4_1_pure'
+          ? 'v4_1_pure'
+          : 'v4_1_elastic_full';
+      const btCount = mode === 'sniper_15' ? 12 : 10;
+
       const res = await fetch('/api/engine/backtest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          mode: mode === 'v4_1_pure' ? 'v4_1_pure' : 'v4_1_elastic_full',
-          ticketsPerContest: 10,
+          mode: btMode,
+          ticketsPerContest: btCount,
         }),
       });
       const data = await res.json();
@@ -381,6 +389,7 @@ export default function LotoEngineApp() {
       setBacktestLoading(false);
     }
   }
+
 
   function handleRemoveGeneratedTicket(idxToRemove: number) {
     setResultsByMode((prev) => {

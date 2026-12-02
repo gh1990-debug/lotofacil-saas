@@ -35,6 +35,7 @@ export interface NumberMetrics {
   isPrime: boolean;
   score: number;
   exhaustedBlocked: boolean;
+  leaderImmune: boolean;
 }
 
 export interface Matrix19Result {
@@ -54,6 +55,15 @@ export interface Grid4x4 {
   q3: number[];
   q4: number[];
   all16: number[];
+}
+
+export interface Grid2x10 {
+  b1: number[];
+  b2: number[];
+  b3: number[];
+  b4: number[];
+  b5: number[];
+  all20: number[];
 }
 
 export interface RegimeDetection {
@@ -121,6 +131,7 @@ export interface LotoEngineOutput {
   leaders: number[];
   satellites: number[];
   grid4x4: Grid4x4;
+  grid2x10?: Grid2x10;
   regimeInfo: RegimeDetection;
   advice: GenerationAdvice;
   audit: AuditReport;

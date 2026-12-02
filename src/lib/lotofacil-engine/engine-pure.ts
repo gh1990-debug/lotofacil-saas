@@ -51,11 +51,9 @@ export function runPureEngineV5(
   const minRepeat = isHighCompress ? 9 : 8;
   const maxRepeat = isHighCompress ? 11 : 10;
 
-  // Cota exata de assimetria (30% do lote com 9I/6P ou 6I/9P)
   const asymTargetCount = k >= 6 ? Math.max(2, Math.round(k * 0.3)) : 0;
   const asymIndices = new Set<number>();
   if (asymTargetCount > 0) {
-    // Distribui nos blocos do roteador 3 - 3 - 2 - 2
     const candidateSlots = Array.of(3, 4, 6, 7, 1, 5, 8, 9).filter((idx) => idx < k);
     for (const s of candidateSlots.slice(0, asymTargetCount)) {
       asymIndices.add(s);
@@ -89,17 +87,17 @@ export function runPureEngineV5(
     let chosenCard: number[] | null = null;
 
     for (let attempt = 1; attempt <= 2500; attempt++) {
-      const softFallback = attempt > 1200;
-      const relaxRepeat = attempt > 2000;
+      const softFallback = attempt > 1000;
+      const relaxRepeat = attempt > 1800;
       const pickSet = new Set<number>();
       let guard = 0;
 
-      while (pickSet.size < 15 && guard < 120) {
+      while (pickSet.size < 15 && guard < 150) {
         guard++;
         const candNum = weightedPool.at(Math.floor(rng() * weightedPool.length))!;
         if ((varFreq.get(candNum) || 0) < maxVarCap) {
           pickSet.add(candNum);
-        } else if (guard > 60) {
+        } else if (guard > 55) {
           pickSet.add(candNum);
         }
       }
@@ -140,17 +138,33 @@ export function runPureEngineV5(
     }
 
     if (!chosenCard) {
-      // Fallback determinístico garantindo Hamming >= 3 e teto <= 80%
+      // Garantia absoluta de 15 dezenas: preenche respeitando teto e completa com as melhores restantes se necessário
       const fallbackSet = new Set<number>();
-      const ranked = [...matrixRes.matrix19].sort(
+      const rankedMatrix = [...matrixRes.matrix19].sort(
         (a, b) =>
           (varFreq.get(a) || 0) - (varFreq.get(b) || 0) ||
           (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0)
       );
-      for (const n of ranked) {
+
+      for (const n of rankedMatrix) {
         if (fallbackSet.size >= 15) break;
-        if ((varFreq.get(n) || 0) < maxVarCap) fallbackSet.add(n);
+        if ((varFreq.get(n) || 0) < maxVarCap) {
+          fallbackSet.add(n);
+        }
       }
+
+      for (const n of rankedMatrix) {
+        if (fallbackSet.size >= 15) break;
+        fallbackSet.add(n);
+      }
+
+      if (fallbackSet.size < 15) {
+        for (const m of metricsDesc) {
+          if (fallbackSet.size >= 15) break;
+          fallbackSet.add(m.num);
+        }
+      }
+
       chosenCard = Array.from(fallbackSet).sort((a, b) => a - b);
     }
 

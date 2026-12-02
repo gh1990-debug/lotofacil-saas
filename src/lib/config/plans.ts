@@ -4,9 +4,10 @@ export interface PlanConfig {
   id: PlanTier;
   name: string;
   badge?: string;
+  periodLabel: string;
   durationDays: number;
+  price: number;
   priceCents: number;
-
   priceFormatted: string;
   monthlyEquivalent: string;
   maxTicketsPerClick: number;
@@ -69,7 +70,9 @@ export const PLANS_LIST: PlanConfig[] = [
   {
     id: 'free',
     name: 'Conta Gratuita',
+    periodLabel: 'Grátis',
     durationDays: 0,
+    price: 0,
     priceCents: 0,
     priceFormatted: 'R$ 0,00',
     monthlyEquivalent: 'Acesso livre',
@@ -88,7 +91,9 @@ export const PLANS_LIST: PlanConfig[] = [
   {
     id: 'weekly',
     name: 'Plano Semanal',
+    periodLabel: '7 dias',
     durationDays: 7,
+    price: 19.9,
     priceCents: 1990,
     priceFormatted: 'R$ 19,90',
     monthlyEquivalent: '7 dias de acesso',
@@ -107,7 +112,9 @@ export const PLANS_LIST: PlanConfig[] = [
   {
     id: 'monthly',
     name: 'Plano Mensal',
+    periodLabel: '30 dias',
     durationDays: 30,
+    price: 49.9,
     priceCents: 4990,
     priceFormatted: 'R$ 49,90',
     monthlyEquivalent: 'R$ 49,90 / mês',
@@ -127,7 +134,9 @@ export const PLANS_LIST: PlanConfig[] = [
     id: 'semiannual',
     name: 'Plano Semestral',
     badge: 'MAIS ESCOLHIDO',
+    periodLabel: '180 dias',
     durationDays: 180,
+    price: 199.9,
     priceCents: 19990,
     priceFormatted: 'R$ 199,90',
     monthlyEquivalent: 'R$ 33,31 / mês',
@@ -148,7 +157,9 @@ export const PLANS_LIST: PlanConfig[] = [
     id: 'annual',
     name: 'Plano Anual',
     badge: 'ELITE • TODOS OS MOTORES',
+    periodLabel: '365 dias',
     durationDays: 365,
+    price: 299.9,
     priceCents: 29990,
     priceFormatted: 'R$ 299,90',
     monthlyEquivalent: 'R$ 24,99 / mês',

@@ -120,7 +120,6 @@ export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
 
   const avgRep2 = Number(((lastRep + prevRep) / 2).toFixed(2));
 
-  // Ordem estrita de prioridade dos 5 Regimes
   if (lastRep >= 11 || avgRep2 >= 10.5) {
     return {
       regime: 'CAÇA-RESSACA',
@@ -256,7 +255,6 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
     avgRep2,
   };
 }
-
 export function computeNumberMetrics(
   drawsDesc: HistoricalDraw[],
   regimeInfo: RegimeDetection
@@ -308,10 +306,9 @@ export function computeNumberMetrics(
 
     let score = r4 * w4 + r8 * w8 + r15 * w15 + r30 * w30;
 
-    // Bônus térmicos e bate-volta conforme regime
     if (regimeInfo.regime === 'CAÇA') {
       if (streak === 1 || streak === 2) score += 0.08;
-      if (streak >= 4) score *= 0.6; // -40% peso anti-exaustão
+      if (streak >= 4) score *= 0.6;
     } else if (regimeInfo.regime === 'CAÇA-RESSACA') {
       if (streak >= 4) score *= 0.45;
       else if (streak === 3) score *= 0.72;
@@ -321,7 +318,7 @@ export function computeNumberMetrics(
       if (wasPresent && streak === 1) score += 0.16;
       if (!wasPresent && jejum === 1) score += 0.09;
     } else if (regimeInfo.regime === 'CRUZEIRO-PROFUNDO') {
-      if (!wasPresent && jejum === 1) score += 0.18; // bate-volta
+      if (!wasPresent && jejum === 1) score += 0.18;
       if (wasPresent && streak === 1) score += 0.12;
       if (streak >= 3) score *= 0.65;
     } else {
@@ -360,7 +357,6 @@ export function buildStratifiedMatrix19(
 ): Matrix19Result {
   const { targetPresentInMatrix, targetAbsentInMatrix, regime } = regimeInfo;
 
-  // Divisão em Terços (Top 9, Meio 8, Fundo 8)
   const top9 = new Set(metricsDesc.slice(0, 9).map((m) => m.num));
   const mid8 = new Set(metricsDesc.slice(9, 17).map((m) => m.num));
   const bot8 = new Set(metricsDesc.slice(17, 25).map((m) => m.num));
@@ -370,7 +366,6 @@ export function buildStratifiedMatrix19(
 
   const selected = new Set<number>();
 
-  // 1. Garante no Cruzeiro Profundo ao menos 3 ausentes de bate-volta (jejum === 1)
   if (regime === 'CRUZEIRO-PROFUNDO') {
     const bateVolta = absentPool.filter((m) => m.jejum === 1);
     for (const item of bateVolta.slice(0, 3)) {
@@ -380,7 +375,6 @@ export function buildStratifiedMatrix19(
     }
   }
 
-  // 2. Preenche cota de Presentes respeitando corte de streak >= 4 na CAÇA-RESSACA
   const eligiblePresent =
     regime === 'CAÇA-RESSACA'
       ? [
@@ -397,13 +391,11 @@ export function buildStratifiedMatrix19(
     selected.add(item.num);
   }
 
-  // 3. Preenche cota de Ausentes garantindo representação de Meio 8 e Fundo 8
   for (const item of absentPool) {
     if (selected.size >= 19) break;
     selected.add(item.num);
   }
 
-  // 4. Ajuste fino de Terços (8-7-4): garante >= 4 no Meio 8 e >= 2 no Fundo 8
   const countMid = () => Array.from(selected).filter((n) => mid8.has(n)).length;
   const countBot = () => Array.from(selected).filter((n) => bot8.has(n)).length;
 
@@ -411,7 +403,7 @@ export function buildStratifiedMatrix19(
     for (const item of metricsDesc.filter((m) => mid8.has(m.num) && !selected.has(m.num))) {
       if (countMid() >= 4) break;
       const dropCand = Array.from(selected)
-        .filter((n) => top9.has(n) && item.wasPresent === presentPool.some((p) => p.num === n))
+        .filter((n) => !top9.has(n) && !mid8.has(n) && item.wasPresent === presentPool.some((p) => p.num === n))
         .reverse()
         .at(0);
       if (dropCand !== undefined) {
@@ -421,11 +413,11 @@ export function buildStratifiedMatrix19(
     }
   }
 
-  if (countBot() < 2) {
+  if (countBot() < 1) {
     for (const item of metricsDesc.filter((m) => bot8.has(m.num) && !selected.has(m.num))) {
-      if (countBot() >= 2) break;
+      if (countBot() >= 1) break;
       const dropCand = Array.from(selected)
-        .filter((n) => top9.has(n) && item.wasPresent === presentPool.some((p) => p.num === n))
+        .filter((n) => !top9.has(n) && item.wasPresent === presentPool.some((p) => p.num === n))
         .reverse()
         .at(0);
       if (dropCand !== undefined) {
@@ -486,7 +478,6 @@ export function buildGrid4x4(
     .filter((n) => !fixedSet.has(n))
     .sort((a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0) || a - b);
 
-  // Completa até 16 variáveis caso fixedNumbers tenha menos de 3 dezenas
   if (varsSorted.length < 16) {
     for (const m of metricsDesc) {
       if (varsSorted.length >= 16) break;

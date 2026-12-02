@@ -6,6 +6,7 @@ import {
 import {
   AuditReport,
   EngineMode,
+  Grid2x10,
   NumberMetrics,
   RegimeDetection,
 } from './types';
@@ -17,6 +18,7 @@ export interface AuditContext {
   eiNumbers: number[];
   useEi: boolean;
   metricsDesc: NumberMetrics[];
+  grid2x10?: Grid2x10;
 }
 
 export function evaluateLotQualityV5(
@@ -41,7 +43,6 @@ export function evaluateLotQualityV5(
     };
   }
 
-  // 1. Hamming Mínimo (-3.0 pts se falhar)
   let minPairwiseHamming = 15;
   for (let i = 0; i < K - 1; i++) {
     for (let j = i + 1; j < K; j++) {
@@ -54,7 +55,6 @@ export function evaluateLotQualityV5(
     warnings.push(`Hamming mínimo ${minPairwiseHamming} (< 3).`);
   }
 
-  // 2. Teto Anti-Monopólio (-2.0 pts se falhar)
   const fixedSet = new Set(context.fixedNumbers);
   const maxAllowedVarAppearances = K >= 4 ? Math.max(2, Math.floor(0.8 * K)) : K;
   const freqMap = new Map<number, number>();
@@ -75,8 +75,19 @@ export function evaluateLotQualityV5(
       `Variável repetida ${maxVarAppearances}/${K} (teto ${maxAllowedVarAppearances}/${K}).`
     );
   }
+  if (context.mode === 'v4_1_pure' && context.grid2x10) {
+    const g = context.grid2x10;
+    const coreLimit = context.useEi && K >= 8 ? K - 2 : K;
+    const quads = Array.of(g.b1, g.b2, g.b3, g.b4, g.b5);
+    const badQuota = tickets.slice(0, coreLimit).some((card) =>
+      quads.some((q) => card.filter((n) => q.includes(n)).length !== 3)
+    );
+    if (badQuota) {
+      score -= 1.0;
+      warnings.push('Pure Supreme: cota 3-3-3-3-3 da Grade 2×10 violada.');
+    }
+  }
 
-  // 3. Cota de Assimetria Par/Ímpar (-1.5 pts se falhar)
   let asymCount = 0;
   for (const card of tickets) {
     const odd = card.filter((n) => n % 2 !== 0).length;
@@ -88,7 +99,6 @@ export function evaluateLotQualityV5(
     warnings.push(`Assimetria Par/Ímpar fora da faixa 20%..45% (${Math.round(asymmetryRatio * 100)}%).`);
   }
 
-  // 4. Conformidade de Fixas do Cenário (-1.5 pts se falhar)
   const metricsMap = new Map(context.metricsDesc.map((m) => [m.num, m]));
   const { regime, targetCrossers } = context.regimeInfo;
   if (context.fixedNumbers.length > 0) {
@@ -111,7 +121,6 @@ export function evaluateLotQualityV5(
     }
   }
 
-  // 5. Densidade de Cruzadores Espaciais (-1.0 pt se falhar)
   let totalCrossers = 0;
   for (const card of tickets) {
     totalCrossers += getSpatialCrossersCount(card).crossers;
@@ -122,7 +131,6 @@ export function evaluateLotQualityV5(
     warnings.push(`Média de cruzadores ${avgCrossers} (< ${targetCrossers - 0.5}).`);
   }
 
-  // 6. Contenção eiNumbers na Cauda (-0.5 pt se falhar)
   if (K >= 8 && context.useEi && context.eiNumbers.length >= 2) {
     const ei1 = context.eiNumbers.at(0)!;
     const ei2 = context.eiNumbers.at(1)!;
@@ -136,7 +144,6 @@ export function evaluateLotQualityV5(
     }
   }
 
-  // 7. Soma Física & Moldura (-0.5 pt se falhar)
   const badPhysics = tickets.some((card) => {
     const sum = card.reduce((a, b) => a + b, 0);
     const frame = card.filter((n) => FRAME_SET.has(n)).length;

@@ -1,12 +1,11 @@
 import {
-  BadgeColor,
   EngineMode,
   GenerationAdvice,
+  Grid2x10,
   Grid4x4,
   HistoricalDraw,
   Matrix19Result,
   NumberMetrics,
-  Regime5,
   RegimeDetection,
 } from './types';
 
@@ -81,18 +80,25 @@ export function getSpatialCrossersCount(ticket: number[]): {
 }
 
 export function normalizeDrawsDesc(draws: HistoricalDraw[]): HistoricalDraw[] {
-  return [...draws]
-    .filter((d) => Array.isArray(d.numbers) && d.numbers.length === 15)
-    .map((d) => ({
-      ...d,
-      numbers: [...d.numbers].map(Number).sort((a, b) => a - b),
-    }))
-    .sort((a, b) => b.contest_number - a.contest_number);
+  const byContest = new Map<number, HistoricalDraw>();
+  for (const d of draws) {
+    if (Array.isArray(d.numbers) && d.numbers.length === 15) {
+      byContest.set(Number(d.contest_number), {
+        ...d,
+        contest_number: Number(d.contest_number),
+        numbers: [...d.numbers].map(Number).sort((a, b) => a - b),
+      });
+    }
+  }
+  return Array.from(byContest.values()).sort(
+    (a, b) => b.contest_number - a.contest_number
+  );
 }
 export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
-  const d0 = drawsDesc.at(0);
-  const d1 = drawsDesc.at(1);
-  const d2 = drawsDesc.at(2);
+  const ordered = normalizeDrawsDesc(drawsDesc);
+  const d0 = ordered.at(0);
+  const d1 = ordered.at(1);
+  const d2 = ordered.at(2);
 
   if (!d0 || !d1) {
     return {
@@ -120,7 +126,6 @@ export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
 
   const avgRep2 = Number(((lastRep + prevRep) / 2).toFixed(2));
 
-  // Ordem estrita de prioridade dos 5 Cenários Térmicos
   if (lastRep >= 11 || avgRep2 >= 10.5) {
     return {
       regime: 'CAÇA-RESSACA',
@@ -128,7 +133,7 @@ export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
       lastRep,
       prevRep,
       avgRep2,
-      stateReason: `Saturação extrema (${lastRep} rep no último; média ${avgRep2}). Compressão 12P+7A ativa.`,
+      stateReason: `Saturação extrema (${lastRep} rep em #${d0.contest_number}; média ${avgRep2}). Compressão 12P+7A ativa.`,
       weights: { w4: 0.4, w8: 0.35, w15: 0.15, w30: 0.1 },
       targetPresentInMatrix: 12,
       targetAbsentInMatrix: 7,
@@ -143,7 +148,7 @@ export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
       lastRep,
       prevRep,
       avgRep2,
-      stateReason: `Renovação violenta (${lastRep} rep; ${15 - lastRep} ausentes entraram). Matriz 13P+6A ativa.`,
+      stateReason: `Renovação violenta (${lastRep} rep em #${d0.contest_number}; ${15 - lastRep} ausentes entraram). Matriz 13P+6A ativa.`,
       weights: { w4: 0.45, w8: 0.3, w15: 0.15, w30: 0.1 },
       targetPresentInMatrix: 13,
       targetAbsentInMatrix: 6,
@@ -158,7 +163,7 @@ export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
       lastRep,
       prevRep,
       avgRep2,
-      stateReason: `Compressão térmica plena (${lastRep} rep; média ${avgRep2}). Matriz otimizada 13P+6A.`,
+      stateReason: `Compressão térmica plena (${lastRep} rep em #${d0.contest_number}; média ${avgRep2}). Matriz otimizada 13P+6A.`,
       weights: { w4: 0.3, w8: 0.3, w15: 0.25, w30: 0.15 },
       targetPresentInMatrix: 13,
       targetAbsentInMatrix: 6,
@@ -187,7 +192,7 @@ export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
     lastRep,
     prevRep,
     avgRep2,
-    stateReason: `Equilíbrio estatístico (${lastRep} rep; média ${avgRep2}). Matriz 12P+7A.`,
+    stateReason: `Equilíbrio estatístico (${lastRep} rep em #${d0.contest_number}; média ${avgRep2}). Matriz 12P+7A.`,
     weights: { w4: 0.25, w8: 0.25, w15: 0.25, w30: 0.25 },
     targetPresentInMatrix: 12,
     targetAbsentInMatrix: 7,
@@ -204,7 +209,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'amber',
       recommendedMotors: ['v4_1_elastic_full', 'sniper_15', 'v4_1_pure'],
       primaryEngineTip:
-        'Saturação extrema detectada: use Elástico Full ou Sniper15 (inversão 12P+7A) para capturar a ressaca, ou Modo Puro para alta recorrência.',
+        'Saturação extrema detectada: use Elástico Full ou Sniper15 (inversão 12P+7A) para capturar a ressaca, ou Pure Supreme (Matriz 20 • Grade 2×10) para alta recorrência.',
       lastRep,
       avgRep2,
     };
@@ -216,7 +221,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'cyan',
       recommendedMotors: ['sniper_15', 'v4_1_elastic_full', 'v4_1_pure'],
       primaryEngineTip:
-        'Rebote de fundo ativo: ataque com Sniper15 (3 fixas recém-chegadas na Grade 4×4) e Elástico Full para capturar a compressão.',
+        'Rebote de fundo ativo: ataque com Sniper15 (3 fixas recém-chegadas na Grade 4×4) ou Pure Supreme (Matriz 20 • Grade 2×10).',
       lastRep,
       avgRep2,
     };
@@ -228,7 +233,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'emerald',
       recommendedMotors: ['sniper_15', 'v4_1_elastic_full', 'v4_1_pure'],
       primaryEngineTip:
-        'Cenário Caça Plena: opere Sniper15 (teto 14/15 pts) + Elástico Full (sustentação de caixa) + Modo Puro (alta recorrência sem fixas).',
+        'Cenário Caça Plena: opere Sniper15 (teto 14/15 pts) + Elástico Full (sustentação de caixa) + Pure Supreme (Matriz 20 • Grade 2×10).',
       lastRep,
       avgRep2,
     };
@@ -240,7 +245,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'indigo',
       recommendedMotors: ['v4_1_elastic_full', 'v4_1_pure', 'sniper_15'],
       primaryEngineTip:
-        'Cruzeiro Profundo (Contra-Ataque): ativada lente curta 4/8 (75%) + inversão 12P+7A. Use Elástico Full (3 fixas jovens) ou Modo Puro.',
+        'Cruzeiro Profundo (Contra-Ataque): ativada lente curta 4/8 + inversão. Use Elástico Full (3 fixas jovens) ou Pure Supreme (Matriz 20 • Grade 2×10).',
       lastRep,
       avgRep2,
     };
@@ -251,7 +256,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
     badgeColor: 'slate',
     recommendedMotors: ['v4_1_pure', 'v4_1_elastic_full'],
     primaryEngineTip:
-      'Cruzeiro Neutro (Equilíbrio): priorize o Modo Puro (0 fixas) para alta recorrência e retorno estável.',
+      'Cruzeiro Neutro (Equilíbrio): priorize Pure Supreme (Matriz 20 • Grade 2×10 • 0 fixas) para alta recorrência e cobertura uniforme.',
     lastRep,
     avgRep2,
   };
@@ -260,10 +265,10 @@ export function computeNumberMetrics(
   drawsDesc: HistoricalDraw[],
   regimeInfo: RegimeDetection
 ): NumberMetrics[] {
-  const lastDrawNums = drawsDesc.at(0)?.numbers || [];
+  const ordered = normalizeDrawsDesc(drawsDesc);
+  const lastDrawNums = ordered.at(0)?.numbers || [];
   const lastDrawSet = new Set(lastDrawNums);
 
-  // Conectividade espacial L×C no último sorteio
   const rowHitsLast = Array.of(0, 0, 0, 0, 0);
   const colHitsLast = Array.of(0, 0, 0, 0, 0);
   for (const n of lastDrawNums) {
@@ -283,9 +288,9 @@ export function computeNumberMetrics(
     let streak = 0;
     let foundFirst = false;
 
-    const limit = Math.min(30, drawsDesc.length);
+    const limit = Math.min(30, ordered.length);
     for (let i = 0; i < limit; i++) {
-      const has = drawsDesc.at(i)!.numbers.includes(num);
+      const has = ordered.at(i)!.numbers.includes(num);
       if (has) {
         if (i < 4) freq4++;
         if (i < 8) freq8++;
@@ -306,6 +311,7 @@ export function computeNumberMetrics(
     }
 
     const wasPresent = lastDrawSet.has(num);
+    const leaderImmune = wasPresent && freq15 >= 11;
     let neighborsCount = 0;
     if (num > 1 && lastDrawSet.has(num - 1)) neighborsCount++;
     if (num < 25 && lastDrawSet.has(num + 1)) neighborsCount++;
@@ -314,19 +320,19 @@ export function computeNumberMetrics(
     const c = getCol(num);
     const spatialLc = rowHitsLast[r] + colHitsLast[c];
 
-    const r4 = freq4 / Math.max(1, Math.min(4, drawsDesc.length));
-    const r8 = freq8 / Math.max(1, Math.min(8, drawsDesc.length));
-    const r15 = freq15 / Math.max(1, Math.min(15, drawsDesc.length));
-    const r30 = freq30 / Math.max(1, Math.min(30, drawsDesc.length));
+    const r4 = freq4 / Math.max(1, Math.min(4, ordered.length));
+    const r8 = freq8 / Math.max(1, Math.min(8, ordered.length));
+    const r15 = freq15 / Math.max(1, Math.min(15, ordered.length));
+    const r30 = freq30 / Math.max(1, Math.min(30, ordered.length));
 
     let score = r4 * w4 + r8 * w8 + r15 * w15 + r30 * w30;
 
     if (regimeInfo.regime === 'CAÇA') {
       if (streak === 1 || streak === 2) score += 0.08;
-      if (streak >= 4) score *= 0.6;
+      if (streak >= 4 && !leaderImmune) score *= 0.6;
     } else if (regimeInfo.regime === 'CAÇA-RESSACA') {
-      if (streak >= 4) score *= 0.45;
-      else if (streak === 3) score *= 0.72;
+      if (streak >= 4 && !leaderImmune) score *= 0.45;
+      else if (streak === 3 && !leaderImmune) score *= 0.72;
       if (!wasPresent && (jejum === 2 || jejum === 3)) score += 0.14;
       if (wasPresent && (streak === 1 || streak === 2)) score += 0.08;
     } else if (regimeInfo.regime === 'REBOTE-DE-FUNDO') {
@@ -335,13 +341,13 @@ export function computeNumberMetrics(
     } else if (regimeInfo.regime === 'CRUZEIRO-PROFUNDO') {
       if (!wasPresent && jejum === 1) score += 0.18;
       if (wasPresent && streak === 1) score += 0.12;
-      if (streak >= 3) score *= 0.65;
+      if (streak >= 3 && !leaderImmune) score *= 0.65;
     } else {
       if (streak === 2) score += 0.07;
       if (!wasPresent && (jejum === 1 || jejum === 2)) score += 0.07;
     }
 
-    // Bônus de vizinhança espacial e conectividade L×C
+    if (leaderImmune) score += 0.06;
     score += neighborsCount * 0.015 + spatialLc * 0.004;
 
     metrics.push({
@@ -359,13 +365,13 @@ export function computeNumberMetrics(
       isFrame: FRAME_SET.has(num),
       isPrime: PRIMES_SET.has(num),
       score: Number(score.toFixed(5)),
-      exhaustedBlocked: streak >= 4,
+      exhaustedBlocked: streak >= 4 && !leaderImmune,
+      leaderImmune,
     });
   }
 
   return metrics.sort((a, b) => b.score - a.score || a.num - b.num);
 }
-
 export function buildOptimizedMatrix19(
   metricsDesc: NumberMetrics[],
   regimeInfo: RegimeDetection,
@@ -380,17 +386,16 @@ export function buildOptimizedMatrix19(
   const presentPool = metricsDesc.filter((m) => m.wasPresent);
   const absentPool = metricsDesc.filter((m) => !m.wasPresent);
 
-  // Ordena presentes colocando os de streak >= 4 / menor conectividade espacial no fim da fila para corte
   const sortedPresentForKeep = [...presentPool].sort((a, b) => {
+    if (a.leaderImmune !== b.leaderImmune) return Number(b.leaderImmune) - Number(a.leaderImmune);
     const aCutPriority =
-      (regime === 'CAÇA-RESSACA' && a.streak >= 3 ? 2 : a.streak >= 4 ? 1 : 0);
+      regime === 'CAÇA-RESSACA' && a.streak >= 3 ? 2 : a.streak >= 4 ? 1 : 0;
     const bCutPriority =
-      (regime === 'CAÇA-RESSACA' && b.streak >= 3 ? 2 : b.streak >= 4 ? 1 : 0);
+      regime === 'CAÇA-RESSACA' && b.streak >= 3 ? 2 : b.streak >= 4 ? 1 : 0;
     if (aCutPriority !== bCutPriority) return aCutPriority - bCutPriority;
     return b.score - a.score || a.num - b.num;
   });
 
-  // Ordena ausentes priorizando jejum === 1 (bate-volta) e jejum === 2 + Score
   const sortedAbsentForRescue = [...absentPool].sort((a, b) => {
     const aRet = a.jejum === 1 ? 2 : a.jejum === 2 ? 1 : 0;
     const bRet = b.jejum === 1 ? 2 : b.jejum === 2 ? 1 : 0;
@@ -400,29 +405,29 @@ export function buildOptimizedMatrix19(
 
   const selected = new Set<number>();
 
-  // 1. Seleciona as Presentes comprimidas (13P em CAÇA/REBOTE; 12P nos demais)
   for (const item of sortedPresentForKeep.slice(0, targetPresentInMatrix)) {
     selected.add(item.num);
   }
 
-  // 2. Resgata as Ausentes (6A em CAÇA/REBOTE; 7A nos demais)
   for (const item of sortedAbsentForRescue.slice(0, targetAbsentInMatrix)) {
     if (selected.size >= 19) break;
     selected.add(item.num);
   }
 
-  // 3. Estratificação suave por Terços (8-7-4): protege o Terço do Meio (Rank 10..17)
   const countMid = () => Array.from(selected).filter((n) => mid8.has(n)).length;
   if (countMid() < 4) {
     for (const item of metricsDesc.filter((m) => mid8.has(m.num) && !selected.has(m.num))) {
       if (countMid() >= 4) break;
       const dropCand = Array.from(selected)
-        .filter(
-          (n) =>
+        .filter((n) => {
+          const m = metricsDesc.find((x) => x.num === n);
+          return (
+            !m?.leaderImmune &&
             !top9.has(n) &&
             !mid8.has(n) &&
             item.wasPresent === presentPool.some((p) => p.num === n)
-        )
+          );
+        })
         .reverse()
         .at(0);
       if (dropCand !== undefined) {
@@ -456,10 +461,6 @@ export function buildOptimizedMatrix19(
     })
     .slice(0, 2);
 
-  const t1 = matrix19.filter((n) => top9.has(n)).length;
-  const t2 = matrix19.filter((n) => mid8.has(n)).length;
-  const t3 = matrix19.filter((n) => bot8.has(n)).length;
-
   return {
     matrix19,
     excluded6,
@@ -468,11 +469,96 @@ export function buildOptimizedMatrix19(
     satellites: matrix19.slice(9),
     presentCount: matrix19.filter((n) => presentPool.some((p) => p.num === n)).length,
     absentCount: matrix19.filter((n) => absentPool.some((p) => p.num === n)).length,
-    thirdsSplit: [t1, t2, t3],
+    thirdsSplit: [
+      matrix19.filter((n) => top9.has(n)).length,
+      matrix19.filter((n) => mid8.has(n)).length,
+      matrix19.filter((n) => bot8.has(n)).length,
+    ],
   };
 }
 
 export const buildStratifiedMatrix19 = buildOptimizedMatrix19;
+
+export function buildPureMatrix20(
+  metricsDesc: NumberMetrics[],
+  regimeInfo: RegimeDetection
+): Matrix19Result {
+  const top9 = new Set(metricsDesc.slice(0, 9).map((m) => m.num));
+  const mid8 = new Set(metricsDesc.slice(9, 17).map((m) => m.num));
+  const bot8 = new Set(metricsDesc.slice(17, 25).map((m) => m.num));
+
+  const killCandidates = [...metricsDesc]
+    .filter((m) => !m.leaderImmune)
+    .sort((a, b) => {
+      const aDead =
+        (a.wasPresent && a.streak >= 4 ? 3 : 0) +
+        (!a.wasPresent && a.jejum >= 4 && a.neighborsCount === 0 ? 3 : 0) +
+        (regimeInfo.regime === 'CAÇA-RESSACA' && a.wasPresent && a.streak >= 3 ? 2 : 0) -
+        (!a.wasPresent && a.jejum === 1 ? 2 : 0);
+      const bDead =
+        (b.wasPresent && b.streak >= 4 ? 3 : 0) +
+        (!b.wasPresent && b.jejum >= 4 && b.neighborsCount === 0 ? 3 : 0) +
+        (regimeInfo.regime === 'CAÇA-RESSACA' && b.wasPresent && b.streak >= 3 ? 2 : 0) -
+        (!b.wasPresent && b.jejum === 1 ? 2 : 0);
+      if (aDead !== bDead) return bDead - aDead;
+      return a.score - b.score || b.num - a.num;
+    });
+
+  const deadSet = new Set<number>(killCandidates.slice(0, 5).map((m) => m.num));
+
+  const liveMid = metricsDesc.filter((m) => mid8.has(m.num) && !deadSet.has(m.num));
+  if (liveMid.length < 6) {
+    const reviveMid = metricsDesc.find((m) => mid8.has(m.num) && deadSet.has(m.num));
+    const dropTop = metricsDesc
+      .filter((m) => !m.leaderImmune && !mid8.has(m.num) && !deadSet.has(m.num))
+      .reverse()
+      .at(0);
+    if (reviveMid && dropTop) {
+      deadSet.delete(reviveMid.num);
+      deadSet.add(dropTop.num);
+    }
+  }
+
+  const matrix20 = metricsDesc.filter((m) => !deadSet.has(m.num)).map((m) => m.num);
+  const excluded5 = metricsDesc.filter((m) => deadSet.has(m.num)).map((m) => m.num);
+  const eiNumbers = [...excluded5]
+    .sort((a, b) => {
+      const ma = metricsDesc.find((m) => m.num === a);
+      const mb = metricsDesc.find((m) => m.num === b);
+      return (mb?.score || 0) - (ma?.score || 0);
+    })
+    .slice(0, 2);
+
+  return {
+    matrix19: matrix20,
+    excluded6: excluded5,
+    eiNumbers,
+    leaders: matrix20.slice(0, 10),
+    satellites: matrix20.slice(10),
+    presentCount: matrix20.filter((n) => metricsDesc.find((m) => m.num === n)?.wasPresent).length,
+    absentCount: matrix20.filter((n) => !metricsDesc.find((m) => m.num === n)?.wasPresent).length,
+    thirdsSplit: [
+      matrix20.filter((n) => top9.has(n)).length,
+      matrix20.filter((n) => mid8.has(n)).length,
+      matrix20.filter((n) => bot8.has(n)).length,
+    ],
+  };
+}
+
+export function buildGrid2x10(matrix20: number[]): Grid2x10 {
+  const all20 = matrix20.slice(0, 20);
+  const pick = (idxs: number[]) =>
+    idxs.map((i) => all20.at(i)!).filter((n) => n !== undefined);
+
+  return {
+    b1: pick(Array.of(0, 1, 10, 11)),
+    b2: pick(Array.of(2, 3, 12, 13)),
+    b3: pick(Array.of(4, 5, 14, 15)),
+    b4: pick(Array.of(6, 7, 16, 17)),
+    b5: pick(Array.of(8, 9, 18, 19)),
+    all20,
+  };
+}
 
 export function buildGrid4x4(
   matrix19: number[],

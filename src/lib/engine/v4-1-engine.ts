@@ -23,7 +23,11 @@ import {
   scoreNumbers,
   TicketOutput,
 } from './engine-core';
-import { runLotoEngineV5 } from '../lotofacil-engine';
+import {
+  detectRegime5,
+  normalizeDrawsDesc,
+  runLotoEngineV5,
+} from '../lotofacil-engine';
 
 function selectCustomFixed(
   matItems: ScoredNumber[],
@@ -407,8 +411,12 @@ export function runBlindBacktest10(
   if (mode === 'sniper_15') {
     for (let idx = 3; idx < chrono.length; idx++) {
       const pastHistory = chrono.slice(0, idx);
-      const { regime } = analyzeRegime(pastHistory);
-      if (regime === 'CACA') {
+      const reg5 = detectRegime5(normalizeDrawsDesc(pastHistory));
+      if (
+        reg5.regime === 'CAÇA' ||
+        reg5.regime === 'CAÇA-RESSACA' ||
+        reg5.regime === 'REBOTE-DE-FUNDO'
+      ) {
         targetIndexes.push(idx);
       }
     }

@@ -32,14 +32,15 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
   const batchNumber = Math.max(1, Number(params.batchNumber || 1));
 
   const baseSeed = params.isBacktest
-    ? hashSeed(['backtest-v51', latestContest, params.mode, k])
+    ? hashSeed(['backtest-v52', latestContest, params.mode, k])
     : params.variationSeed !== undefined
     ? hashSeed([Number(params.variationSeed), latestContest, params.mode, batchNumber])
     : hashSeed([latestContest, params.mode, batchNumber]);
 
   let bestOutput: LotoEngineOutput | null = null;
+  const maxRetries = params.isBacktest ? 8 : 20;
 
-  for (let retry = 0; retry < 5; retry++) {
+  for (let retry = 0; retry < maxRetries; retry++) {
     const attemptSeed = (baseSeed + retry * 7919) >>> 0;
 
     if (params.mode === 'sniper_15') {
@@ -94,6 +95,7 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
         eiNumbers: elasticRes.matrixRes.eiNumbers,
         useEi,
         metricsDesc: elasticRes.metricsDesc,
+        elasticBlocks: elasticRes.elasticBlocks,
       });
       const currentOutput: LotoEngineOutput = {
         tickets: elasticRes.tickets,

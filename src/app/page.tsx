@@ -966,14 +966,15 @@ export default function LotoEngineApp() {
               />
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
               <button type="button" disabled={backtestLoading || draws.length < 13} onClick={handleRunBacktest} style={{ padding: '0.6rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #930089', backgroundColor: '#ffffff', color: '#6b21a8', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}>
-                {backtestLoading ? '⏳ Simulando...' : '🧪 Backtest Cego (10)'}
+                {backtestLoading ? '⏳ Simulando...' : `🧪 Backtest Cego (${mode === 'sniper_15' ? '12 • Sniper15' : '10'})`}
               </button>
               <button type="button" onClick={() => setShowQuickChecker(true)} style={{ padding: '0.6rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #16a34a', backgroundColor: '#f0fdf4', color: '#15803d', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}>
                 ✅ Conferir Bilhetes
               </button>
             </div>
+
 
             {backtestData && (
               <div style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#ffffff', border: '1.5px solid #930089', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>

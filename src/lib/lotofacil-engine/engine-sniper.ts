@@ -1,6 +1,7 @@
 import {
   balanceAntiMonopolyCap,
   enforceTailEiContainment,
+  getMaxConsecutive,
   isStructurallyValidCard,
   TicketFilterSpec,
 } from './anomaly-mutator';
@@ -238,7 +239,7 @@ export function runSniperEngineV5(
 
     if (!chosenCard) {
       const fallbackPool = metricsDesc.map((m) => m.num).filter((n) => !fixedSet.has(n));
-      for (let guard = 0; guard < 1500; guard++) {
+      for (let guard = 0; guard < 2500; guard++) {
         const candSet = new Set<number>(fixedNumbers);
         const shuffled = [...fallbackPool].sort(() => rng() - 0.5);
         for (const n of shuffled) {
@@ -246,6 +247,8 @@ export function runSniperEngineV5(
           candSet.add(n);
         }
         const sorted = Array.from(candSet).sort((a, b) => a - b);
+        const maxRun = getMaxConsecutive(sorted);
+        if (maxRun < 3 || maxRun > 4) continue;
         const sum = sorted.reduce((a, b) => a + b, 0);
         const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
         if (sum < 168 || sum > 225 || frame < 8 || frame > 11) continue;

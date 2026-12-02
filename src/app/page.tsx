@@ -729,21 +729,22 @@ export default function LotoEngineApp() {
                     </span>
                   </div>
 
-                  <div
+                                 <div
                     style={{
-                      padding: '0.68rem 0.82rem',
-                      borderRadius: '0.7rem',
-                      backgroundColor: '#1d1129',
-                      border: '1px solid #c084fc',
+                      padding: '0.72rem 0.85rem',
+                      borderRadius: '0.75rem',
+                      backgroundColor: '#faf5ff',
+                      border: '1.5px solid #930089',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '0.45rem',
                     }}
                   >
-                    <p style={{ margin: 0, fontSize: '0.74rem', color: '#f4f4f5', lineHeight: 1.42 }}>
-                      <strong style={{ color: '#facc15' }}>💡 Orientação do Motor: </strong>
+                    <div style={{ margin: 0, fontSize: '0.76rem', color: '#3b0764', fontWeight: 600, lineHeight: 1.45 }}>
+                      <strong style={{ color: '#930089', fontWeight: 900 }}>💡 Orientação do Motor: </strong>
                       {liveAdvice.primaryEngineTip}
-                    </p>
+                    </div>
+
                     {mode !== primaryRec && (
                       <button
                         type="button"

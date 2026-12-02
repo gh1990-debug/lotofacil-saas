@@ -1,9 +1,12 @@
+export type PlanTier = 'free' | 'weekly' | 'monthly' | 'semiannual' | 'annual';
+
 export interface PlanConfig {
-  id: 'free' | 'weekly' | 'monthly' | 'semiannual' | 'annual';
+  id: PlanTier;
   name: string;
   badge?: string;
   durationDays: number;
   priceCents: number;
+
   priceFormatted: string;
   monthlyEquivalent: string;
   maxTicketsPerClick: number;

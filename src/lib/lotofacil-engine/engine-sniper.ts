@@ -44,9 +44,7 @@ function selectSniperTridentFixed(
     eligible = matMetrics.filter((m) => m.wasPresent && m.streak === 1);
   } else if (regime === 'CAÇA-RESSACA') {
     eligible = matMetrics.filter(
-      (m) =>
-        (m.wasPresent && (m.streak === 1 || m.streak === 2)) ||
-        (!m.wasPresent && (m.jejum === 2 || m.jejum === 3))
+      (m) => m.wasPresent && (m.streak === 1 || m.streak === 2)
     );
   } else if (regime === 'CRUZEIRO-NEUTRO') {
     eligible = matMetrics.filter((m) => m.streak <= 2);
@@ -54,18 +52,19 @@ function selectSniperTridentFixed(
     eligible = matMetrics.filter((m) => m.streak <= 3);
   }
 
-  const pool = eligible.length >= 3 ? eligible : matMetrics;
+  const pool = eligible.length >= 3 ? eligible : matMetrics.filter((m) => m.streak < 3);
+  const finalPool = pool.length >= 3 ? pool : matMetrics;
   const chosen: number[] = [];
   const usedRows = new Set<number>();
 
-  for (const item of pool) {
+  for (const item of finalPool) {
     if (chosen.length >= 3) break;
     if (!usedRows.has(item.row)) {
       chosen.push(item.num);
       usedRows.add(item.row);
     }
   }
-  for (const item of pool) {
+  for (const item of finalPool) {
     if (chosen.length >= 3) break;
     if (!chosen.includes(item.num)) chosen.push(item.num);
   }
@@ -92,13 +91,11 @@ export function runSniperEngineV5(
   const lastDrawSet = new Set(drawsDesc.at(0)?.numbers || []);
   const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
 
-  const isHighCompress =
-    regimeInfo.regime === 'CAÇA' ||
-    regimeInfo.regime === 'REBOTE-DE-FUNDO' ||
-    regimeInfo.regime === 'CRUZEIRO-PROFUNDO';
-
-  const minRepeat = isHighCompress ? 9 : 8;
-  const maxRepeat = isHighCompress ? 11 : 10;
+  const minRepeat = 8;
+  const maxRepeat =
+    regimeInfo.regime === 'CAÇA-RESSACA' || regimeInfo.regime === 'CRUZEIRO-NEUTRO'
+      ? 10
+      : 11;
 
   const asymTargetCount = k >= 6 ? Math.max(2, Math.round(k * 0.3)) : 0;
   const asymIndices = new Set<number>();

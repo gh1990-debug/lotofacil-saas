@@ -4,6 +4,9 @@ export interface PlanConfig {
   id: PlanTier;
   name: string;
   badge?: string;
+  highlight?: boolean;
+  tagline?: string;
+  description?: string;
   periodLabel: string;
   durationDays: number;
   price: number;
@@ -70,6 +73,8 @@ export const PLANS_LIST: PlanConfig[] = [
   {
     id: 'free',
     name: 'Conta Gratuita',
+    tagline: 'Explore o sistema e confira bilhetes grátis',
+    description: 'Acesso ao Conferidor Rápido, Cenário Térmico e Backtest Cego.',
     periodLabel: 'Grátis',
     durationDays: 0,
     price: 0,
@@ -91,6 +96,8 @@ export const PLANS_LIST: PlanConfig[] = [
   {
     id: 'weekly',
     name: 'Plano Semanal',
+    tagline: 'Entrada rápida com Pure Supreme (Matriz 20)',
+    description: 'Ideal para testar a geração blindada por 7 dias.',
     periodLabel: '7 dias',
     durationDays: 7,
     price: 19.9,
@@ -112,6 +119,8 @@ export const PLANS_LIST: PlanConfig[] = [
   {
     id: 'monthly',
     name: 'Plano Mensal',
+    tagline: 'Constância diária e fechamentos de 16 dezenas',
+    description: 'Geração ilimitada no Pure Supreme com até 25 cartões por clique.',
     periodLabel: '30 dias',
     durationDays: 30,
     price: 49.9,
@@ -134,6 +143,9 @@ export const PLANS_LIST: PlanConfig[] = [
     id: 'semiannual',
     name: 'Plano Semestral',
     badge: 'MAIS ESCOLHIDO',
+    highlight: true,
+    tagline: 'Libera Elástico Full (Matador) + Bolão',
+    description: 'Desbloqueia o motor Elástico Full, Lab Autoral e cartões até 18 dezenas.',
     periodLabel: '180 dias',
     durationDays: 180,
     price: 199.9,
@@ -157,6 +169,8 @@ export const PLANS_LIST: PlanConfig[] = [
     id: 'annual',
     name: 'Plano Anual',
     badge: 'ELITE • TODOS OS MOTORES',
+    tagline: 'Acesso total: Sniper15 + Elástico Full + 20 dezenas',
+    description: 'Todos os motores liberados, incluindo o Sniper15 exclusivo.',
     periodLabel: '365 dias',
     durationDays: 365,
     price: 299.9,
@@ -178,7 +192,9 @@ export const PLANS_LIST: PlanConfig[] = [
   },
 ];
 
-export const SUBSCRIPTION_PLANS: PlanConfig[] = PLANS_LIST.filter(
+export const SUBSCRIPTION_PLANS: PlanConfig[] = PLANS_LIST;
+
+export const PAID_SUBSCRIPTION_PLANS: PlanConfig[] = PLANS_LIST.filter(
   (p) => p.id !== 'free'
 );
 

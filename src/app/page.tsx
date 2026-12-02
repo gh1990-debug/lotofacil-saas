@@ -1001,7 +1001,8 @@ export default function LotoEngineApp() {
                   {backtestData.rounds.map((r) => (
                     <div key={r.contestNumber} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.3rem 0.5rem', borderRadius: '0.35rem', backgroundColor: '#faf5ff', fontSize: '0.7rem', color: '#18181b' }}>
                       <span><strong>#{r.contestNumber}</strong> ({r.state})</span>
-                      <span>Matriz: <strong>{r.matrixHits}/15</strong> • Melhor: <strong style={{ color: r.bestTicketHits >= 11 ? '#15803d' : '#3f3f46' }}>{r.bestTicketHits} pts</strong></span>
+                      <span>{mode === 'v4_1_pure' ? 'Matriz 20:' : 'Matriz 19:'} <strong>{r.matrixHits}/15</strong> • Melhor: <strong style={{ color: r.bestTicketHits >= 11 ? '#15803d' : '#3f3f46' }}>{r.bestTicketHits} pts</strong></span>
+
                     </div>
                   ))}
                 </div>

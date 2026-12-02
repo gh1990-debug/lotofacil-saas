@@ -291,10 +291,11 @@ export function runV41Engine(
   const S = Math.max(15, Math.min(20, Number(params.ticketSize || 15)));
   const useEi = K >= 15 || (K >= 6 && Boolean(params.useMirrorShield));
 
-  const v5 = runLotoEngineV5({
+    const v5 = runLotoEngineV5({
     draws,
-    mode: params.mode,
+    mode: params.mode || 'v4_1_pure',
     ticketCount: K,
+
     ticketSize: S,
     variationSeed: params.variationSeed,
     useEi,

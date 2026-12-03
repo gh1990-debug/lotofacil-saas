@@ -1,10 +1,4 @@
-import {
-  balanceAntiMonopolyCap,
-  enforceTailEiContainment,
-  getMaxConsecutive,
-  isStructurallyValidCard,
-  TicketFilterSpec,
-} from './anomaly-mutator';
+import { getMaxConsecutive, isStructurallyValidCard, TicketFilterSpec } from './anomaly-mutator';
 import {
   buildGrid4x4,
   buildSniperTridentAndPools18,
@@ -41,7 +35,7 @@ export function runSniperEngineV5(
   regimeInfo: RegimeDetection,
   k: number,
   seed: number,
-  useEi: boolean,
+  _useEi: boolean,
   batchNumber = 1,
   blockedKeys: Set<string> = new Set(),
   userFrontierSeed?: number
@@ -53,10 +47,10 @@ export function runSniperEngineV5(
     userFrontierSeed
   );
 
-  // Expansão Elástica Automática conforme ocupação do Livro-Caixa da conta:
-  // blockedKeys === 0 -> Matriz 18 (15 vars/metade)
-  // blockedKeys 1..24 -> Matriz 19 (16 vars/metade)
-  // blockedKeys > 24  -> Matriz 20 (17 vars/metade)
+  // Pool curto dinâmico conforme estoque no Livro-Caixa da conta:
+  // 1º clique (blockedKeys === 0)  -> Matriz 18 (15 vars/metade: F1[5], F2[5], F3[5])
+  // 2º clique (blockedKeys 1..24)  -> Matriz 19 (16 vars/metade: F1[5], F2[5], F3[6])
+  // 3º+ clique (blockedKeys > 24)  -> Matriz 20 (17 vars/metade: F1[5], F2[5], F3[7])
   const extraCount =
     blockedKeys.size === 0 ? 0 : blockedKeys.size <= 24 ? 1 : 2;
   const tridentSet = new Set([trident.fA, trident.fB, trident.fC1, trident.fC2]);
@@ -96,8 +90,9 @@ export function runSniperEngineV5(
   const varFreq = new Map<number, number>();
   const selected: number[][] = [];
   const selectedKeys = new Set<string>(blockedKeys);
+  const baseMinHamming = blockedKeys.size > 0 ? 2 : 3;
 
-  // Quebra Natural de Sequências: prioriza dezenas que mantêm maxConsecutive <= maxChainAllowed
+  // Quebra Natural de Consecutivas: prioriza variáveis que mantêm maxConsecutive <= maxChainAllowed
   const pickFromBand = (
     band: number[],
     count: number,
@@ -138,6 +133,8 @@ export function runSniperEngineV5(
 
     const activeFixed = isHalfB ? trident.fixedB : trident.fixedA;
     const activeFixedSet = new Set(activeFixed);
+    const mirrorAnchorC = isHalfB ? trident.fC1 : trident.fC2;
+
     const f1 = isHalfB ? trident.f1B : trident.f1A;
     const f2 = isHalfB ? trident.f2B : trident.f2A;
     const f3 = isHalfB
@@ -148,7 +145,7 @@ export function runSniperEngineV5(
       : [...trident.varsA, ...extraLive];
 
     const rng = createMulberry32(
-      hashSeed([seed, 'sniper15-v53', batchNumber, blockedKeys.size, isHalfB ? 'B' : 'A', slot])
+      hashSeed([seed, 'sniper15-pure', batchNumber, blockedKeys.size, isHalfB ? 'B' : 'A', slot])
     );
 
     const canTakeLongSeq =
@@ -172,9 +169,9 @@ export function runSniperEngineV5(
       const relaxRepeat = attempt > 2200;
       const strictCap = attempt <= 3200;
 
-      // Abre rotação 4-4-4 mantendo F1[0] travada a partir de attempt > 500 ou em giros extras
+      // Cartões de ataque tentam 5-4-3 nos primeiros 600 intentos e abrem para 4-4-4 mantendo F1[0] (mirrorAnchorC)
       const expandF1Rotation =
-        isAttackCard && (batchNumber >= 2 || blockedKeys.size > 0 || attempt > 500);
+        isAttackCard && (batchNumber >= 2 || blockedKeys.size > 0 || attempt > 600);
       const qF1 = isAttackCard && !expandF1Rotation ? 5 : 4;
       const qF2 = 4;
       const qF3 = isAttackCard && !expandF1Rotation ? 3 : 4;
@@ -182,7 +179,7 @@ export function runSniperEngineV5(
       const pF1 =
         isAttackCard && !expandF1Rotation
           ? [...f1]
-          : pickFromBand(f1, qF1, rng, activeFixed, [f1.at(0)!], maxChainAllowed);
+          : pickFromBand(f1, qF1, rng, activeFixed, [mirrorAnchorC], maxChainAllowed);
       const withF1 = [...activeFixed, ...pF1];
       const pF2 = pickFromBand(f2, qF2, rng, withF1, [], maxChainAllowed);
       const withF2 = [...withF1, ...pF2];
@@ -211,7 +208,7 @@ export function runSniperEngineV5(
         const f1Set = new Set(f1);
         let capOk = true;
         for (const n of sorted) {
-          if (activeFixedSet.has(n)) continue;
+          if (activeFixedSet.has(n) || n === mirrorAnchorC) continue;
           if (isAttackCard && !expandF1Rotation && f1Set.has(n)) continue;
           if ((varFreq.get(n) || 0) + 1 > maxVarCap) {
             capOk = false;
@@ -221,7 +218,7 @@ export function runSniperEngineV5(
         if (!capOk) continue;
       }
 
-      if (selected.some((prev) => getHammingDistance(sorted, prev) < 3)) {
+      if (selected.some((prev) => getHammingDistance(sorted, prev) < baseMinHamming)) {
         continue;
       }
 
@@ -236,70 +233,100 @@ export function runSniperEngineV5(
       chosenCard = sorted;
       break;
     }
+
     if (!chosenCard) {
-      // Fallback determinístico exaustivo sobre C(activeVars, 12) com Hamming >= 3 e maxRun <= 6
-      for (let guard = 0; guard < 12000; guard++) {
-        const mustPin = guard < 7000 ? [f1.at(0)!] : [];
-        const pickedVars = pickFromBand(
-          activeVars,
-          12,
-          rng,
-          activeFixed,
-          mustPin,
-          guard < 8000 ? 4 : 6
-        );
-        const sorted = [...activeFixed, ...pickedVars].sort((a, b) => a - b);
-        const key = sorted.join('-');
-        if (sorted.length !== 15 || selectedKeys.has(key)) continue;
+      // Fallback determinístico exaustivo sobre activeVars preservando activeFixed e mirrorAnchorC
+      const otherVars = activeVars.filter((n) => n !== mirrorAnchorC);
+      const nVars = otherVars.length;
+      const comb: number[] = Array.from({ length: 11 }, (_, idx) => idx);
 
-        const maxRun = getMaxConsecutive(sorted);
-        if (maxRun < 3 || maxRun > (guard < 8000 ? 4 : 6)) continue;
+      const nextComb = (): boolean => {
+        let i = 10;
+        while (i >= 0 && comb[i] === nVars - 11 + i) i--;
+        if (i < 0) return false;
+        comb[i]++;
+        for (let j = i + 1; j < 11; j++) comb[j] = comb[j - 1] + 1;
+        return true;
+      };
 
-        const sum = sorted.reduce((a, b) => a + b, 0);
-        const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
-        const primes = sorted.filter((n) => PRIMES_SET.has(n)).length;
-        if (sum < 168 || sum > 225 || frame < 8 || frame > 11 || primes < 3 || primes > 8) {
-          continue;
+      const startOffset = Math.floor(rng() * 47);
+      for (let skip = 0; skip < startOffset; skip++) {
+        if (!nextComb()) break;
+      }
+
+      const passRules: Array<{ maxR: number; minH: number; strictGeom: boolean }> = [
+        { maxR: 4, minH: 2, strictGeom: true },
+        { maxR: 6, minH: 2, strictGeom: true },
+        { maxR: 6, minH: blockedKeys.size > 24 ? 1 : 2, strictGeom: false },
+      ];
+
+      for (const rule of passRules) {
+        const cIdx: number[] = Array.from({ length: 11 }, (_, idx) => idx);
+        const stepComb = (): boolean => {
+          let i = 10;
+          while (i >= 0 && cIdx[i] === nVars - 11 + i) i--;
+          if (i < 0) return false;
+          cIdx[i]++;
+          for (let j = i + 1; j < 11; j++) cIdx[j] = cIdx[j - 1] + 1;
+          return true;
+        };
+
+        let valid = true;
+        while (valid) {
+          const picked11 = cIdx.map((idx) => otherVars.at(idx)!);
+          const sorted = [...activeFixed, mirrorAnchorC, ...picked11].sort((a, b) => a - b);
+          const key = sorted.join('-');
+
+          if (sorted.length === 15 && !selectedKeys.has(key)) {
+            const maxRun = getMaxConsecutive(sorted);
+            if (maxRun >= 3 && maxRun <= rule.maxR) {
+              const hammingOk = !selected.some(
+                (prev) => getHammingDistance(sorted, prev) < rule.minH
+              );
+              if (hammingOk) {
+                if (!rule.strictGeom) {
+                  chosenCard = sorted;
+                  break;
+                }
+                const sum = sorted.reduce((a, b) => a + b, 0);
+                const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
+                const primes = sorted.filter((n) => PRIMES_SET.has(n)).length;
+                if (
+                  sum >= 168 &&
+                  sum <= 225 &&
+                  frame >= 8 &&
+                  frame <= 11 &&
+                  primes >= 3 &&
+                  primes <= 8
+                ) {
+                  const rows = Array.of(0, 0, 0, 0, 0);
+                  const cols = Array.of(0, 0, 0, 0, 0);
+                  for (const n of sorted) {
+                    rows[getRow(n)]++;
+                    cols[getCol(n)]++;
+                  }
+                  if (
+                    !rows.some((c) => c === 0 || c === 5) &&
+                    !cols.some((c) => c === 0 || c === 5)
+                  ) {
+                    chosenCard = sorted;
+                    break;
+                  }
+                }
+              }
+            }
+          }
+          valid = stepComb();
         }
-
-        const rows = Array.of(0, 0, 0, 0, 0);
-        const cols = Array.of(0, 0, 0, 0, 0);
-        for (const n of sorted) {
-          rows[getRow(n)]++;
-          cols[getCol(n)]++;
-        }
-        if (rows.some((c) => c === 0 || c === 5) || cols.some((c) => c === 0 || c === 5)) {
-          continue;
-        }
-
-        if (selected.some((prev) => getHammingDistance(sorted, prev) < 3)) {
-          continue;
-        }
-
-        chosenCard = sorted;
-        break;
+        if (chosenCard) break;
       }
     }
 
-    if (!chosenCard) {
-      for (let guard = 0; guard < 6000; guard++) {
-        const shuffledVars = [...activeVars].sort(() => rng() - 0.5);
-        const sorted = [...activeFixed, ...shuffledVars.slice(0, 12)].sort((a, b) => a - b);
-        const maxRun = getMaxConsecutive(sorted);
-        if (
-          sorted.length === 15 &&
-          !selectedKeys.has(sorted.join('-')) &&
-          maxRun >= 3 &&
-          maxRun <= 6 &&
-          !selected.some((prev) => getHammingDistance(sorted, prev) < 3)
-        ) {
-          chosenCard = sorted;
-          break;
-        }
-      }
-    }
-
-    const finalCard = chosenCard || [...activeFixed, ...activeVars.slice(0, 12)].sort((a, b) => a - b);
+    const finalCard =
+      chosenCard ||
+      [...activeFixed, mirrorAnchorC, ...activeVars.filter((n) => n !== mirrorAnchorC).slice(0, 11)].sort(
+        (a, b) => a - b
+      );
     const runLen = getMaxConsecutive(finalCard);
     if (runLen === 5 || runLen === 6) currentLongSeqCount++;
 
@@ -312,44 +339,19 @@ export function runSniperEngineV5(
     }
   }
 
-  let final15 = selected;
-  let mirrorCardIndices: number[] = [];
-
-  if (useEi && k >= 8) {
-    const tailRes = enforceTailEiContainment(
-      selected,
-      trident.eiNumbers,
-      [trident.fA, trident.fB, trident.fC1, trident.fC2],
-      metricsDesc,
-      lastDrawSet,
-      regimeInfo.regime
-    );
-    final15 = tailRes.tickets;
-    mirrorCardIndices = tailRes.mirrorCardIndices;
-  }
-
-  const protectedCore = Array.from(
-    new Set([
-      trident.fA,
-      trident.fB,
-      trident.fC1,
-      trident.fC2,
-      ...trident.f1A,
-      ...trident.f1B,
-    ])
-  );
-  final15 = balanceAntiMonopolyCap(
-    final15,
-    activeMatrix,
-    protectedCore,
-    metricsDesc,
-    hashSeed([seed, 'sniper-v53-cap', batchNumber])
-  );
-
   const matrixSizeLabel = 18 + extraCount;
+  const updatedTrident: SniperTrident18 = {
+    ...trident,
+    varsA: [trident.fC2, ...trident.varsA.filter((n) => n !== trident.fC2), ...extraLive],
+    varsB: [trident.fC1, ...trident.varsB.filter((n) => n !== trident.fC1), ...extraLive],
+    f3A: [...trident.f3A, ...extraLive],
+    f3B: [...trident.f3B, ...extraLive],
+    excluded6: trident.excluded6.filter((n) => !extraLive.includes(n)),
+  };
+
   const matrixRes: Matrix19Result = {
     matrix19: activeMatrix,
-    excluded6: trident.excluded6.filter((n) => !extraLive.includes(n)),
+    excluded6: updatedTrident.excluded6,
     eiNumbers: trident.eiNumbers,
     leaders: activeMatrix.slice(0, 9),
     satellites: activeMatrix.slice(9),
@@ -369,13 +371,13 @@ export function runSniperEngineV5(
   ];
 
   return {
-    tickets: final15,
+    tickets: selected,
     fixedNumbers: [trident.fA, trident.fB, trident.fC1, trident.fC2],
     matrixRes,
     grid4x4,
-    sniperTrident18: trident,
+    sniperTrident18: updatedTrident,
     metricsDesc,
     appliedBlocks,
-    mirrorCardIndices,
+    mirrorCardIndices: [],
   };
 }

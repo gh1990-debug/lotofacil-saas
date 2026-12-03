@@ -372,6 +372,7 @@ export function computeNumberMetrics(
 
   return metrics.sort((a, b) => b.score - a.score || a.num - b.num);
 }
+
 export function buildOptimizedMatrix19(
   metricsDesc: NumberMetrics[],
   regimeInfo: RegimeDetection,
@@ -478,7 +479,6 @@ export function buildOptimizedMatrix19(
 }
 
 export const buildStratifiedMatrix19 = buildOptimizedMatrix19;
-
 export function buildPureMatrix20(
   metricsDesc: NumberMetrics[],
   regimeInfo: RegimeDetection
@@ -544,6 +544,7 @@ export function buildPureMatrix20(
     ],
   };
 }
+
 export function buildGrid2x10(matrix20: number[]): Grid2x10 {
   const all20 = matrix20.slice(0, 20);
   const pick = (idxs: number[]) =>

@@ -530,3 +530,101 @@ export function buildEntryAdvisory(params: {
     recommendedBudgetFactor: 0.7,
   };
 }
+export function expandTicketSize(
+  ticket15: number[],
+  candidatePool: number[],
+  targetSize: number,
+  seed = 1
+): number[] {
+  const base = Array.from(new Set(ticket15)).sort((a, b) => a - b);
+  if (targetSize <= 15 || base.length >= targetSize) {
+    return base.slice(0, Math.max(15, targetSize));
+  }
+  const rng = createMulberry32(seed);
+  const extras = candidatePool
+    .filter((n) => !base.includes(n))
+    .sort(() => rng() - 0.5);
+
+  const expanded = [...base];
+  for (const n of extras) {
+    if (expanded.length >= targetSize) break;
+    expanded.push(n);
+  }
+  if (expanded.length < targetSize) {
+    for (let n = 1; n <= 25; n++) {
+      if (expanded.length >= targetSize) break;
+      if (!expanded.includes(n)) expanded.push(n);
+    }
+  }
+  return expanded.sort((a, b) => a - b);
+}
+
+export function analyzeRegime(drawsDesc: HistoricalDraw[]) {
+  const det = detectState(drawsDesc);
+  const metrics = buildNumberMetrics(drawsDesc, det.state, det.lastRep);
+  return {
+    regime: det.state,
+    state: det.state,
+    lastRep: det.lastRep,
+    stateReason: det.stateReason,
+    metrics,
+  };
+}
+
+export function applyMirrorShield(
+  tickets: number[][],
+  mirrorNumbers: number[],
+  fixedNumbers: number[] = []
+): { tickets: number[][]; mirrorCardIndices: number[] } {
+  if (tickets.length < 6 || mirrorNumbers.length < 2) {
+    return { tickets, mirrorCardIndices: [] };
+  }
+  const fixedSet = new Set(fixedNumbers);
+  const [m1, m2] = mirrorNumbers;
+  const tailIndices = [tickets.length - 2, tickets.length - 1];
+  const updated = tickets.map((t) => [...t]);
+  const applied: number[] = [];
+
+  for (const idx of tailIndices) {
+    const card = [...updated[idx]];
+    const needed = [m1, m2].filter((n) => !card.includes(n));
+    if (needed.length === 0) {
+      applied.push(idx);
+      continue;
+    }
+    const removable = card.filter((n) => !fixedSet.has(n) && n !== m1 && n !== m2);
+    if (removable.length >= needed.length) {
+      const toDrop = new Set(removable.slice(-needed.length));
+      updated[idx] = card
+        .filter((n) => !toDrop.has(n))
+        .concat(needed)
+        .sort((a, b) => a - b);
+      applied.push(idx);
+    }
+  }
+  return { tickets: updated, mirrorCardIndices: applied };
+}
+export function calculateEntrySelectivity(params: {
+  regime?: RegimeState;
+  state?: RegimeState;
+  lastRep: number;
+  ticketCount?: number;
+  ticketSize?: number;
+  convergenceIndex?: number;
+  jackpotTier?: 'REGULAR' | 'ACCUMULATED' | 'SPECIAL';
+  estimatedPrize?: number;
+  consecutiveMatrixMisses?: number;
+}): EntryAdvisory {
+  return buildEntryAdvisory({
+    regime: params.regime || params.state || 'CRUZEIRO',
+    lastRep: params.lastRep,
+    ticketCount: params.ticketCount || 10,
+    ticketSize: params.ticketSize || 15,
+    convergenceIndex: params.convergenceIndex ?? 85,
+    jackpotTier: params.jackpotTier,
+    estimatedPrize: params.estimatedPrize,
+    consecutiveMatrixMisses: params.consecutiveMatrixMisses,
+  });
+}
+
+export const computeNumberMetrics = buildNumberMetrics;

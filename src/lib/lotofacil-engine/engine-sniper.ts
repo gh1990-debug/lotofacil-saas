@@ -47,8 +47,23 @@ export function runSniperEngineV5(
     regimeInfo
   );
 
+  // Se o Livro-Caixa já possui bilhetes salvos para este concurso, incorpora a 19ª dezena viva como válvula de escape
+  const tridentSet = new Set([trident.fA, trident.fB, trident.fC1, trident.fC2]);
+  const extraLive =
+    blockedKeys.size > 0
+      ? metricsDesc
+          .filter(
+            (m) =>
+              !tridentSet.has(m.num) &&
+              !trident.varsA.includes(m.num) &&
+              !trident.varsB.includes(m.num)
+          )
+          .slice(0, 2)
+          .map((m) => m.num)
+      : [];
+
   const matrix18 = Array.from(
-    new Set([...trident.fixedA, ...trident.varsA])
+    new Set([...trident.fixedA, ...trident.varsA, ...extraLive])
   );
   const grid4x4 = buildGrid4x4(matrix18, trident.fixedA, metricsDesc);
   const lastDrawSet = new Set(drawsDesc.at(0)?.numbers || []);
@@ -104,8 +119,12 @@ export function runSniperEngineV5(
     const activeFixedSet = new Set(activeFixed);
     const f1 = isHalfB ? trident.f1B : trident.f1A;
     const f2 = isHalfB ? trident.f2B : trident.f2A;
-    const f3 = isHalfB ? trident.f3B : trident.f3A;
-    const activeVars = isHalfB ? trident.varsB : trident.varsA;
+    const f3 = isHalfB
+      ? [...trident.f3B, ...extraLive]
+      : [...trident.f3A, ...extraLive];
+    const activeVars = isHalfB
+      ? [...trident.varsB, ...extraLive]
+      : [...trident.varsA, ...extraLive];
 
     const rng = createMulberry32(
       hashSeed([seed, 'sniper15-supreme', batchNumber, isHalfB ? 'B' : 'A', slot])
@@ -132,8 +151,8 @@ export function runSniperEngineV5(
       const relaxRepeat = attempt > 2200;
       const strictCap = attempt <= 3200;
 
-      // Tenta 5-4-3 puro nas primeiras 900 tentativas; se esgotar o espaço da metade, abre 4-4-4 mantendo F1[0]
-      const expandF1Rotation = isAttackCard && (batchNumber >= 2 || attempt > 900);
+      const expandF1Rotation =
+        isAttackCard && (batchNumber >= 2 || blockedKeys.size > 0 || attempt > 900);
       const qF1 = isAttackCard && !expandF1Rotation ? 5 : 4;
       const qF2 = 4;
       const qF3 = isAttackCard && !expandF1Rotation ? 3 : 4;
@@ -199,32 +218,50 @@ export function runSniperEngineV5(
     }
 
     if (!chosenCard) {
-      // Fallback garantido inédito na Matriz 18 (nunca devolve cartão duplicado)
-      for (let guard = 0; guard < 5000; guard++) {
-        const shuffledVars = [...activeVars].sort(() => rng() - 0.5);
-        const sorted = [...activeFixed, ...shuffledVars.slice(0, 12)].sort((a, b) => a - b);
+      // Fallback blindado: exige maxRun 3..4, Soma 168..225, Moldura 8..11 e Hamming >= 2 (3 entre metades)
+      for (let guard = 0; guard < 8000; guard++) {
+        const mustPin = guard < 5000 ? [f1.at(0)!] : [];
+        const remPool = activeVars.filter((n) => !mustPin.includes(n));
+        const shuffledVars = [...remPool].sort(() => rng() - 0.5);
+        const sorted = [...activeFixed, ...mustPin, ...shuffledVars.slice(0, 12 - mustPin.length)].sort(
+          (a, b) => a - b
+        );
         const key = sorted.join('-');
         if (sorted.length !== 15 || selectedKeys.has(key)) continue;
+
         const maxRun = getMaxConsecutive(sorted);
-        if (maxRun < 3 || maxRun > 5) continue;
+        if (maxRun < 3 || maxRun > 4) continue;
+
         const sum = sorted.reduce((a, b) => a + b, 0);
         const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
         if (sum < 168 || sum > 225 || frame < 8 || frame > 11) continue;
-        if (selected.some((prev) => getHammingDistance(sorted, prev) < 2)) continue;
+
+        let hammingOk = true;
+        for (let prevIdx = 0; prevIdx < selected.length; prevIdx++) {
+          const prevHalfB = prevIdx >= half;
+          const reqH = prevHalfB === isHalfB ? minHammingSameHalf : 3;
+          if (getHammingDistance(sorted, selected.at(prevIdx)!) < reqH) {
+            hammingOk = false;
+            break;
+          }
+        }
+        if (!hammingOk) continue;
+
         chosenCard = sorted;
         break;
       }
     }
 
     if (!chosenCard) {
-      // Último recurso absoluto garantindo unicidade
-      for (let guard = 0; guard < 3000; guard++) {
+      // Último recurso absoluto garantindo maxRun <= 6 e Hamming >= 2
+      for (let guard = 0; guard < 5000; guard++) {
         const shuffledVars = [...activeVars].sort(() => rng() - 0.5);
         const sorted = [...activeFixed, ...shuffledVars.slice(0, 12)].sort((a, b) => a - b);
-        if (!selectedKeys.has(sorted.join('-'))) {
-          chosenCard = sorted;
-          break;
-        }
+        if (selectedKeys.has(sorted.join('-'))) continue;
+        if (getMaxConsecutive(sorted) > 6) continue;
+        if (selected.some((prev) => getHammingDistance(sorted, prev) < 2)) continue;
+        chosenCard = sorted;
+        break;
       }
     }
 

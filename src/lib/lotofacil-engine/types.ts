@@ -132,6 +132,7 @@ export interface LotoEngineInput {
   mode: EngineMode;
   ticketCount: number;
   ticketSize?: number;
+  userId?: string;
   variationSeed?: number;
   useEi?: boolean;
   diversifyBolao?: boolean;

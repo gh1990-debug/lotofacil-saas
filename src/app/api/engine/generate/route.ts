@@ -132,6 +132,22 @@ export async function POST(request: Request) {
       );
     }
 
+    const targetContest = Number(draws.at(0)!.contest_number) + 1;
+    const { data: existingLedger } = await supabase
+      .from('tickets_ledger')
+      .select('numbers')
+      .eq('user_id', userId)
+      .eq('contest_number', targetContest);
+
+    const blockedKeys: string[] = [];
+    for (const row of existingLedger || []) {
+      if (Array.isArray(row.numbers)) {
+        blockedKeys.push(
+          [...row.numbers].map(Number).sort((a, b) => a - b).join('-')
+        );
+      }
+    }
+
     const result = runV41Engine(draws, {
       mode,
       ticketCount: requestedCount,
@@ -140,7 +156,8 @@ export async function POST(request: Request) {
       batchNumber: Math.max(1, Number(body.batchNumber || 1)),
       useMirrorShield,
       variationSeed:
-        body.variationSeed !== undefined ? Number(body.variationSeed) : undefined,
+        body.variationSeed !== undefined ? Number(body.variationSeed) : Date.now(),
+      blockedKeys,
       customOptions: body.customOptions,
     });
 

@@ -1,5 +1,5 @@
 import {
-  buildStratifiedMatrix19,
+  buildStratifiedMatrix,
   computeNumberMetrics,
   createMulberry32,
   EngineParams,
@@ -143,7 +143,7 @@ export function runSniper15Engine(
 
   const metricsDesc = computeNumberMetrics(drawsDesc, regime);
   const matrixSize = K >= 16 ? 20 : 19;
-  const matrixRes = buildStratifiedMatrix19(metricsDesc, regime, lastRep, matrixSize);
+  const matrixRes = buildStratifiedMatrix(metricsDesc, regime, lastRep, matrixSize);
 
   const fixedNumbers = selectSniper3Fixed(
     matrixRes.matrix19,
@@ -394,8 +394,8 @@ export function validateSniperTicketMetrics(ticket: number[]) {
   const sum = ticket.reduce((a, b) => a + b, 0);
   const primes = ticket.filter((n) => PRIMES_SET.has(n)).length;
   const { crossers } = getSpatialCrossersCount(ticket);
-  const rows =;
-  const cols =;
+  const rows = Array.of(0, 0, 0, 0, 0);
+  const cols = Array.of(0, 0, 0, 0, 0);
   for (const n of ticket) {
     rows[getRow(n)]++;
     cols[getCol(n)]++;

@@ -25,11 +25,13 @@ export interface EngineParams {
   useMirrorShield?: boolean;
   disableAnomalies?: boolean;
   variationSeed?: number;
+  blockedKeys?: string[];
   jackpotTier?: 'REGULAR' | 'ACCUMULATED' | 'SPECIAL';
   estimatedPrize?: number;
   consecutiveMatrixMisses?: number;
   customOptions?: CustomLabOptions;
 }
+
 
 export interface EntryAdvisory {
   opportunityIndex: number;

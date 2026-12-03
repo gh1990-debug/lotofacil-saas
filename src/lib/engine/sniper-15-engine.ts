@@ -1,215 +1,296 @@
 import {
-  balanceAntiMonopolyCap,
-  enforceTailEiContainment,
-  getMaxConsecutive,
-  isStructurallyValidCard,
-  TicketFilterSpec,
-} from './anomaly-mutator';
-import {
-  buildGrid4x4,
-  buildSniperTridentAndPools18,
+  buildStratifiedMatrix19,
+  computeNumberMetrics,
   createMulberry32,
+  EngineParams,
   FRAME_SET,
+  getCol,
   getHammingDistance,
+  getRow,
   hashSeed,
-} from './core';
-import {
-  Grid4x4,
   HistoricalDraw,
-  Matrix19Result,
   NumberMetrics,
-  RegimeDetection,
-  SniperTrident18,
-} from './types';
+  PRIMES_SET,
+  RegimeState,
+} from './engine-core';
+import {
+  applyOrganicAnomalyMutation,
+  enforceAntiMonopolyCap,
+  enforceExactAsymmetryQuota,
+  enforceMirrorShieldOnTail,
+  getSpatialCrossersCount,
+  isValidSniperTicket,
+  SniperFilterConfig,
+} from './organic-anomaly-mutator';
 
-export interface SniperEngineResult {
-  tickets: number[][];
-  fixedNumbers: number[];
-  matrixRes: Matrix19Result;
-  grid4x4: Grid4x4;
-  sniperTrident18: SniperTrident18;
-  metricsDesc: NumberMetrics[];
-  appliedBlocks: string[];
-  mirrorCardIndices: number[];
+export interface SniperGrid4x4 {
+  q1: number[];
+  q2: number[];
+  q3: number[];
+  q4: number[];
+  all16: number[];
 }
 
-export function runSniperEngineV5(
-  drawsDesc: HistoricalDraw[],
-  regimeInfo: RegimeDetection,
-  k: number,
-  seed: number,
-  useEi: boolean,
-  batchNumber = 1,
-  blockedKeys: Set<string> = new Set()
-): SniperEngineResult {
-  const { metricsDesc, trident } = buildSniperTridentAndPools18(
-    drawsDesc,
-    regimeInfo
-  );
+export interface Sniper15Result {
+  tickets: number[][];
+  fixedNumbers: number[];
+  grid4x4: SniperGrid4x4;
+  matrix19: number[];
+  excluded6: number[];
+  mirrorNumbers: number[];
+  mirrorCardIndices: number[];
+  leaders: number[];
+  satellites: number[];
+  metrics: NumberMetrics[];
+  appliedBlocks: string[];
+  targetCrossers: number;
+  usedFallbackCount: number;
+}
 
-  // Se o Livro-Caixa já possui bilhetes salvos para este concurso, incorpora a 19ª dezena viva como válvula de escape
-  const tridentSet = new Set([trident.fA, trident.fB, trident.fC1, trident.fC2]);
-  const extraLive =
-    blockedKeys.size > 0
-      ? metricsDesc
-          .filter(
-            (m) =>
-              !tridentSet.has(m.num) &&
-              !trident.varsA.includes(m.num) &&
-              !trident.varsB.includes(m.num)
-          )
-          .slice(0, 2)
-          .map((m) => m.num)
-      : [];
+export function selectSniper3Fixed(
+  matrix19: number[],
+  metricsDesc: NumberMetrics[],
+  regime: RegimeState,
+  diversifyBolao = false,
+  batchNumber = 1
+): number[] {
+  const matSet = new Set(matrix19);
+  const matMetrics = metricsDesc.filter((m) => matSet.has(m.num));
+  const pool =
+    regime === 'CACA'
+      ? matMetrics.filter((m) => m.streak <= 3)
+      : matMetrics.filter((m) => m.streak <= 2);
 
-  const matrix18 = Array.from(
-    new Set([...trident.fixedA, ...trident.varsA, ...extraLive])
-  );
-  const grid4x4 = buildGrid4x4(matrix18, trident.fixedA, metricsDesc);
-  const lastDrawSet = new Set(drawsDesc.at(0)?.numbers || []);
+  const candidates = pool.length >= 3 ? pool : matMetrics;
+  const offset =
+    diversifyBolao && batchNumber >= 2 && candidates.length > 3
+      ? ((batchNumber - 1) * 2) % candidates.length
+      : 0;
+  const rotated =
+    offset > 0
+      ? [...candidates.slice(offset), ...candidates.slice(0, offset)]
+      : candidates;
+
+  const chosen: number[] = [];
+  const usedRows = new Set<number>();
+
+  for (const item of rotated) {
+    if (chosen.length >= 3) break;
+    if (!usedRows.has(item.row)) {
+      chosen.push(item.num);
+      usedRows.add(item.row);
+    }
+  }
+
+  for (const item of rotated) {
+    if (chosen.length >= 3) break;
+    if (!chosen.includes(item.num)) {
+      chosen.push(item.num);
+    }
+  }
+
+  return chosen.slice(0, 3).sort((a, b) => a - b);
+}
+
+export function buildSniperGrid4x4(
+  matrix19: number[],
+  fixedNumbers: number[],
+  metricsDesc: NumberMetrics[]
+): SniperGrid4x4 {
+  const fixedSet = new Set(fixedNumbers);
   const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
 
-  const isHighCompress =
-    regimeInfo.regime === 'CAÇA' ||
-    regimeInfo.regime === 'REBOTE-DE-FUNDO' ||
-    regimeInfo.regime === 'CRUZEIRO-PROFUNDO';
+  const varsSorted = matrix19
+    .filter((n) => !fixedSet.has(n))
+    .sort((a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0) || a - b);
 
-  const minRepeat = isHighCompress ? 9 : 8;
-  const maxRepeat = isHighCompress ? 11 : 10;
+  if (varsSorted.length < 16) {
+    for (const m of metricsDesc) {
+      if (varsSorted.length >= 16) break;
+      if (!fixedSet.has(m.num) && !varsSorted.includes(m.num)) {
+        varsSorted.push(m.num);
+      }
+    }
+  }
 
-  const half = Math.ceil(k / 2);
-  const maxAllowedLongSeq = Math.max(1, Math.floor(0.2 * k));
-  let currentLongSeqCount = 0;
+  const all16 = varsSorted.slice(0, 16);
+  const pickIdx = (indices: number[]) =>
+    indices.map((idx) => all16[idx - 1]).filter((n) => n !== undefined);
 
-  const maxVarCap = k <= 3 ? k : Math.ceil(0.8 * k);
-  const varFreq = new Map<number, number>();
+  return {
+    q1: pickIdx([1, 2, 5, 6]),
+    q2: pickIdx([3, 4, 7, 8]),
+    q3: pickIdx([9, 10, 13, 14]),
+    q4: pickIdx([11, 12, 15, 16]),
+    all16,
+  };
+}
+export function runSniper15Engine(
+  drawsDesc: HistoricalDraw[],
+  regime: RegimeState,
+  lastRep: number,
+  params: EngineParams
+): Sniper15Result {
+  const K = Math.max(1, Math.min(100, Number(params.ticketCount || 10)));
+  const seedBase =
+    params.variationSeed !== undefined
+      ? Number(params.variationSeed)
+      : hashSeed([
+          drawsDesc[0]?.contest_number || 0,
+          'sniper_15',
+          params.batchNumber || 1,
+        ]);
+
+  const metricsDesc = computeNumberMetrics(drawsDesc, regime);
+  const matrixSize = K >= 16 ? 20 : 19;
+  const matrixRes = buildStratifiedMatrix19(metricsDesc, regime, lastRep, matrixSize);
+
+  const fixedNumbers = selectSniper3Fixed(
+    matrixRes.matrix19,
+    metricsDesc,
+    regime,
+    Boolean(params.diversifyBolao),
+    Math.max(1, Number(params.batchNumber || 1))
+  );
+  const fixedSet = new Set(fixedNumbers);
+  const grid = buildSniperGrid4x4(matrixRes.matrix19, fixedNumbers, metricsDesc);
+  const lastDrawSet = new Set(drawsDesc[0]?.numbers || []);
+  const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
+
+  const isExtremeHangover = lastRep >= 11;
+  const isStrongRebound = lastRep <= 7;
+  const targetCrossers = isExtremeHangover ? 6 : 8;
+  const minRepeat = isExtremeHangover ? 8 : isStrongRebound ? 9 : regime === 'CACA' ? 9 : 8;
+  const maxRepeat = isExtremeHangover ? 11 : regime === 'CACA' ? 11 : 10;
+
   const selected: number[][] = [];
-  const selectedKeys = new Set<string>(blockedKeys);
+  const selectedKeys = new Set<string>();
+  const varFreq = new Map<number, number>();
+  const maxVarCap = K >= 4 ? Math.max(2, Math.floor(0.8 * K)) : K;
+  let usedFallbackCount = 0;
 
-  const pickFromBand = (
-    band: number[],
+  const asymTargetCount = K >= 6 ? Math.max(2, Math.round(K * 0.3)) : 0;
+  const asymSlotIndices = new Set<number>();
+  if (asymTargetCount > 0) {
+    const candidateSlots = [2, 4, 6, 8, 1, 5, 7, 9, 10, 11].filter((idx) => idx < K);
+    for (const s of candidateSlots.slice(0, asymTargetCount)) {
+      asymSlotIndices.add(s);
+    }
+  }
+
+  const pickFromQuadrant = (
+    quad: number[],
     count: number,
     rng: () => number,
-    mustInclude: number[],
-    f1Exempt: boolean
-  ): number[] => {
-    const picked = [...mustInclude];
-    const rem = band
-      .filter((n) => !picked.includes(n))
-      .sort(
-        (a, b) =>
-          (!f1Exempt ? (varFreq.get(a) || 0) - (varFreq.get(b) || 0) : 0) ||
-          rng() - 0.5 ||
-          (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0)
-      );
-    for (const n of rem) {
-      if (picked.length >= count) break;
-      picked.push(n);
-    }
-    return picked;
-  };
-  for (let slot = 0; slot < k; slot++) {
-    const isHalfB = slot >= half;
-    const localIdx = isHalfB ? slot - half : slot;
-    const halfLen = isHalfB ? k - half : half;
-    const attackCount = Math.max(1, Math.round(halfLen * 0.67));
-    const isAttackCard = localIdx < attackCount;
-
-    const activeFixed = isHalfB ? trident.fixedB : trident.fixedA;
-    const activeFixedSet = new Set(activeFixed);
-    const f1 = isHalfB ? trident.f1B : trident.f1A;
-    const f2 = isHalfB ? trident.f2B : trident.f2A;
-    const f3 = isHalfB
-      ? [...trident.f3B, ...extraLive]
-      : [...trident.f3A, ...extraLive];
-    const activeVars = isHalfB
-      ? [...trident.varsB, ...extraLive]
-      : [...trident.varsA, ...extraLive];
-
-    const rng = createMulberry32(
-      hashSeed([seed, 'sniper15-supreme', batchNumber, isHalfB ? 'B' : 'A', slot])
+    currentCard: Set<number>,
+    strictCap: boolean
+  ) => {
+    const avail = quad.filter((n) => !currentCard.has(n));
+    const shuffled = [...avail].sort(
+      (a, b) =>
+        (strictCap ? (varFreq.get(a) || 0) - (varFreq.get(b) || 0) : 0) ||
+        rng() - 0.5 ||
+        (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0)
     );
+    for (const n of shuffled) {
+      if (currentCard.size >= 15) break;
+      const pickedInQuad = quad.filter((x) => currentCard.has(x)).length;
+      if (pickedInQuad >= count) break;
+      if (!strictCap || (varFreq.get(n) || 0) < maxVarCap) {
+        currentCard.add(n);
+      }
+    }
+    for (const n of shuffled) {
+      const pickedInQuad = quad.filter((x) => currentCard.has(x)).length;
+      if (pickedInQuad >= count || currentCard.size >= 15) break;
+      currentCard.add(n);
+    }
+  };
 
-    const canTakeLongSeq =
-      regimeInfo.regime === 'CAÇA' && currentLongSeqCount < maxAllowedLongSeq;
+  for (let slot = 0; slot < K; slot++) {
+    const blockId =
+      K === 12
+        ? slot < 4
+          ? 1
+          : slot < 8
+          ? 2
+          : slot < 10
+          ? 3
+          : 4
+        : slot < 4
+        ? 1
+        : slot < 6
+        ? 2
+        : slot < 8
+        ? 3
+        : 4;
 
-    const requireAsymmetry = k >= 8 && !isAttackCard && localIdx % 2 === 0;
+    const rng = createMulberry32(hashSeed([seedBase, 'sniper15', blockId, slot]));
+    const requireAsymmetry = asymSlotIndices.has(slot);
 
-    const spec: TicketFilterSpec = {
-      targetCrossers: regimeInfo.targetCrossers,
+    const q1Quota = K === 12 && slot >= 10 ? 3 : 4;
+    const q2Quota = K === 12 && slot >= 10 ? 4 : 3;
+    const q3Quota = 3;
+    const q4Quota = 2;
+
+    const filterCfg: SniperFilterConfig = {
+      targetCrossers,
       minRepeat,
       maxRepeat,
       requireAsymmetry,
-      allowRun5: canTakeLongSeq,
+      allowRun5: regime === 'CACA' && slot === 0,
     };
 
     let chosenCard: number[] | null = null;
-    const minHammingSameHalf = isAttackCard ? 2 : 3;
 
-    for (let attempt = 1; attempt <= 4500; attempt++) {
+    for (let attempt = 1; attempt <= 2500; attempt++) {
       const softFallback = attempt > 1100;
-      const relaxRepeat = attempt > 2200;
-      const strictCap = attempt <= 3200;
+      const relaxRepeat = attempt > 1800;
+      const strictCap = attempt <= 2100;
+      const cardSet = new Set<number>(fixedNumbers);
 
-      const expandF1Rotation =
-        isAttackCard && (batchNumber >= 2 || blockedKeys.size > 0 || attempt > 900);
-      const qF1 = isAttackCard && !expandF1Rotation ? 5 : 4;
-      const qF2 = 4;
-      const qF3 = isAttackCard && !expandF1Rotation ? 3 : 4;
+      pickFromQuadrant(grid.q1, q1Quota, rng, cardSet, strictCap);
+      pickFromQuadrant(grid.q2, q2Quota, rng, cardSet, strictCap);
+      pickFromQuadrant(grid.q3, q3Quota, rng, cardSet, strictCap);
+      pickFromQuadrant(grid.q4, q4Quota, rng, cardSet, strictCap);
 
-      const pF1 =
-        isAttackCard && !expandF1Rotation
-          ? [...f1]
-          : pickFromBand(f1, qF1, rng, [f1.at(0)!], false);
-      const pF2 = pickFromBand(f2, qF2, rng, [], false);
-      const pF3 = pickFromBand(f3, qF3, rng, [], false);
+      if (cardSet.size < 15) {
+        for (const n of grid.all16) {
+          if (cardSet.size >= 15) break;
+          cardSet.add(n);
+        }
+      }
 
-      const sorted = [...activeFixed, ...pF1, ...pF2, ...pF3].sort((a, b) => a - b);
-      if (sorted.length !== 15) continue;
-
+      if (cardSet.size !== 15) continue;
+      const sorted = Array.from(cardSet).sort((a, b) => a - b);
       const key = sorted.join('-');
       if (selectedKeys.has(key)) continue;
 
-      const sum = sorted.reduce((a, b) => a + b, 0);
-      if (attempt <= 1600) {
-        if (sum < trident.sumRange[0] || sum > trident.sumRange[1]) continue;
-        if (trident.preferEven !== null && attempt <= 800) {
-          const odd = sorted.filter((n) => n % 2 !== 0).length;
-          if (trident.preferEven && odd > 7) continue;
-          if (!trident.preferEven && odd < 8) continue;
-        }
-      }
-
-      if (strictCap && k >= 4) {
-        const f1Set = new Set(f1);
-        let capOk = true;
+      if (strictCap) {
+        let capExceeded = false;
         for (const n of sorted) {
-          if (activeFixedSet.has(n)) continue;
-          if (isAttackCard && !expandF1Rotation && f1Set.has(n)) continue;
-          if ((varFreq.get(n) || 0) + 1 > maxVarCap) {
-            capOk = false;
+          if (!fixedSet.has(n) && (varFreq.get(n) || 0) + 1 > maxVarCap) {
+            capExceeded = true;
             break;
           }
         }
-        if (!capOk) continue;
+        if (capExceeded) continue;
       }
 
       let hammingOk = true;
-      for (let prevIdx = 0; prevIdx < selected.length; prevIdx++) {
-        const prevHalfB = prevIdx >= half;
-        const reqH = prevHalfB === isHalfB ? minHammingSameHalf : 3;
-        if (getHammingDistance(sorted, selected.at(prevIdx)!) < reqH) {
+      for (const prev of selected) {
+        if (getHammingDistance(sorted, prev) < 3) {
           hammingOk = false;
           break;
         }
       }
       if (!hammingOk) continue;
 
-      const activeSpec: TicketFilterSpec = relaxRepeat
-        ? { ...spec, minRepeat: 7, maxRepeat: 12 }
-        : spec;
+      const activeCfg: SniperFilterConfig = relaxRepeat
+        ? { ...filterCfg, minRepeat: 7, maxRepeat: 12 }
+        : filterCfg;
 
-      if (!isStructurallyValidCard(sorted, lastDrawSet, activeSpec, softFallback)) {
+      if (!isValidSniperTicket(sorted, lastDrawSet, activeCfg, softFallback)) {
         continue;
       }
 
@@ -218,61 +299,20 @@ export function runSniperEngineV5(
     }
 
     if (!chosenCard) {
-      // Fallback blindado: exige maxRun 3..4, Soma 168..225, Moldura 8..11 e Hamming >= 2 (3 entre metades)
-      for (let guard = 0; guard < 8000; guard++) {
-        const mustPin = guard < 5000 ? [f1.at(0)!] : [];
-        const remPool = activeVars.filter((n) => !mustPin.includes(n));
-        const shuffledVars = [...remPool].sort(() => rng() - 0.5);
-        const sorted = [...activeFixed, ...mustPin, ...shuffledVars.slice(0, 12 - mustPin.length)].sort(
-          (a, b) => a - b
-        );
-        const key = sorted.join('-');
-        if (sorted.length !== 15 || selectedKeys.has(key)) continue;
-
-        const maxRun = getMaxConsecutive(sorted);
-        if (maxRun < 3 || maxRun > 4) continue;
-
-        const sum = sorted.reduce((a, b) => a + b, 0);
-        const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
-        if (sum < 168 || sum > 225 || frame < 8 || frame > 11) continue;
-
-        let hammingOk = true;
-        for (let prevIdx = 0; prevIdx < selected.length; prevIdx++) {
-          const prevHalfB = prevIdx >= half;
-          const reqH = prevHalfB === isHalfB ? minHammingSameHalf : 3;
-          if (getHammingDistance(sorted, selected.at(prevIdx)!) < reqH) {
-            hammingOk = false;
-            break;
-          }
-        }
-        if (!hammingOk) continue;
-
-        chosenCard = sorted;
-        break;
+      usedFallbackCount++;
+      const fallbackSet = new Set<number>(fixedNumbers);
+      const pool = metricsDesc.map((m) => m.num).filter((n) => !fixedSet.has(n));
+      for (const n of pool) {
+        if (fallbackSet.size >= 15) break;
+        fallbackSet.add(n);
       }
+      chosenCard = Array.from(fallbackSet).sort((a, b) => a - b);
     }
 
-    if (!chosenCard) {
-      // Último recurso absoluto garantindo maxRun <= 6 e Hamming >= 2
-      for (let guard = 0; guard < 5000; guard++) {
-        const shuffledVars = [...activeVars].sort(() => rng() - 0.5);
-        const sorted = [...activeFixed, ...shuffledVars.slice(0, 12)].sort((a, b) => a - b);
-        if (selectedKeys.has(sorted.join('-'))) continue;
-        if (getMaxConsecutive(sorted) > 6) continue;
-        if (selected.some((prev) => getHammingDistance(sorted, prev) < 2)) continue;
-        chosenCard = sorted;
-        break;
-      }
-    }
-
-    const finalCard = chosenCard || [...activeFixed, ...activeVars.slice(0, 12)].sort((a, b) => a - b);
-    const runLen = getMaxConsecutive(finalCard);
-    if (runLen === 5 || runLen === 6) currentLongSeqCount++;
-
-    selected.push(finalCard);
-    selectedKeys.add(finalCard.join('-'));
-    for (const n of finalCard) {
-      if (!activeFixedSet.has(n)) {
+    selected.push(chosenCard);
+    selectedKeys.add(chosenCard.join('-'));
+    for (const n of chosenCard) {
+      if (!fixedSet.has(n)) {
         varFreq.set(n, (varFreq.get(n) || 0) + 1);
       }
     }
@@ -281,66 +321,84 @@ export function runSniperEngineV5(
   let final15 = selected;
   let mirrorCardIndices: number[] = [];
 
-  if (useEi && k >= 8) {
-    const tailRes = enforceTailEiContainment(
-      selected,
-      trident.eiNumbers,
-      [trident.fA, trident.fB, trident.fC1, trident.fC2],
+  if (!params.disableAnomalies) {
+    final15 = enforceExactAsymmetryQuota(
+      final15,
+      fixedNumbers,
       metricsDesc,
       lastDrawSet,
-      regimeInfo.regime
+      hashSeed([seedBase, 'sniper-asym'])
     );
-    final15 = tailRes.tickets;
-    mirrorCardIndices = tailRes.mirrorCardIndices;
+
+    final15 = applyOrganicAnomalyMutation(
+      final15,
+      matrixRes.matrix19,
+      fixedNumbers,
+      metricsDesc,
+      lastDrawSet,
+      regime,
+      hashSeed([seedBase, 'sniper-anomaly']),
+      true
+    );
+
+    const useMirrorShield = params.useMirrorShield !== false;
+    if (useMirrorShield && K >= 8) {
+      const mirrorRes = enforceMirrorShieldOnTail(
+        final15,
+        matrixRes.mirrorNumbers,
+        fixedNumbers,
+        metricsDesc,
+        lastDrawSet,
+        regime
+      );
+      final15 = mirrorRes.tickets;
+      mirrorCardIndices = mirrorRes.mirrorCardIndices;
+    }
+
+    final15 = enforceAntiMonopolyCap(
+      final15,
+      matrixRes.matrix19,
+      fixedNumbers,
+      metricsDesc,
+      hashSeed([seedBase, 'sniper-cap'])
+    );
   }
 
-  const protectedCore = Array.from(
-    new Set([
-      trident.fA,
-      trident.fB,
-      trident.fC1,
-      trident.fC2,
-      ...trident.f1A,
-      ...trident.f1B,
-    ])
-  );
-  final15 = balanceAntiMonopolyCap(
-    final15,
-    matrix18,
-    protectedCore,
-    metricsDesc,
-    hashSeed([seed, 'sniper-supreme-cap', batchNumber])
-  );
-
-  const matrixRes: Matrix19Result = {
-    matrix19: matrix18,
-    excluded6: trident.excluded6,
-    eiNumbers: trident.eiNumbers,
-    leaders: matrix18.slice(0, 9),
-    satellites: matrix18.slice(9),
-    presentCount: matrix18.filter((n) => metricsDesc.find((m) => m.num === n)?.wasPresent).length,
-    absentCount: matrix18.filter((n) => !metricsDesc.find((m) => m.num === n)?.wasPresent).length,
-    thirdsSplit: [
-      matrix18.filter((n) => metricsDesc.slice(0, 9).some((m) => m.num === n)).length,
-      matrix18.filter((n) => metricsDesc.slice(9, 17).some((m) => m.num === n)).length,
-      matrix18.filter((n) => metricsDesc.slice(17, 25).some((m) => m.num === n)).length,
-    ],
-  };
-
-  const appliedBlocks = [
-    `Sniper15 Supreme M18 (${k})`,
-    `Tridente ${trident.fA}-${trident.fB} + ${trident.fC1}/${trident.fC2}`,
-    `Grade 3×5 Híbrida (5-4-3 / 4-4-4)`,
-  ];
+  const appliedBlocks =
+    K === 12
+      ? ['Grade 4×4 B1 (4)', 'Grade 4×4 B2 (4)', 'Grade 4×4 B3 (2)', 'Grade 4×4 B4 (2)']
+      : K === 10
+      ? ['Grade 4×4 B1 (4)', 'Grade 4×4 B2 (2)', 'Grade 4×4 B3 (2)', 'Grade 4×4 B4 (2)']
+      : [`Grade 4×4 (${K} cartões)`];
 
   return {
     tickets: final15,
-    fixedNumbers: [trident.fA, trident.fB, trident.fC1, trident.fC2],
-    matrixRes,
-    grid4x4,
-    sniperTrident18: trident,
-    metricsDesc,
-    appliedBlocks,
+    fixedNumbers,
+    grid4x4: grid,
+    matrix19: matrixRes.matrix19,
+    excluded6: matrixRes.excluded6,
+    mirrorNumbers: matrixRes.mirrorNumbers,
     mirrorCardIndices,
+    leaders: matrixRes.leaders,
+    satellites: matrixRes.satellites,
+    metrics: metricsDesc,
+    appliedBlocks,
+    targetCrossers,
+    usedFallbackCount,
   };
+}
+
+export function validateSniperTicketMetrics(ticket: number[]) {
+  const odd = ticket.filter((n) => n % 2 !== 0).length;
+  const frame = ticket.filter((n) => FRAME_SET.has(n)).length;
+  const sum = ticket.reduce((a, b) => a + b, 0);
+  const primes = ticket.filter((n) => PRIMES_SET.has(n)).length;
+  const { crossers } = getSpatialCrossersCount(ticket);
+  const rows =;
+  const cols =;
+  for (const n of ticket) {
+    rows[getRow(n)]++;
+    cols[getCol(n)]++;
+  }
+  return { odd, frame, sum, primes, crossers, rows, cols };
 }

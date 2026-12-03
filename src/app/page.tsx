@@ -220,6 +220,7 @@ export default function LotoEngineApp() {
       listener.subscription.unsubscribe();
     };
   }, []);
+
   async function loadDashboard(uid?: string) {
     const targetUid = uid || userId;
     if (!targetUid) return;
@@ -263,7 +264,6 @@ export default function LotoEngineApp() {
       loadDashboard(userId);
     }
   }, [userId]);
-
   async function handleGenerate() {
     if (!userId) return;
     if (!isAdmin && isFreePlan) {
@@ -360,7 +360,8 @@ export default function LotoEngineApp() {
       setGenerating(false);
     }
   }
-    async function handleRunBacktest() {
+
+  async function handleRunBacktest() {
     setBacktestLoading(true);
     setGenError('');
     try {
@@ -389,7 +390,6 @@ export default function LotoEngineApp() {
       setBacktestLoading(false);
     }
   }
-
 
   function handleRemoveGeneratedTicket(idxToRemove: number) {
     setResultsByMode((prev) => {
@@ -469,7 +469,7 @@ export default function LotoEngineApp() {
   if (authLoading) {
     return (
       <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#e879f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
-        Carregando LOTO ENGINE v5.0...
+        Carregando LOTO ENGINE v5.3...
       </div>
     );
   }
@@ -486,7 +486,6 @@ export default function LotoEngineApp() {
   const sniperUnlocked = isAdmin || currentPlan.id === 'annual';
   const maxPerClick = isAdmin ? 100 : Math.max(1, currentPlan.maxTicketsPerClick);
   const maxTicketSize = isAdmin ? 20 : currentPlan.maxTicketSize;
-
 
   if (!isAdmin && !isFreePlan && paywallEnabled && profile && profile.subscription_status !== 'active') {
     return (
@@ -518,11 +517,11 @@ export default function LotoEngineApp() {
 
   const modeHumanLabel =
     mode === 'sniper_15'
-      ? 'Sniper15 (Tridente Grade 4×4)'
+      ? 'Sniper15 Supreme (Tridente Grade 3×5)'
       : mode === 'v4_1_elastic_full'
-      ? 'Motor 4.1 Elástico Full'
+      ? 'Elastic Supreme v2+'
       : mode === 'v4_1_pure'
-      ? 'Motor 4.1 Puro (Alta Recorrência)'
+      ? 'Pure Supreme (Alta Recorrência)'
       : 'Laboratório Autoral';
 
   const isMirrorOptionalRange = ticketCount >= 6 && ticketCount < 15;
@@ -534,7 +533,7 @@ export default function LotoEngineApp() {
     ? Math.max(1, Math.floor(ticketCount * mirrorRatioForPreview))
     : 0;
 
-    function handleSelectSniperTab() {
+  function handleSelectSniperTab() {
     setGenError('');
     if (!sniperUnlocked) {
       setSniperAlert('🔒 Modo Sniper15 exclusivo para assinantes do Plano Anual. Toque em Upgrade para liberar!');
@@ -590,7 +589,7 @@ export default function LotoEngineApp() {
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.35rem' }}>
             <h1 style={{ fontSize: '1.05rem', fontWeight: 900, margin: 0, color: '#e879f9' }}>LOTO ENGINE</h1>
-            <span style={{ fontSize: '0.58rem', color: '#c084fc', fontWeight: 700 }}>v5.0 HYBRID</span>
+            <span style={{ fontSize: '0.58rem', color: '#c084fc', fontWeight: 700 }}>v5.3 SUPREME</span>
           </div>
           <span style={{ display: 'block', fontSize: '0.7rem', color: '#a1a1aa' }}>
             {latestDraw ? `Base: #${latestDraw.contest_number} • Alvo: #${nextContestNum}` : 'Aguardando sorteios'}
@@ -721,7 +720,7 @@ export default function LotoEngineApp() {
                   >
                     <div>
                       <span style={{ display: 'block', fontSize: '0.66rem', color: '#a1a1aa', fontWeight: 700 }}>
-                        🌡️ CENÁRIO TÉRMICO ATUAL (LOTO ENGINE v5.0)
+                        🌡️ CENÁRIO TÉRMICO ATUAL (LOTO ENGINE v5.3)
                       </span>
                       <strong style={{ fontSize: '0.88rem', color: '#f0abfc' }}>
                         {liveAdvice.badgeLabel}
@@ -742,7 +741,7 @@ export default function LotoEngineApp() {
                     </span>
                   </div>
 
-                                 <div
+                  <div
                     style={{
                       padding: '0.72rem 0.85rem',
                       borderRadius: '0.75rem',
@@ -805,7 +804,7 @@ export default function LotoEngineApp() {
               <button
                 type="button"
                 onClick={handleSelectSniperTab}
-                  style={{
+                style={{
                   padding: '0.48rem 0.2rem',
                   borderRadius: '0.5rem',
                   border: mode === 'sniper_15' ? '1px solid #facc15' : 'none',
@@ -823,7 +822,6 @@ export default function LotoEngineApp() {
                 <span>{!sniperUnlocked ? '🔒 Sniper15' : upcomingEngineState === 'CACA' ? '🎯 Sniper15' : '⏳ Sniper15'}</span>
                 <span style={{ fontSize: '0.56rem', padding: '0.05rem 0.32rem', borderRadius: '999px', backgroundColor: '#78350f', color: '#fde68a', fontWeight: 800 }}>Matador</span>
               </button>
-
             </div>
 
             {sniperAlert && (
@@ -836,11 +834,13 @@ export default function LotoEngineApp() {
               {mode === 'sniper_15' && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ color: '#fbbf24' }}>🎯 Sniper15 — Grade 4×4 Tridente (Matador de Teto)</strong>
-                    <span style={{ backgroundColor: '#dcfce7', color: '#15803d', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>Grade 4×4</span>
+                    <strong style={{ color: '#fbbf24' }}>🎯 Sniper15 Supreme — Tridente 2+1/1 (Matador de Teto)</strong>
+                    <span style={{ backgroundColor: '#dcfce7', color: '#15803d', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>
+                      Matriz {currentResult?.analysis.matrix19?.length || 18} • Grade 3×5
+                    </span>
                   </div>
                   <span style={{ color: '#d4d4d8' }}>
-                    3 fixas Tridente em 3 linhas distintas (rotacionadas contra o Elástico) + Grade 4×4 (Q1..Q4) com cota assimétrica e cruzadores espaciais.
+                    Tridente elástico 2+1/1 com inclusão cruzada na Grade 3×5 Híbrida e expansão automática do pool (18 → 19 → 20 dez.) conforme o Livro-Caixa.
                   </span>
                 </>
               )}
@@ -860,7 +860,7 @@ export default function LotoEngineApp() {
                   )}
                 </>
               )}
-                            {mode === 'v4_1_pure' && (
+              {mode === 'v4_1_pure' && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <strong style={{ color: '#e879f9' }}>🎯 Pure Supreme (Matriz 20 • Grade 2×10)</strong>
@@ -891,6 +891,7 @@ export default function LotoEngineApp() {
                 </>
               )}
             </div>
+
             <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem' }}>
                 <span>Dezenas por cartão:</span>
@@ -923,7 +924,7 @@ export default function LotoEngineApp() {
               )}
 
               <button type="button" onClick={handleGenerate} disabled={generating || draws.length === 0} className={generating || draws.length === 0 ? undefined : upcomingEngineState === 'CACA' ? 'btn-aura-caca' : 'btn-aura-cruzeiro'} style={{ width: 'auto', minWidth: '235px', maxWidth: '92%', padding: '0.58rem 1.35rem', borderRadius: '999px', border: 'none', borderBottom: generating || draws.length === 0 ? '4px solid #27272a' : upcomingEngineState === 'CACA' ? '4px solid #78350f' : '4px solid #0c4a6e', background: generating || draws.length === 0 ? '#52525b' : undefined, color: '#ffffff', fontSize: '0.86rem', fontWeight: 900, letterSpacing: '0.02em', cursor: generating || draws.length === 0 ? 'not-allowed' : 'pointer' }}>
-                {generating ? '⚙️ Processando Motor v5.0...' : draws.length === 0 ? '⚠️ Aguardando sorteios' : isFreePlan ? '🔓 Liberar Geração (Ver Planos)' : `🚀 Gerar Bilhetes (${ticketCount}x • ${ticketSize} dez.)`}
+                {generating ? '⚙️ Processando Motor v5.3...' : draws.length === 0 ? '⚠️ Aguardando sorteios' : isFreePlan ? '🔓 Liberar Geração (Ver Planos)' : `🚀 Gerar Bilhetes (${ticketCount}x • ${ticketSize} dez.)`}
               </button>
             </div>
 
@@ -972,7 +973,7 @@ export default function LotoEngineApp() {
               />
             )}
 
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
               <button type="button" disabled={backtestLoading || draws.length < 13} onClick={handleRunBacktest} style={{ padding: '0.6rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #930089', backgroundColor: '#ffffff', color: '#6b21a8', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}>
                 {backtestLoading ? '⏳ Simulando...' : `🧪 Backtest Cego (${mode === 'sniper_15' ? '12 • Sniper15' : '10'})`}
               </button>
@@ -980,7 +981,6 @@ export default function LotoEngineApp() {
                 ✅ Conferir Bilhetes
               </button>
             </div>
-
 
             {backtestData && (
               <div style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#ffffff', border: '1.5px solid #930089', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
@@ -1006,14 +1006,12 @@ export default function LotoEngineApp() {
                   {backtestData.rounds.map((r) => (
                     <div key={r.contestNumber} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.3rem 0.5rem', borderRadius: '0.35rem', backgroundColor: '#faf5ff', fontSize: '0.7rem', color: '#18181b' }}>
                       <span><strong>#{r.contestNumber}</strong> ({r.state})</span>
-                      <span>{mode === 'v4_1_pure' ? 'Matriz 20:' : 'Matriz 19:'} <strong>{r.matrixHits}/15</strong> • Melhor: <strong style={{ color: r.bestTicketHits >= 11 ? '#15803d' : '#3f3f46' }}>{r.bestTicketHits} pts</strong></span>
-
+                      <span>{mode === 'v4_1_pure' ? 'Matriz 20:' : mode === 'sniper_15' ? 'Matriz 18:' : 'Matriz 19:'} <strong>{r.matrixHits}/15</strong> • Melhor: <strong style={{ color: r.bestTicketHits >= 11 ? '#15803d' : '#3f3f46' }}>{r.bestTicketHits} pts</strong></span>
                     </div>
                   ))}
                 </div>
               </div>
             )}
-
             {genError && <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#fee2e2', border: '1px solid #fca5a5', color: '#b91c1c', fontSize: '0.85rem', fontWeight: 700 }}>❌ {genError}</div>}
 
             {currentResult && (
@@ -1041,6 +1039,9 @@ export default function LotoEngineApp() {
                       <span style={{ fontSize: '0.7rem', color: '#27272a', lineHeight: 1.4 }}>{currentResult.entryAdvisory.actionMessage}</span>
                     </div>
                   )}
+                  {currentResult.analysis.matrix19 && currentResult.analysis.matrix19.length > 0 && (
+                    <div><strong style={{ color: '#e879f9' }}>Matriz Ativa ({currentResult.analysis.matrix19.length} dez.): </strong>{currentResult.analysis.matrix19.map(pad2).join(' - ')}</div>
+                  )}
                   {currentResult.analysis.eiNumbers && currentResult.analysis.eiNumbers.length > 0 && (
                     <div><strong style={{ color: '#38bdf8' }}>Termo ei ({currentResult.analysis.eiNumbers.length}): </strong>{currentResult.analysis.eiNumbers.map(pad2).join(' - ')}</div>
                   )}
@@ -1059,7 +1060,7 @@ export default function LotoEngineApp() {
                   <div><strong style={{ color: '#f87171' }}>Excluídas ({currentResult.analysis.excluded6.length}): </strong>{currentResult.analysis.excluded6.map(pad2).join(' - ')}</div>
                   {currentResult.analysis.anomalySummary && (
                     <div style={{ paddingTop: '0.35rem', borderTop: '1px solid #3b1747', fontSize: '0.72rem', color: '#e9d5ff' }}>
-                      <strong>🧬 Assinatura v5.0: </strong>
+                      <strong>🧬 Assinatura v5.3: </strong>
                       {currentResult.analysis.anomalySummary.exclusionPattern} •{' '}
                       {currentResult.analysis.anomalySummary.ticketBlocks.join(' | ')}
                     </div>
@@ -1067,7 +1068,7 @@ export default function LotoEngineApp() {
                   {currentResult.analysis.lotQuality && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem', paddingTop: '0.4rem', borderTop: '1px solid #3b1747', fontSize: '0.72rem' }}>
                       <strong style={{ color: currentResult.analysis.lotQuality.score === 10.0 ? '#4ade80' : '#fbbf24' }}>
-                        🏅 Auditoria Engine v5.0: {currentResult.analysis.lotQuality.score.toFixed(1)} / 10.0 • Hamming ≥ 3 • Cruzadores L×C Ativos
+                        🏅 Auditoria Engine v5.3: {currentResult.analysis.lotQuality.score.toFixed(1)} / 10.0 • Hamming ≥ 3 • Cruzadores L×C Ativos
                       </strong>
                       {currentResult.analysis.lotQuality.warnings.length > 0 && (
                         <span style={{ color: '#fca5a5', fontSize: '0.68rem' }}>
@@ -1077,7 +1078,6 @@ export default function LotoEngineApp() {
                     </div>
                   )}
                 </div>
-
                 {currentResult.tickets.length > 0 && (() => {
                   const mirrorSet = new Set(currentResult.analysis.mirrorCardIndices || []);
                   return (

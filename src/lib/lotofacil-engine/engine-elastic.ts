@@ -11,9 +11,11 @@ import {
   computeNumberMetrics,
   createMulberry32,
   FRAME_SET,
+  getCol,
   getHammingDistance,
   getRow,
   hashSeed,
+  PRIMES_SET,
 } from './core';
 import {
   Grid4x4,
@@ -49,7 +51,8 @@ export function selectElasticFixedByRegime(
   metricsDesc: NumberMetrics[],
   regimeInfo: RegimeDetection,
   diversifyBolao = false,
-  batchNumber = 1
+  batchNumber = 1,
+  userSeed?: number
 ): number[] {
   const matSet = new Set(matrix19);
   const matMetrics = metricsDesc.filter((m) => matSet.has(m.num));
@@ -82,14 +85,31 @@ export function selectElasticFixedByRegime(
         ? [...orderedPool.slice(offset), ...orderedPool.slice(0, offset)]
         : orderedPool;
 
+    // Trava as primeiras (count - 1) âncoras e gira a última entre as 2 melhores candidatas por usuário
     for (const item of rotated) {
-      if (chosen.length >= count) break;
+      if (chosen.length >= Math.max(1, count - 1)) break;
       if (chosen.includes(item.num)) continue;
       if (!usedRows.has(item.row)) {
         chosen.push(item.num);
         usedRows.add(item.row);
       }
     }
+
+    const lastCandidates = rotated.filter(
+      (item) => !chosen.includes(item.num) && !usedRows.has(item.row)
+    );
+    const fallbackLast = rotated.filter((item) => !chosen.includes(item.num));
+    const finalPool = lastCandidates.length > 0 ? lastCandidates : fallbackLast;
+
+    if (chosen.length < count && finalPool.length > 0) {
+      const top2 = finalPool.slice(0, Math.min(2, finalPool.length));
+      const pickIdx =
+        userSeed !== undefined && top2.length === 2
+          ? Math.floor(createMulberry32(hashSeed([userSeed, 'elastic-anchor-3']))() * 2)
+          : 0;
+      chosen.push(top2.at(pickIdx)!.num);
+    }
+
     for (const item of rotated) {
       if (chosen.length >= count) break;
       if (!chosen.includes(item.num)) chosen.push(item.num);
@@ -143,16 +163,24 @@ export function runElasticEngineV5(
   useEi: boolean,
   diversifyBolao = false,
   batchNumber = 1,
-  blockedKeys: Set<string> = new Set()
+  blockedKeys: Set<string> = new Set(),
+  userFrontierSeed?: number
 ): ElasticEngineResult {
   const metricsDesc = computeNumberMetrics(drawsDesc, regimeInfo);
-  const matrixRes = buildOptimizedMatrix19(metricsDesc, regimeInfo, 19);
+  const targetMatrixSize = blockedKeys.size >= 10 ? 20 : 19;
+  const matrixRes = buildOptimizedMatrix19(
+    metricsDesc,
+    regimeInfo,
+    targetMatrixSize,
+    userFrontierSeed
+  );
   const fixedNumbers = selectElasticFixedByRegime(
     matrixRes.matrix19,
     metricsDesc,
     regimeInfo,
     diversifyBolao,
-    batchNumber
+    batchNumber,
+    userFrontierSeed
   );
   const fixedSet = new Set(fixedNumbers);
   const grid4x4 = buildGrid4x4(matrixRes.matrix19, fixedNumbers, metricsDesc);
@@ -160,23 +188,24 @@ export function runElasticEngineV5(
   const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
   const metricsMap = new Map(metricsDesc.map((m) => [m.num, m]));
 
-  const vars16 = matrixRes.matrix19
+  const varsAll = matrixRes.matrix19
     .filter((n) => !fixedSet.has(n))
     .sort((a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0) || a - b);
 
-  if (vars16.length < 16) {
+  if (varsAll.length < 16) {
     for (const m of metricsDesc) {
-      if (vars16.length >= 16) break;
-      if (!fixedSet.has(m.num) && !vars16.includes(m.num)) {
-        vars16.push(m.num);
+      if (varsAll.length >= 16) break;
+      if (!fixedSet.has(m.num) && !varsAll.includes(m.num)) {
+        varsAll.push(m.num);
       }
     }
   }
 
-  const b1 = vars16.slice(0, 4);
-  const b2 = vars16.slice(4, 8);
-  const b3 = vars16.slice(8, 12);
-  const b4Raw = vars16.slice(12, 16);
+  const b1 = varsAll.slice(0, 4);
+  const b2 = varsAll.slice(4, 8);
+  const b3 = varsAll.slice(8, 12);
+  const b4Raw = varsAll.slice(12, 16);
+  const extra17 = varsAll.slice(16);
 
   const b4 = [...b4Raw].sort((a, b) => {
     const ma = metricsMap.get(a);
@@ -235,7 +264,7 @@ export function runElasticEngineV5(
   for (let slot = 0; slot < k; slot++) {
     const isBridge = slot >= cascataCount;
     const rng = createMulberry32(
-      hashSeed([seed, 'elastic-supreme-v2', batchNumber, slot, isBridge ? 'bridge' : 'cascade'])
+      hashSeed([seed, 'elastic-supreme-v2', batchNumber, blockedKeys.size, slot, isBridge ? 'bridge' : 'cascade'])
     );
     const requireAsymmetry = asymIndices.has(slot);
 
@@ -288,10 +317,14 @@ export function runElasticEngineV5(
             ? [b1, b2, b4]
             : [b1, b3, b4];
         const omittedBlock =
-          groupIdx === 0 ? b4 : groupIdx === 1 ? b3 : b2;
+          groupIdx === 0
+            ? [...b4, ...extra17]
+            : groupIdx === 1
+            ? [...b3, ...extra17]
+            : [...b2, ...extra17];
 
         const baseVars = includedBlocks.flat();
-        if (cyclePass === 0 && batchNumber === 1 && attempt <= 350) {
+        if (cyclePass === 0 && batchNumber === 1 && blockedKeys.size === 0 && attempt <= 350) {
           chosenVars = [...baseVars];
         } else {
           const swapCount = cyclePass >= 2 || attempt > 800 ? 2 : 1;
@@ -322,7 +355,7 @@ export function runElasticEngineV5(
           .sort((a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0))
           .slice(0, varsNeeded);
       } else if (chosenVars.length < varsNeeded) {
-        for (const v of vars16) {
+        for (const v of varsAll) {
           if (chosenVars.length >= varsNeeded) break;
           if (!chosenVars.includes(v)) chosenVars.push(v);
         }
@@ -345,14 +378,9 @@ export function runElasticEngineV5(
         if (!capOk) continue;
       }
 
-      let hammingOk = true;
-      for (const prev of selected) {
-        if (getHammingDistance(sorted, prev) < 3) {
-          hammingOk = false;
-          break;
-        }
+      if (selected.some((prev) => getHammingDistance(sorted, prev) < 3)) {
+        continue;
       }
-      if (!hammingOk) continue;
 
       const activeSpec: TicketFilterSpec = relaxRepeat
         ? { ...spec, minRepeat: 7, maxRepeat: 12 }
@@ -365,8 +393,9 @@ export function runElasticEngineV5(
       chosenCard = sorted;
       break;
     }
+
     if (!chosenCard) {
-      for (let guard = 0; guard < 4000; guard++) {
+      for (let guard = 0; guard < 5000; guard++) {
         const candVars = isBridge
           ? [
               ...pickBalancedFromBlock(b1, 3, rng),
@@ -374,7 +403,7 @@ export function runElasticEngineV5(
               ...pickBalancedFromBlock(b3, 3, rng),
               ...pickBalancedFromBlock(b4, 3, rng, b4Pinned2),
             ].slice(0, varsNeeded)
-          : [...vars16].sort(() => rng() - 0.5).slice(0, varsNeeded);
+          : [...varsAll].sort(() => rng() - 0.5).slice(0, varsNeeded);
 
         const sorted = [...fixedNumbers, ...candVars].sort((a, b) => a - b);
         const key = sorted.join('-');
@@ -383,7 +412,19 @@ export function runElasticEngineV5(
         if (maxRun < 3 || maxRun > 4) continue;
         const sum = sorted.reduce((a, b) => a + b, 0);
         const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
-        if (sum < 168 || sum > 225 || frame < 8 || frame > 11) continue;
+        const primes = sorted.filter((n) => PRIMES_SET.has(n)).length;
+        if (sum < 168 || sum > 225 || frame < 8 || frame > 11 || primes < 3 || primes > 8) {
+          continue;
+        }
+        const rows = Array.of(0, 0, 0, 0, 0);
+        const cols = Array.of(0, 0, 0, 0, 0);
+        for (const n of sorted) {
+          rows[getRow(n)]++;
+          cols[getCol(n)]++;
+        }
+        if (rows.some((c) => c === 0 || c === 5) || cols.some((c) => c === 0 || c === 5)) {
+          continue;
+        }
         if (selected.some((prev) => getHammingDistance(sorted, prev) < 3)) continue;
         chosenCard = sorted;
         break;
@@ -391,17 +432,24 @@ export function runElasticEngineV5(
     }
 
     if (!chosenCard) {
-      for (let guard = 0; guard < 4000; guard++) {
-        const candVars = [...vars16].sort(() => rng() - 0.5).slice(0, varsNeeded);
+      for (let guard = 0; guard < 5000; guard++) {
+        const candVars = [...varsAll].sort(() => rng() - 0.5).slice(0, varsNeeded);
         const sorted = [...fixedNumbers, ...candVars].sort((a, b) => a - b);
-        if (sorted.length === 15 && !selectedKeys.has(sorted.join('-'))) {
+        const maxRun = getMaxConsecutive(sorted);
+        if (
+          sorted.length === 15 &&
+          !selectedKeys.has(sorted.join('-')) &&
+          maxRun >= 3 &&
+          maxRun <= 6 &&
+          !selected.some((prev) => getHammingDistance(sorted, prev) < 3)
+        ) {
           chosenCard = sorted;
           break;
         }
       }
     }
 
-    const finalCard = chosenCard || [...fixedNumbers, ...vars16.slice(0, varsNeeded)].sort((a, b) => a - b);
+    const finalCard = chosenCard || [...fixedNumbers, ...varsAll.slice(0, varsNeeded)].sort((a, b) => a - b);
     const runLen = getMaxConsecutive(finalCard);
     if (runLen === 5 || runLen === 6) currentLongSeqCount++;
 
@@ -457,7 +505,7 @@ export function runElasticEngineV5(
   const appliedBlocks =
     ponteCount > 0
       ? [
-          `Elastic Supreme v2+ (${k})`,
+          `Elastic Supreme v2+ M${matrixRes.matrix19.length} (${k})`,
           `Cascata Ortogonal (${cascataCount})`,
           `Ponte 3-3-3-3 (${ponteCount})`,
         ]

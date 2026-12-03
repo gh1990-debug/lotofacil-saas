@@ -125,7 +125,7 @@ export function auditPureLot(
   if (
     badGeom ||
     longSeqCount > maxAllowedLongSeq ||
-    avgCrossers < targetCrossers - 1.0
+    avgCrossers < targetCrossers - 1.5
   ) {
     score -= 1.5;
     warnings.push(

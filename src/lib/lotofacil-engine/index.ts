@@ -44,7 +44,14 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
     const attemptSeed = (baseSeed + retry * 7919) >>> 0;
 
     if (params.mode === 'sniper_15') {
-      const sniperRes = runSniperEngineV5(drawsDesc, regimeInfo, k, attemptSeed, useEi);
+      const sniperRes = runSniperEngineV5(
+        drawsDesc,
+        regimeInfo,
+        k,
+        attemptSeed,
+        useEi,
+        batchNumber
+      );
       const audit = evaluateLotQualityV5(sniperRes.tickets, {
         mode: params.mode,
         regimeInfo,

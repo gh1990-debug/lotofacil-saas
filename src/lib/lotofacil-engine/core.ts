@@ -722,14 +722,13 @@ export function buildSniperTridentAndPools18(
       return (mb?.score || 0) - (ma?.score || 0);
     })
     .slice(0, 2);
+
+  const lastSum = lastDrawNums.reduce((a, b) => a + b, 0);
+  const lastOdd = lastDrawNums.filter((n) => n % 2 !== 0).length;
   const sumRange: [number, number] =
-    lastSum >= 212
-      ? (Array.of(170, 202) as [number, number])
-      : lastSum <= 176
-      ? (Array.of(192, 224) as [number, number])
-      : (Array.of(168, 225) as [number, number]);
-
-
+    lastSum >= 212 ? [170, 202] : lastSum <= 176 ? [192, 224] :;
+  const preferEven: boolean | null =
+    lastOdd >= 10 ? true : lastOdd <= 5 ? false : null;
 
   return {
     metricsDesc: sniperMetrics,

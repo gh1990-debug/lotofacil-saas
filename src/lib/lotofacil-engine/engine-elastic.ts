@@ -433,7 +433,14 @@ export function runElasticEngineV5(
 
     if (!chosenCard) {
       for (let guard = 0; guard < 5000; guard++) {
-        const candVars = [...varsAll].sort(() => rng() - 0.5).slice(0, varsNeeded);
+        const candVars = isBridge
+          ? [
+              ...pickBalancedFromBlock(b1, 3, rng),
+              ...pickBalancedFromBlock(b2, 3, rng),
+              ...pickBalancedFromBlock(b3, 3, rng),
+              ...pickBalancedFromBlock(b4, 3, rng, b4Pinned2),
+            ].slice(0, varsNeeded)
+          : [...varsAll].sort(() => rng() - 0.5).slice(0, varsNeeded);
         const sorted = [...fixedNumbers, ...candVars].sort((a, b) => a - b);
         const maxRun = getMaxConsecutive(sorted);
         if (
@@ -449,7 +456,16 @@ export function runElasticEngineV5(
       }
     }
 
-    const finalCard = chosenCard || [...fixedNumbers, ...varsAll.slice(0, varsNeeded)].sort((a, b) => a - b);
+    const fallbackVars = isBridge
+      ? [
+          ...pickBalancedFromBlock(b1, 3, rng),
+          ...pickBalancedFromBlock(b2, 3, rng),
+          ...pickBalancedFromBlock(b3, 3, rng),
+          ...pickBalancedFromBlock(b4, 3, rng, b4Pinned2),
+        ].slice(0, varsNeeded)
+      : varsAll.slice(0, varsNeeded);
+
+    const finalCard = chosenCard || [...fixedNumbers, ...fallbackVars].sort((a, b) => a - b);
     const runLen = getMaxConsecutive(finalCard);
     if (runLen === 5 || runLen === 6) currentLongSeqCount++;
 
@@ -466,16 +482,20 @@ export function runElasticEngineV5(
   let mirrorCardIndices: number[] = [];
 
   if (useEi && k >= 8) {
-    const tailRes = enforceTailEiContainment(
-      selected,
-      matrixRes.eiNumbers,
-      fixedNumbers,
-      metricsDesc,
-      lastDrawSet,
-      regimeInfo.regime
-    );
-    final15 = tailRes.tickets;
-    mirrorCardIndices = tailRes.mirrorCardIndices;
+    const cascataSlice = selected.slice(0, cascataCount);
+    const ponteSlice = selected.slice(cascataCount);
+    if (cascataSlice.length >= 2) {
+      const tailRes = enforceTailEiContainment(
+        cascataSlice,
+        matrixRes.eiNumbers,
+        fixedNumbers,
+        metricsDesc,
+        lastDrawSet,
+        regimeInfo.regime
+      );
+      final15 = [...tailRes.tickets, ...ponteSlice];
+      mirrorCardIndices = tailRes.mirrorCardIndices;
+    }
   }
 
   const bridgeCardIndices: number[] = [];

@@ -1,10 +1,10 @@
 import {
-  balanceAntiMonopolyCap,
   enforceTailEiContainment,
   getMaxConsecutive,
   isStructurallyValidCard,
   TicketFilterSpec,
 } from './anomaly-mutator';
+
 import {
   buildGrid4x4,
   buildOptimizedMatrix19,
@@ -300,10 +300,10 @@ export function runElasticEngineV5(
     let chosenCard: number[] | null = null;
     const varsNeeded = 15 - fixedNumbers.length;
 
-    for (let attempt = 1; attempt <= 3500; attempt++) {
+        for (let attempt = 1; attempt <= 3500; attempt++) {
       const softFallback = attempt > 1200;
       const relaxRepeat = attempt > 2200;
-      const strictCap = attempt <= 2800;
+      const strictCap = attempt <= 3400;
 
       let chosenVars: number[] = [];
 
@@ -478,7 +478,7 @@ export function runElasticEngineV5(
     }
   }
 
-  let final15 = selected;
+    let final15 = selected;
   let mirrorCardIndices: number[] = [];
 
   if (useEi && k >= 8) {
@@ -488,7 +488,7 @@ export function runElasticEngineV5(
       const tailRes = enforceTailEiContainment(
         cascataSlice,
         matrixRes.eiNumbers,
-        fixedNumbers,
+        [...fixedNumbers, ...b1],
         metricsDesc,
         lastDrawSet,
         regimeInfo.regime
@@ -498,21 +498,8 @@ export function runElasticEngineV5(
     }
   }
 
-  const bridgeCardIndices: number[] = [];
-  for (let idx = cascataCount; idx < k; idx++) {
-    bridgeCardIndices.push(idx);
-  }
-
-  final15 = balanceAntiMonopolyCap(
-    final15,
-    [...b2, ...b3, ...b4],
-    [...fixedNumbers, ...b1],
-    metricsDesc,
-    hashSeed([seed, 'elastic-supreme-cap', batchNumber]),
-    bridgeCardIndices
-  );
-
   const elasticBlocks: ElasticBlocks4 = {
+
     b1,
     b2,
     b3,

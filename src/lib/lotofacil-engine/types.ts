@@ -66,6 +66,27 @@ export interface Grid2x10 {
   all20: number[];
 }
 
+export interface SniperTrident18 {
+  fA: number;
+  fB: number;
+  fC1: number;
+  fC2: number;
+  fixedA: number[];
+  fixedB: number[];
+  varsA: number[];
+  varsB: number[];
+  f1A: number[];
+  f2A: number[];
+  f3A: number[];
+  f1B: number[];
+  f2B: number[];
+  f3B: number[];
+  excluded6: number[];
+  eiNumbers: number[];
+  sumRange: [number, number];
+  preferEven: boolean | null;
+}
+
 export interface RegimeDetection {
   regime: Regime5;
   legacyState: 'CACA' | 'CRUZEIRO';
@@ -132,6 +153,7 @@ export interface LotoEngineOutput {
   satellites: number[];
   grid4x4: Grid4x4;
   grid2x10?: Grid2x10;
+  sniperTrident18?: SniperTrident18;
   regimeInfo: RegimeDetection;
   advice: GenerationAdvice;
   audit: AuditReport;

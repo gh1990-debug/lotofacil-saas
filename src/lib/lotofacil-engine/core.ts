@@ -1,5 +1,4 @@
 import {
-  EngineMode,
   GenerationAdvice,
   Grid2x10,
   Grid4x4,
@@ -7,6 +6,7 @@ import {
   Matrix19Result,
   NumberMetrics,
   RegimeDetection,
+  SniperTrident18,
 } from './types';
 
 export const FRAME_SET = new Set(
@@ -209,7 +209,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'amber',
       recommendedMotors: ['v4_1_elastic_full', 'sniper_15', 'v4_1_pure'],
       primaryEngineTip:
-        'Saturação extrema detectada: use Elástico Full ou Sniper15 (inversão 12P+7A) para capturar a ressaca, ou Pure Supreme (Matriz 20 • Grade 2×10) para alta recorrência.',
+        'Saturação extrema detectada: use Elastic Supreme v2+ ou Sniper15 Supreme (Matriz 18 • Tridente 2+1/1) para capturar a ressaca, ou Pure Supreme para alta recorrência.',
       lastRep,
       avgRep2,
     };
@@ -221,7 +221,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'cyan',
       recommendedMotors: ['sniper_15', 'v4_1_elastic_full', 'v4_1_pure'],
       primaryEngineTip:
-        'Rebote de fundo ativo: ataque com Sniper15 (3 fixas recém-chegadas na Grade 4×4) ou Pure Supreme (Matriz 20 • Grade 2×10).',
+        'Rebote de fundo ativo: ataque com Sniper15 Supreme (Tridente 2+1/1 na Grade 3×5) ou Pure Supreme (Matriz 20 • Grade 2×10).',
       lastRep,
       avgRep2,
     };
@@ -233,7 +233,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'emerald',
       recommendedMotors: ['sniper_15', 'v4_1_elastic_full', 'v4_1_pure'],
       primaryEngineTip:
-        'Cenário Caça Plena: opere Sniper15 (teto 14/15 pts) + Elástico Full (sustentação de caixa) + Pure Supreme (Matriz 20 • Grade 2×10).',
+        'Cenário Caça Plena: opere Sniper15 Supreme (teto 14/15 pts) + Elastic Supreme v2+ (motor de caixa) + Pure Supreme (Matriz 20 • Grade 2×10).',
       lastRep,
       avgRep2,
     };
@@ -245,7 +245,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'indigo',
       recommendedMotors: ['v4_1_elastic_full', 'v4_1_pure', 'sniper_15'],
       primaryEngineTip:
-        'Cruzeiro Profundo (Contra-Ataque): ativada lente curta 4/8 + inversão. Use Elástico Full (3 fixas jovens) ou Pure Supreme (Matriz 20 • Grade 2×10).',
+        'Cruzeiro Profundo (Contra-Ataque): ativada lente curta 4/8 + inversão. Use Elastic Supreme v2+ (3 âncoras jovens) ou Pure Supreme.',
       lastRep,
       avgRep2,
     };
@@ -544,7 +544,6 @@ export function buildPureMatrix20(
     ],
   };
 }
-
 export function buildGrid2x10(matrix20: number[]): Grid2x10 {
   const all20 = matrix20.slice(0, 20);
   const pick = (idxs: number[]) =>
@@ -590,5 +589,167 @@ export function buildGrid4x4(
     q3: pickIdx(Array.of(9, 10, 13, 14)),
     q4: pickIdx(Array.of(11, 12, 15, 16)),
     all16,
+  };
+}
+
+export function buildSniperTridentAndPools18(
+  drawsDesc: HistoricalDraw[],
+  regimeInfo: RegimeDetection,
+  elasticFixed: number[] = []
+): { metricsDesc: NumberMetrics[]; trident: SniperTrident18 } {
+  const ordered = normalizeDrawsDesc(drawsDesc);
+  const baseMetrics = computeNumberMetrics(ordered, regimeInfo);
+  const last10 = ordered.slice(0, 10);
+  const lastDrawNums = ordered.at(0)?.numbers || [];
+
+  const sniperMetrics = baseMetrics
+    .map((m) => {
+      let bonus = 0;
+      if (!m.wasPresent && m.freq30 >= 18 && m.jejum === 2) bonus += 0.22;
+      else if (!m.wasPresent && m.jejum === 1) bonus += 0.14;
+      return { ...m, score: Number((m.score + bonus).toFixed(5)) };
+    })
+    .sort((a, b) => b.score - a.score || a.num - b.num);
+
+  const { regime } = regimeInfo;
+  let eligible: NumberMetrics[];
+  if (regime === 'REBOTE-DE-FUNDO' || regime === 'CRUZEIRO-PROFUNDO') {
+    eligible = sniperMetrics.filter((m) => m.wasPresent && m.streak === 1);
+  } else if (regime === 'CAÇA-RESSACA') {
+    eligible = sniperMetrics.filter(
+      (m) =>
+        (m.wasPresent && (m.streak === 1 || m.streak === 2)) ||
+        (!m.wasPresent && (m.jejum === 1 || m.jejum === 2))
+    );
+  } else {
+    eligible = sniperMetrics.filter((m) => m.streak <= 3);
+  }
+  const pool = eligible.length >= 6 ? eligible : sniperMetrics;
+
+  const fAItem = pool.at(0)!;
+  const fBItem =
+    pool.find((m) => m.num !== fAItem.num && m.row !== fAItem.row && m.col !== fAItem.col) ||
+    pool.find((m) => m.num !== fAItem.num && m.row !== fAItem.row) ||
+    pool.at(1)!;
+
+  const fA = fAItem.num;
+  const fB = fBItem.num;
+  const pairOdd = (fA % 2 !== 0 ? 1 : 0) + (fB % 2 !== 0 ? 1 : 0);
+
+  const coOccur10 = (cand: number): number => {
+    let hits = 0;
+    for (const d of last10) {
+      if (d.numbers.includes(cand) && (d.numbers.includes(fA) || d.numbers.includes(fB))) {
+        hits++;
+      }
+    }
+    return hits;
+  };
+
+  const cCandidates = pool
+    .filter(
+      (m) =>
+        m.num !== fA &&
+        m.num !== fB &&
+        m.row !== fAItem.row &&
+        m.row !== fBItem.row &&
+        m.col !== fAItem.col &&
+        m.col !== fBItem.col &&
+        (pairOdd + (m.num % 2 !== 0 ? 1 : 0) === 1 ||
+          pairOdd + (m.num % 2 !== 0 ? 1 : 0) === 2)
+    )
+    .sort(
+      (a, b) =>
+        b.score + coOccur10(b.num) * 0.02 - (a.score + coOccur10(a.num) * 0.02)
+    );
+
+  const fallbackC = pool.filter((m) => m.num !== fA && m.num !== fB);
+  const cPool = cCandidates.length >= 2 ? cCandidates : fallbackC;
+
+  const elasticSet = new Set(elasticFixed);
+  let fC1 = cPool.at(0)!.num;
+  let fC2 = cPool.at(1)!.num;
+
+  const sameAsElastic =
+    elasticFixed.length === 3 &&
+    [fA, fB, fC1].every((n) => elasticSet.has(n));
+  if (sameAsElastic && cPool.length >= 3) {
+    fC1 = cPool.at(1)!.num;
+    fC2 = cPool.at(2)!.num;
+  }
+
+  const tridentSet = new Set([fA, fB, fC1, fC2]);
+  const nonTrident = sniperMetrics.filter((m) => !tridentSet.has(m.num));
+
+  const rowFreq4 = Array.of(0, 0, 0, 0, 0);
+  const rowImmune = Array.of(0, 0, 0, 0, 0);
+  for (const m of sniperMetrics) {
+    rowFreq4[m.row] += m.freq4;
+    if (m.leaderImmune) rowImmune[m.row]++;
+  }
+  let weakRow = 0;
+  let minRowScore = 999;
+  for (let r = 0; r < 5; r++) {
+    if (rowImmune[r] <= 1 && rowFreq4[r] < minRowScore) {
+      minRowScore = rowFreq4[r];
+      weakRow = r;
+    }
+  }
+
+  const cutOrdered = [...nonTrident].sort((a, b) => {
+    if (a.leaderImmune !== b.leaderImmune) return Number(a.leaderImmune) - Number(b.leaderImmune);
+    const aWeakZone = a.row === weakRow ? 1 : 0;
+    const bWeakZone = b.row === weakRow ? 1 : 0;
+    if (aWeakZone !== bWeakZone) return bWeakZone - aWeakZone;
+    return a.score - b.score || b.num - a.num;
+  });
+
+  const excluded6 = cutOrdered.slice(0, 6).map((m) => m.num);
+  const excludedSet = new Set(excluded6);
+  const remVars = nonTrident
+    .filter((m) => !excludedSet.has(m.num))
+    .map((m) => m.num)
+    .slice(0, 14);
+
+  const varsA = [fC2, ...remVars];
+  const varsB = [fC1, ...remVars];
+
+  const eiNumbers = [...excluded6]
+    .sort((a, b) => {
+      const ma = sniperMetrics.find((m) => m.num === a);
+      const mb = sniperMetrics.find((m) => m.num === b);
+      return (mb?.score || 0) - (ma?.score || 0);
+    })
+    .slice(0, 2);
+
+  const lastSum = lastDrawNums.reduce((a, b) => a + b, 0);
+  const lastOdd = lastDrawNums.filter((n) => n % 2 !== 0).length;
+  const sumRange: [number, number] =
+    lastSum >= 212 ? [170, 202] : lastSum <= 176 ? [192, 224] :;
+  const preferEven: boolean | null =
+    lastOdd >= 10 ? true : lastOdd <= 5 ? false : null;
+
+  return {
+    metricsDesc: sniperMetrics,
+    trident: {
+      fA,
+      fB,
+      fC1,
+      fC2,
+      fixedA: [fA, fB, fC1].sort((a, b) => a - b),
+      fixedB: [fA, fB, fC2].sort((a, b) => a - b),
+      varsA,
+      varsB,
+      f1A: varsA.slice(0, 5),
+      f2A: varsA.slice(5, 10),
+      f3A: varsA.slice(10, 15),
+      f1B: varsB.slice(0, 5),
+      f2B: varsB.slice(5, 10),
+      f3B: varsB.slice(10, 15),
+      excluded6,
+      eiNumbers,
+      sumRange,
+      preferEven,
+    },
   };
 }

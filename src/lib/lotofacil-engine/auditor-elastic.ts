@@ -1,5 +1,4 @@
-import { getMaxConsecutive } from './anomaly-mutator';
-import { FRAME_SET, getHammingDistance, getSpatialCrossersCount } from './core';
+import { getCol, getHammingDistance, getRow, getSpatialCrossersCount } from './core';
 import { AuditContext } from './quality-auditor';
 import { AuditReport } from './types';
 
@@ -27,8 +26,10 @@ export function auditElasticLot(
     };
   }
 
-  // 1. Unicidade & Hamming (-3.0 pts máx)
+  // 1. Unicidade & Hamming Calibrado pela Partição Ortogonal (-3.0 pts máx: min >= 2 e média pareada >= 3.8)
   let minPairwiseHamming = 15;
+  let totalHamming = 0;
+  let pairCount = 0;
   const keys = new Set<string>();
   let hasDuplicate = false;
 
@@ -39,17 +40,21 @@ export function auditElasticLot(
     for (let j = i + 1; j < K; j++) {
       const h = getHammingDistance(tickets.at(i)!, tickets.at(j)!);
       if (h < minPairwiseHamming) minPairwiseHamming = h;
+      totalHamming += h;
+      pairCount++;
     }
   }
 
-  const minHammingRequired = blockedCount > 0 ? 1 : 3;
+  const avgHamming = pairCount > 0 ? totalHamming / pairCount : 15;
+  const minHammingRequired = blockedCount > 0 ? 1 : 2;
+
   if (hasDuplicate) {
     score -= 3.0;
     warnings.push('Elastic Supreme: bilhete duplicado detectado no lote.');
-  } else if (K >= 2 && minPairwiseHamming < minHammingRequired) {
+  } else if (K >= 2 && (minPairwiseHamming < minHammingRequired || avgHamming < 3.8)) {
     score -= 3.0;
     warnings.push(
-      `Elastic Supreme: Hamming mínimo ${minPairwiseHamming} (< ${minHammingRequired}).`
+      `Elastic Supreme: dispersão Hamming insuficiente (mín ${minPairwiseHamming}, média ${avgHamming.toFixed(2)}).`
     );
   }
 
@@ -72,7 +77,8 @@ export function auditElasticLot(
       'Elastic Supreme: âncoras de piso insuficientes ou fixa exausta no cenário.'
     );
   }
-  // 3. Partição Ortogonal Híbrida (-2.0 pts máx — valida todos os ponteCount cartões de Ponte)
+
+  // 3. Partição Ortogonal Híbrida (-2.0 pts máx — valida Pontes 3-3-3-3 com b4Pinned2)
   if (
     context.elasticBlocks &&
     context.elasticBlocks.ponteCount > 0 &&
@@ -82,6 +88,9 @@ export function auditElasticLot(
     let badBridge = false;
     for (let idx = eb.cascataCount; idx < K; idx++) {
       const card = tickets.at(idx)!;
+      const fixedInCard = context.fixedNumbers.filter((f) => card.includes(f)).length;
+      if (fixedInCard < 3) continue;
+
       const c1 = card.filter((n) => eb.b1.includes(n)).length;
       const c2 = card.filter((n) => eb.b2.includes(n)).length;
       const c3 = card.filter((n) => eb.b3.includes(n)).length;
@@ -121,32 +130,31 @@ export function auditElasticLot(
     );
   }
 
-  // 5. Geometria & Sequências (-1.5 pt máx)
-  let longSeqCount = 0;
+  // 5. Integridade Geométrica do Volante 5×5 (-1.5 pt máx)
   let asymCount = 0;
   let totalCrossers = 0;
-  let badGeom = false;
+  let badVolante = false;
 
   for (const card of tickets) {
-    const run = getMaxConsecutive(card);
-    if (run === 5 || run === 6) longSeqCount++;
-
     const odd = card.filter((n) => n % 2 !== 0).length;
     if (odd === 9 || odd === 6) asymCount++;
 
-    const sum = card.reduce((a, b) => a + b, 0);
-    const frame = card.filter((n) => FRAME_SET.has(n)).length;
-    if (run < 3 || run > 6 || sum < 168 || sum > 225 || frame < 8 || frame > 11) {
-      badGeom = true;
+    const rows = Array.of(0, 0, 0, 0, 0);
+    const cols = Array.of(0, 0, 0, 0, 0);
+    for (const n of card) {
+      rows[getRow(n)]++;
+      cols[getCol(n)]++;
+    }
+    if (rows.some((c) => c === 0 || c === 5) || cols.some((c) => c === 0 || c === 5)) {
+      badVolante = true;
     }
 
     totalCrossers += getSpatialCrossersCount(card).crossers;
   }
 
-  const maxAllowedLongSeq = Math.max(1, Math.floor(0.2 * K));
-  if (badGeom || longSeqCount > maxAllowedLongSeq) {
+  if (badVolante) {
     score -= 1.5;
-    warnings.push('Elastic Supreme: janela física ou cota de sequências consecutivas violada.');
+    warnings.push('Elastic Supreme: linha ou coluna vazia/cheia no volante 5×5.');
   }
 
   const finalScore = Math.max(0, Number(score.toFixed(1)));

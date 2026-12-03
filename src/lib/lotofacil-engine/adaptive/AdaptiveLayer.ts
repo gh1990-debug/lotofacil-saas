@@ -3,8 +3,10 @@ import {
   EngineMode,
   HistoricalDraw,
   NumberMetrics,
-  Regime5Type,
+  RegimeDetection,
 } from '../types';
+
+export type Regime5Type = RegimeDetection['regime'];
 
 export interface AdaptiveLayerResult {
   enableAdaptiveLayer: boolean;

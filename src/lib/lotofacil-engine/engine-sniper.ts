@@ -38,7 +38,9 @@ export function runSniperEngineV5(
   regimeInfo: RegimeDetection,
   k: number,
   seed: number,
-  useEi: boolean
+  useEi: boolean,
+  batchNumber = 1,
+  blockedKeys: Set<string> = new Set()
 ): SniperEngineResult {
   const { metricsDesc, trident } = buildSniperTridentAndPools18(
     drawsDesc,
@@ -67,7 +69,7 @@ export function runSniperEngineV5(
   const maxVarCap = k <= 3 ? k : Math.ceil(0.8 * k);
   const varFreq = new Map<number, number>();
   const selected: number[][] = [];
-  const selectedKeys = new Set<string>();
+  const selectedKeys = new Set<string>(blockedKeys);
 
   const pickFromBand = (
     band: number[],
@@ -106,7 +108,7 @@ export function runSniperEngineV5(
     const activeVars = isHalfB ? trident.varsB : trident.varsA;
 
     const rng = createMulberry32(
-      hashSeed([seed, 'sniper15-supreme', isHalfB ? 'B' : 'A', slot])
+      hashSeed([seed, 'sniper15-supreme', batchNumber, isHalfB ? 'B' : 'A', slot])
     );
 
     const canTakeLongSeq =
@@ -125,18 +127,21 @@ export function runSniperEngineV5(
     let chosenCard: number[] | null = null;
     const minHammingSameHalf = isAttackCard ? 2 : 3;
 
-    for (let attempt = 1; attempt <= 3500; attempt++) {
+    for (let attempt = 1; attempt <= 4500; attempt++) {
       const softFallback = attempt > 1200;
-      const relaxRepeat = attempt > 2200;
-      const strictCap = attempt <= 2800;
+      const relaxRepeat = attempt > 2400;
+      const strictCap = attempt <= 3200;
 
-      const qF1 = isAttackCard ? 5 : 4;
+      // No 1º lote mantém 5-4-3; em giros extras (batch >= 2) ou após 1600 tentativas abre rotação 4-4-4 mantendo F1[0]
+      const expandF1Rotation = isAttackCard && (batchNumber >= 2 || attempt > 1600);
+      const qF1 = isAttackCard && !expandF1Rotation ? 5 : 4;
       const qF2 = 4;
-      const qF3 = isAttackCard ? 3 : 4;
+      const qF3 = isAttackCard && !expandF1Rotation ? 3 : 4;
 
-      const pF1 = isAttackCard
-        ? [...f1]
-        : pickFromBand(f1, qF1, rng, [f1.at(0)!], false);
+      const pF1 =
+        isAttackCard && !expandF1Rotation
+          ? [...f1]
+          : pickFromBand(f1, qF1, rng, [f1.at(0)!], false);
       const pF2 = pickFromBand(f2, qF2, rng, [], false);
       const pF3 = pickFromBand(f3, qF3, rng, [], false);
 
@@ -161,7 +166,7 @@ export function runSniperEngineV5(
         let capOk = true;
         for (const n of sorted) {
           if (activeFixedSet.has(n)) continue;
-          if (isAttackCard && f1Set.has(n)) continue;
+          if (isAttackCard && !expandF1Rotation && f1Set.has(n)) continue;
           if ((varFreq.get(n) || 0) + 1 > maxVarCap) {
             capOk = false;
             break;
@@ -194,14 +199,13 @@ export function runSniperEngineV5(
     }
 
     if (!chosenCard) {
-      for (let guard = 0; guard < 3000; guard++) {
-        const pF1 = isAttackCard
-          ? [...f1]
-          : pickFromBand(f1, 4, rng, [f1.at(0)!], false);
+      for (let guard = 0; guard < 3500; guard++) {
+        const pF1 = pickFromBand(f1, 4, rng, [f1.at(0)!], false);
         const pF2 = pickFromBand(f2, 4, rng, [], false);
-        const pF3 = pickFromBand(f3, isAttackCard ? 3 : 4, rng, [], false);
+        const pF3 = pickFromBand(f3, 4, rng, [], false);
         const sorted = [...activeFixed, ...pF1, ...pF2, ...pF3].sort((a, b) => a - b);
         if (sorted.length !== 15) continue;
+        if (selectedKeys.has(sorted.join('-'))) continue;
         const maxRun = getMaxConsecutive(sorted);
         if (maxRun < 3 || maxRun > 4) continue;
         const sum = sorted.reduce((a, b) => a + b, 0);
@@ -260,7 +264,7 @@ export function runSniperEngineV5(
     matrix18,
     protectedCore,
     metricsDesc,
-    hashSeed([seed, 'sniper-supreme-cap'])
+    hashSeed([seed, 'sniper-supreme-cap', batchNumber])
   );
 
   const matrixRes: Matrix19Result = {

@@ -39,7 +39,6 @@ export function isStructurallyValidCard(
 ): boolean {
   if (ticket.length !== 15) return false;
 
-  // Hard Limit: sequências consecutivas obrigatórias entre 3 e 6 (nunca relaxar 7+ no Soft Fallback)
   const maxRun = getMaxConsecutive(ticket);
   if (maxRun < 3 || maxRun > 6) return false;
 
@@ -131,7 +130,6 @@ export function enforceTailEiContainment(
 
         if (nextCard.length !== 15) continue;
 
-        // Mantém a cauda estritamente em 3..4 seguidas para nunca estourar a cota de longas (5-6)
         const maxRun = getMaxConsecutive(nextCard);
         if (maxRun < 3 || maxRun > 4) continue;
 
@@ -171,13 +169,15 @@ export function balanceAntiMonopolyCap(
   matrix19: number[],
   fixedNumbers: number[],
   metricsDesc: NumberMetrics[],
-  seed: number
+  seed: number,
+  protectedCardIndices: number[] = []
 ): number[][] {
   const K = tickets.length;
   if (K < 4) return tickets;
 
-  const maxCap = Math.max(2, Math.floor(0.8 * K));
+  const maxCap = Math.min(K - 1, Math.ceil(0.8 * K));
   const fixedSet = new Set(fixedNumbers);
+  const protectedCardsSet = new Set(protectedCardIndices);
   const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
   const rng = createMulberry32(seed);
   const updated = tickets.map((t) => [...t]);
@@ -195,7 +195,7 @@ export function balanceAntiMonopolyCap(
 
     const [overNum] = overEntry;
     const underPool = matrix19
-      .filter((n) => !fixedSet.has(n) && (counts.get(n) || 0) < maxCap - 1)
+      .filter((n) => !fixedSet.has(n) && (counts.get(n) || 0) < maxCap)
       .sort(
         (a, b) =>
           (counts.get(a) || 0) - (counts.get(b) || 0) ||
@@ -206,26 +206,26 @@ export function balanceAntiMonopolyCap(
 
     const candidateCardIndices = updated
       .map((card, idx) => ({ card, idx }))
-      .filter(({ card }) => card.includes(overNum))
-      .sort(() => rng() - 0.5);
+      .filter(({ card, idx }) => !protectedCardsSet.has(idx) && card.includes(overNum))
+      .sort((a, b) => a.idx - b.idx || rng() - 0.5);
 
     let swapped = false;
     for (const { idx } of candidateCardIndices) {
       const card = updated.at(idx)!;
+      const origOdd = card.filter((n) => n % 2 !== 0).length;
       for (const repNum of underPool) {
         if (card.includes(repNum)) continue;
         const nextCard = card
           .map((n) => (n === overNum ? repNum : n))
           .sort((a, b) => a - b);
 
-        // Mantém 3..4 seguidas na troca de teto para nunca estourar a cota de longas (5-6)
         const maxRun = getMaxConsecutive(nextCard);
         if (maxRun < 3 || maxRun > 4) continue;
 
         const sum = nextCard.reduce((a, b) => a + b, 0);
         const frame = nextCard.filter((n) => FRAME_SET.has(n)).length;
-        const odd = nextCard.filter((n) => n % 2 !== 0).length;
-        if (sum < 168 || sum > 225 || frame < 8 || frame > 11 || odd < 6 || odd > 9) {
+        const nextOdd = nextCard.filter((n) => n % 2 !== 0).length;
+        if (sum < 168 || sum > 225 || frame < 8 || frame > 11 || nextOdd !== origOdd) {
           continue;
         }
 

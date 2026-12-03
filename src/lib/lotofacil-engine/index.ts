@@ -30,9 +30,10 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
   const useEi = params.useEi ?? k >= 8;
   const diversifyBolao = Boolean(params.diversifyBolao);
   const batchNumber = Math.max(1, Number(params.batchNumber || 1));
+  const blockedSet = new Set<string>(params.blockedKeys || []);
 
   const baseSeed = params.isBacktest
-    ? hashSeed(['backtest-v53', latestContest, params.mode, k])
+    ? hashSeed(['backtest-v54', latestContest, params.mode, k])
     : params.variationSeed !== undefined
     ? hashSeed([Number(params.variationSeed), latestContest, params.mode, batchNumber])
     : hashSeed([latestContest, params.mode, batchNumber]);
@@ -50,7 +51,8 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
         k,
         attemptSeed,
         useEi,
-        batchNumber
+        batchNumber,
+        blockedSet
       );
       const audit = evaluateLotQualityV5(sniperRes.tickets, {
         mode: params.mode,
@@ -95,7 +97,8 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
         attemptSeed,
         useEi,
         diversifyBolao,
-        batchNumber
+        batchNumber,
+        blockedSet
       );
       const audit = evaluateLotQualityV5(elasticRes.tickets, {
         mode: params.mode,
@@ -132,7 +135,14 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
         return currentOutput;
       }
     } else {
-      const pureRes = runPureEngineV5(drawsDesc, regimeInfo, k, attemptSeed, useEi);
+      const pureRes = runPureEngineV5(
+        drawsDesc,
+        regimeInfo,
+        k,
+        attemptSeed,
+        useEi,
+        blockedSet
+      );
       const audit = evaluateLotQualityV5(pureRes.tickets, {
         mode: params.mode,
         regimeInfo,

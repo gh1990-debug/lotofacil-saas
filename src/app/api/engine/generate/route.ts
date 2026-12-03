@@ -150,6 +150,7 @@ export async function POST(request: Request) {
 
     const result = runV41Engine(draws, {
       mode,
+      userId,
       ticketCount: requestedCount,
       ticketSize: requestedSize,
       diversifyBolao,

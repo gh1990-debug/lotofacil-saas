@@ -12,6 +12,7 @@ export function auditSniperLot(
   let score = 10.0;
   const { targetCrossers } = context.regimeInfo;
   const blockedCount = context.blockedKeys?.size ?? 0;
+  const tr = context.sniperTrident18;
 
   if (K === 0) {
     return {
@@ -56,40 +57,26 @@ export function auditSniperLot(
   // 2. Integridade do Tridente 2 + 1/1 & Inclusão Cruzada F_C1 <-> F_C2 (-2.5 pts máx)
   let tridentViolated = false;
 
-  if (K >= 2) {
-    // Detecta diretamente nos bilhetes as âncoras presentes em 100% do lote (F_A, F_B)
-    const allNums = Array.from({ length: 25 }, (_, i) => i + 1);
-    const coreAnchors = allNums.filter((n) => tickets.every((c) => c.includes(n)));
-
-    if (coreAnchors.length < 2) {
+  if (tr && K >= 2) {
+    const hasCorePair = tickets.every(
+      (card) => card.includes(tr.fA) && card.includes(tr.fB)
+    );
+    if (!hasCorePair) {
       tridentViolated = true;
-    } else if (K >= 4) {
-      const coreSet = new Set(coreAnchors);
+    }
+    if (K >= 4 && !tridentViolated) {
       const half = Math.ceil(K / 2);
       const halfA = tickets.slice(0, half);
       const halfB = tickets.slice(half);
-
-      const anchorsA = allNums.filter(
-        (n) => !coreSet.has(n) && halfA.every((c) => c.includes(n))
-      );
-      const anchorsB = allNums.filter(
-        (n) => !coreSet.has(n) && halfB.every((c) => c.includes(n))
-      );
-
-      if (anchorsA.length === 0 || anchorsB.length === 0) {
+      const halfAOk = halfA.every((card) => card.includes(tr.fC1));
+      const halfBOk = halfB.every((card) => card.includes(tr.fC2));
+      const crossAOk = halfA.some((card) => card.includes(tr.fC2));
+      const crossBOk = halfB.some((card) => card.includes(tr.fC1));
+      if (!halfAOk || !halfBOk || !crossAOk || !crossBOk) {
         tridentViolated = true;
-      } else {
-        const fC1 = anchorsA[0];
-        const fC2 = anchorsB.find((n) => n !== fC1) ?? anchorsB[0];
-        const crossAOk = halfA.some((c) => c.includes(fC2));
-        const crossBOk = halfB.some((c) => c.includes(fC1));
-        if (fC1 === fC2 || !crossAOk || !crossBOk) {
-          tridentViolated = true;
-        }
       }
     }
   }
-
 
   if (tridentViolated) {
     score -= 2.5;
@@ -98,7 +85,7 @@ export function auditSniperLot(
     );
   }
 
-  // 3. Teto de Concentração da Matriz Comprimida (-2.0 pts máx — isenta 3 fixas ativas e fixa espelhada F1[0])
+  // 3. Teto de Concentração da Matriz Comprimida (-2.0 pts máx)
   const protectedSet = tr
     ? new Set([tr.fA, tr.fB, tr.fC1, tr.fC2])
     : new Set(context.fixedNumbers);

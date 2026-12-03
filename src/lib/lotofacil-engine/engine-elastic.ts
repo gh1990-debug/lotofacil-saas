@@ -158,9 +158,11 @@ export function runElasticEngineV5(
   diversifyBolao = false,
   batchNumber = 1,
   blockedKeys: Set<string> = new Set(),
-  userFrontierSeed?: number
+  userFrontierSeed?: number,
+  preRankedMetrics?: NumberMetrics[]
 ): ElasticEngineResult {
-  const metricsDesc = computeNumberMetrics(drawsDesc, regimeInfo);
+  const metricsDesc = preRankedMetrics ?? computeNumberMetrics(drawsDesc, regimeInfo);
+
   const targetMatrixSize = blockedKeys.size >= 10 ? 20 : 19;
   const matrixRes = buildOptimizedMatrix19(
     metricsDesc,
@@ -508,9 +510,22 @@ export function runElasticEngineV5(
             }
             if (chosenCard) break;
           }
-        } else {
-          // Varredura exaustiva sobre C(varsAll, varsNeeded)
-          const nVars = varsAll.length;
+              } else {
+          const groupIdx = slot % 3;
+          const includedBlocks =
+            groupIdx === 0
+              ? [b1, b2, b3]
+              : groupIdx === 1
+              ? [b1, b2, b4]
+              : [b1, b3, b4];
+          const omittedBlock =
+            groupIdx === 0
+              ? [...b4, ...extra17]
+              : groupIdx === 1
+              ? [...b3, ...extra17]
+              : [...b2, ...extra17];
+          const cascadePool = [...includedBlocks.flat(), ...omittedBlock];
+          const nVars = cascadePool.length;
           const rVars = varsNeeded;
           const cIdx: number[] = Array.from({ length: rVars }, (_, idx) => idx);
           const stepComb = (): boolean => {
@@ -524,7 +539,8 @@ export function runElasticEngineV5(
 
           let valid = true;
           while (valid) {
-            const picked = cIdx.map((idx) => varsAll.at(idx)!);
+            const picked = cIdx.map((idx) => cascadePool.at(idx)!);
+
             const sorted = [...fixedNumbers, ...picked].sort((a, b) => a - b);
             const key = sorted.join('-');
             if (sorted.length === 15 && !selectedKeys.has(key)) {

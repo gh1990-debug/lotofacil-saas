@@ -30,6 +30,11 @@ export interface SniperEngineResult {
   mirrorCardIndices: number[];
 }
 
+export interface SniperAdaptiveOptions {
+  forceExpandMatrix19?: boolean;
+  softThirdAnchor?: boolean;
+}
+
 export function runSniperEngineV5(
   drawsDesc: HistoricalDraw[],
   regimeInfo: RegimeDetection,
@@ -38,8 +43,10 @@ export function runSniperEngineV5(
   _useEi: boolean,
   batchNumber = 1,
   blockedKeys: Set<string> = new Set(),
-  userFrontierSeed?: number
+  userFrontierSeed?: number,
+  adaptiveOptions?: SniperAdaptiveOptions
 ): SniperEngineResult {
+
   const { metricsDesc, trident } = buildSniperTridentAndPools18(
     drawsDesc,
     regimeInfo,

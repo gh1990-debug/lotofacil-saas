@@ -1,18 +1,15 @@
-import {
-  enforceTailEiContainment,
-  getMaxConsecutive,
-  isStructurallyValidCard,
-  TicketFilterSpec,
-} from './anomaly-mutator';
+import { getMaxConsecutive, isStructurallyValidCard, TicketFilterSpec } from './anomaly-mutator';
 import {
   buildGrid4x4,
   buildOptimizedMatrix19,
   computeNumberMetrics,
   createMulberry32,
   FRAME_SET,
+  getCol,
   getHammingDistance,
   getRow,
   hashSeed,
+  PRIMES_SET,
 } from './core';
 import {
   Grid4x4,
@@ -151,12 +148,13 @@ export function selectElasticFixedByRegime(
   const pool = eligible.length >= 3 ? eligible : matMetrics;
   return pickDistinctRows(pool, 3, []);
 }
+
 export function runElasticEngineV5(
   drawsDesc: HistoricalDraw[],
   regimeInfo: RegimeDetection,
   k: number,
   seed: number,
-  useEi: boolean,
+  _useEi: boolean,
   diversifyBolao = false,
   batchNumber = 1,
   blockedKeys: Set<string> = new Set(),
@@ -220,10 +218,11 @@ export function runElasticEngineV5(
   const maxAllowedLongSeq = Math.max(1, Math.floor(0.2 * k));
   let currentLongSeqCount = 0;
 
-  const maxVarCap = k <= 3 ? k : Math.ceil(0.8 * k);
+  const maxVarCap = k <= 3 ? k : Math.ceil(0.92 * k);
   const varFreq = new Map<number, number>();
   const selected: number[][] = [];
   const selectedKeys = new Set<string>(blockedKeys);
+  const baseMinHamming = blockedKeys.size > 0 ? 2 : 3;
 
   const asymTargetCount = k >= 8 ? Math.max(2, Math.round(k * 0.3)) : 0;
   const asymIndices = new Set<number>();
@@ -235,15 +234,14 @@ export function runElasticEngineV5(
       asymIndices.add(s);
     }
   }
-
-  // Quebra natural de sequências na escolha de cada bloco B1..B4
+  // Quebra Natural de Consecutivas durante a escolha de cada bloco B1..B4
   const pickBalancedFromBlock = (
     block: number[],
     count: number,
     rng: () => number,
-    mustInclude: number[] = [],
-    currentCard: number[] = [],
-    maxChainAllowed = 4
+    mustInclude: number[],
+    currentCard: number[],
+    maxChainAllowed: number
   ): number[] => {
     const picked = [...mustInclude];
     const rem = block
@@ -254,6 +252,7 @@ export function runElasticEngineV5(
           rng() - 0.5 ||
           (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0)
       );
+
     for (const n of rem) {
       if (picked.length >= count) break;
       const testCard = [...currentCard, ...picked, n].sort((a, b) => a - b);
@@ -267,11 +266,49 @@ export function runElasticEngineV5(
     }
     return picked;
   };
+
+  const buildBridgeVars = (
+    bridgeIdx: number,
+    rng: () => number,
+    maxChainAllowed: number,
+    strictTwoPinned: boolean
+  ): number[] => {
+    const thirdB4 =
+      b4Rotatable2.length > 0
+        ? [b4Rotatable2.at(bridgeIdx % b4Rotatable2.length)!]
+        : [];
+    const mustB4 = strictTwoPinned
+      ? [...b4Pinned2, ...thirdB4]
+      : b4Pinned2.length > 0
+      ? [b4Pinned2.at(bridgeIdx % b4Pinned2.length)!]
+      : [];
+
+    const p1 = pickBalancedFromBlock(b1, 3, rng, [], fixedNumbers, maxChainAllowed);
+    const w1 = [...fixedNumbers, ...p1];
+    const p2 = pickBalancedFromBlock(b2, 3, rng, [], w1, maxChainAllowed);
+    const w2 = [...w1, ...p2];
+    const p3 = pickBalancedFromBlock(b3, 3, rng, [], w2, maxChainAllowed);
+    const w3 = [...w2, ...p3];
+    const p4 = pickBalancedFromBlock(b4, 3, rng, mustB4, w3, maxChainAllowed);
+    return [...p1, ...p2, ...p3, ...p4];
+  };
+
   for (let slot = 0; slot < k; slot++) {
     const isBridge = slot >= cascataCount;
     const rng = createMulberry32(
-      hashSeed([seed, 'elastic-supreme-v2', batchNumber, blockedKeys.size, slot, isBridge ? 'bridge' : 'cascade'])
+      hashSeed([
+        seed,
+        'elastic-pure-v53',
+        batchNumber,
+        blockedKeys.size,
+        slot,
+        isBridge ? 'bridge' : 'cascade',
+      ])
     );
+
+    const canTakeLongSeq =
+      regimeInfo.regime === 'CAÇA' && currentLongSeqCount < maxAllowedLongSeq;
+    const maxChainAllowed = canTakeLongSeq ? 5 : 4;
     const requireAsymmetry = asymIndices.has(slot);
 
     let minRepeat = 8;
@@ -292,9 +329,6 @@ export function runElasticEngineV5(
       maxRepeat = 10;
     }
 
-    const canTakeLongSeq =
-      regimeInfo.regime === 'CAÇA' && currentLongSeqCount < maxAllowedLongSeq;
-
     const spec: TicketFilterSpec = {
       targetCrossers: regimeInfo.targetCrossers,
       minRepeat,
@@ -306,10 +340,10 @@ export function runElasticEngineV5(
     let chosenCard: number[] | null = null;
     const varsNeeded = 15 - fixedNumbers.length;
 
-    for (let attempt = 1; attempt <= 3500; attempt++) {
-      const softFallback = isBridge ? attempt > 500 : attempt > 1200;
-      const relaxRepeat = isBridge ? attempt > 1000 : attempt > 2200;
-      const strictCap = attempt <= 2800;
+    for (let attempt = 1; attempt <= 4500; attempt++) {
+      const softFallback = isBridge ? attempt > 600 : attempt > 1200;
+      const relaxRepeat = isBridge ? attempt > 1200 : attempt > 2200;
+      const strictCap = attempt <= 3200;
 
       let chosenVars: number[] = [];
 
@@ -344,19 +378,12 @@ export function runElasticEngineV5(
         }
       } else {
         const bridgeIdx = slot - cascataCount;
-        const thirdB4 =
-          b4Rotatable2.length > 0
-            ? [b4Rotatable2.at(bridgeIdx % b4Rotatable2.length)!]
-            : [];
-        const maxChain = canTakeLongSeq ? 5 : 4;
-        const p1 = pickBalancedFromBlock(b1, 3, rng, [], fixedNumbers, maxChain);
-        const w1 = [...fixedNumbers, ...p1];
-        const p2 = pickBalancedFromBlock(b2, 3, rng, [], w1, maxChain);
-        const w2 = [...w1, ...p2];
-        const p3 = pickBalancedFromBlock(b3, 3, rng, [], w2, maxChain);
-        const w3 = [...w2, ...p3];
-        const p4 = pickBalancedFromBlock(b4, 3, rng, [...b4Pinned2, ...thirdB4], w3, maxChain);
-        chosenVars = [...p1, ...p2, ...p3, ...p4];
+        chosenVars = buildBridgeVars(
+          bridgeIdx,
+          rng,
+          maxChainAllowed,
+          attempt <= 1500
+        );
       }
 
       if (chosenVars.length > varsNeeded) {
@@ -377,7 +404,7 @@ export function runElasticEngineV5(
       if (selectedKeys.has(key)) continue;
 
       const maxRun = getMaxConsecutive(sorted);
-      if (maxRun < 3 || maxRun > (canTakeLongSeq ? 5 : 4)) continue;
+      if (maxRun < 3 || maxRun > maxChainAllowed) continue;
 
       if (strictCap && k >= 4) {
         let capOk = true;
@@ -390,7 +417,7 @@ export function runElasticEngineV5(
         if (!capOk) continue;
       }
 
-      if (selected.some((prev) => getHammingDistance(sorted, prev) < 3)) {
+      if (selected.some((prev) => getHammingDistance(sorted, prev) < baseMinHamming)) {
         continue;
       }
 
@@ -407,57 +434,150 @@ export function runElasticEngineV5(
     }
 
     if (!chosenCard) {
-      // Fallback blindado: nunca permite sequência > 5, soma fora de 168..225 nem Hamming < 3
-      for (let guard = 0; guard < 15000; guard++) {
-        const candVars = isBridge
-          ? (() => {
-              const p1 = pickBalancedFromBlock(b1, 3, rng, [], fixedNumbers, 5);
-              const w1 = [...fixedNumbers, ...p1];
-              const p2 = pickBalancedFromBlock(b2, 3, rng, [], w1, 5);
-              const w2 = [...w1, ...p2];
-              const p3 = pickBalancedFromBlock(b3, 3, rng, [], w2, 5);
-              const w3 = [...w2, ...p3];
-              const p4 = pickBalancedFromBlock(b4, 3, rng, b4Pinned2, w3, 5);
-              return [...p1, ...p2, ...p3, ...p4].slice(0, varsNeeded);
-            })()
-          : [...varsAll].sort(() => rng() - 0.5).slice(0, varsNeeded);
+      // Fallback Determinístico Exaustivo (100% limpo, idêntico ao Sniper15)
+      const fallbackMaxRun = currentLongSeqCount < maxAllowedLongSeq ? 5 : 4;
+      const passRules: Array<{ maxR: number; minH: number; strictGeom: boolean }> = [
+        { maxR: fallbackMaxRun, minH: 3, strictGeom: true },
+        { maxR: 6, minH: 2, strictGeom: true },
+        { maxR: 6, minH: 1, strictGeom: false },
+      ];
 
-        const sorted = [...fixedNumbers, ...candVars].sort((a, b) => a - b);
-        const maxRun = getMaxConsecutive(sorted);
-        const sum = sorted.reduce((a, b) => a + b, 0);
-        const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
+      for (const rule of passRules) {
+        if (isBridge && fixedNumbers.length === 3) {
+          // Varredura exaustiva sobre todas as 4x4x4x4 = 256 combinações da Ponte 3-3-3-3 com b4Pinned2
+          const b4Combos: number[][] = [
+            [b4[0], b4[1], b4[2]],
+            [b4[0], b4[1], b4[3]],
+            [b4[0], b4[2], b4[3]],
+            [b4[1], b4[2], b4[3]],
+          ];
+          const triples = (arr: number[]): number[][] => [
+            [arr[0], arr[1], arr[2]],
+            [arr[0], arr[1], arr[3]],
+            [arr[0], arr[2], arr[3]],
+            [arr[1], arr[2], arr[3]],
+          ];
 
-        if (
-          sorted.length === 15 &&
-          !selectedKeys.has(sorted.join('-')) &&
-          maxRun >= 3 &&
-          maxRun <= 5 &&
-          sum >= 168 &&
-          sum <= 225 &&
-          frame >= 8 &&
-          frame <= 11 &&
-          !selected.some((prev) => getHammingDistance(sorted, prev) < 3)
-        ) {
-          chosenCard = sorted;
-          break;
+          for (const t1 of triples(b1)) {
+            for (const t2 of triples(b2)) {
+              for (const t3 of triples(b3)) {
+                for (const t4 of b4Combos) {
+                  const sorted = [...fixedNumbers, ...t1, ...t2, ...t3, ...t4].sort(
+                    (a, b) => a - b
+                  );
+                  const key = sorted.join('-');
+                  if (sorted.length !== 15 || selectedKeys.has(key)) continue;
+
+                  const maxRun = getMaxConsecutive(sorted);
+                  if (maxRun < 3 || maxRun > rule.maxR) continue;
+                  if (selected.some((prev) => getHammingDistance(sorted, prev) < rule.minH)) {
+                    continue;
+                  }
+
+                  if (!rule.strictGeom) {
+                    chosenCard = sorted;
+                    break;
+                  }
+
+                  const sum = sorted.reduce((a, b) => a + b, 0);
+                  const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
+                  const primes = sorted.filter((n) => PRIMES_SET.has(n)).length;
+                  const rows = Array.of(0, 0, 0, 0, 0);
+                  const cols = Array.of(0, 0, 0, 0, 0);
+                  for (const n of sorted) {
+                    rows[getRow(n)]++;
+                    cols[getCol(n)]++;
+                  }
+                  if (
+                    sum >= 168 &&
+                    sum <= 225 &&
+                    frame >= 8 &&
+                    frame <= 11 &&
+                    primes >= 3 &&
+                    primes <= 8 &&
+                    !rows.some((c) => c === 0 || c === 5) &&
+                    !cols.some((c) => c === 0 || c === 5)
+                  ) {
+                    chosenCard = sorted;
+                    break;
+                  }
+                }
+                if (chosenCard) break;
+              }
+              if (chosenCard) break;
+            }
+            if (chosenCard) break;
+          }
+        } else {
+          // Varredura exaustiva sobre C(varsAll, varsNeeded)
+          const nVars = varsAll.length;
+          const rVars = varsNeeded;
+          const cIdx: number[] = Array.from({ length: rVars }, (_, idx) => idx);
+          const stepComb = (): boolean => {
+            let i = rVars - 1;
+            while (i >= 0 && cIdx[i] === nVars - rVars + i) i--;
+            if (i < 0) return false;
+            cIdx[i]++;
+            for (let j = i + 1; j < rVars; j++) cIdx[j] = cIdx[j - 1] + 1;
+            return true;
+          };
+
+          let valid = true;
+          while (valid) {
+            const picked = cIdx.map((idx) => varsAll.at(idx)!);
+            const sorted = [...fixedNumbers, ...picked].sort((a, b) => a - b);
+            const key = sorted.join('-');
+            if (sorted.length === 15 && !selectedKeys.has(key)) {
+              const maxRun = getMaxConsecutive(sorted);
+              if (
+                maxRun >= 3 &&
+                maxRun <= rule.maxR &&
+                !selected.some((prev) => getHammingDistance(sorted, prev) < rule.minH)
+              ) {
+                if (!rule.strictGeom) {
+                  chosenCard = sorted;
+                  break;
+                }
+                const sum = sorted.reduce((a, b) => a + b, 0);
+                const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
+                const primes = sorted.filter((n) => PRIMES_SET.has(n)).length;
+                const rows = Array.of(0, 0, 0, 0, 0);
+                const cols = Array.of(0, 0, 0, 0, 0);
+                for (const n of sorted) {
+                  rows[getRow(n)]++;
+                  cols[getCol(n)]++;
+                }
+                if (
+                  sum >= 168 &&
+                  sum <= 225 &&
+                  frame >= 8 &&
+                  frame <= 11 &&
+                  primes >= 3 &&
+                  primes <= 8 &&
+                  !rows.some((c) => c === 0 || c === 5) &&
+                  !cols.some((c) => c === 0 || c === 5)
+                ) {
+                  chosenCard = sorted;
+                  break;
+                }
+              }
+            }
+            valid = stepComb();
+          }
         }
+        if (chosenCard) break;
       }
     }
 
-    const fallbackVars = isBridge
-      ? (() => {
-          const p1 = pickBalancedFromBlock(b1, 3, rng, [], fixedNumbers, 5);
-          const w1 = [...fixedNumbers, ...p1];
-          const p2 = pickBalancedFromBlock(b2, 3, rng, [], w1, 5);
-          const w2 = [...w1, ...p2];
-          const p3 = pickBalancedFromBlock(b3, 3, rng, [], w2, 5);
-          const w3 = [...w2, ...p3];
-          const p4 = pickBalancedFromBlock(b4, 3, rng, b4Pinned2, w3, 5);
-          return [...p1, ...p2, ...p3, ...p4].slice(0, varsNeeded);
-        })()
-      : varsAll.slice(0, varsNeeded);
+    const finalCard =
+      chosenCard ||
+      [
+        ...fixedNumbers,
+        ...(isBridge
+          ? buildBridgeVars(slot - cascataCount, rng, 6, false).slice(0, varsNeeded)
+          : varsAll.slice(0, varsNeeded)),
+      ].sort((a, b) => a - b);
 
-    const finalCard = chosenCard || [...fixedNumbers, ...fallbackVars].sort((a, b) => a - b);
     const runLen = getMaxConsecutive(finalCard);
     if (runLen === 5 || runLen === 6) currentLongSeqCount++;
 
@@ -467,26 +587,6 @@ export function runElasticEngineV5(
       if (!fixedSet.has(n)) {
         varFreq.set(n, (varFreq.get(n) || 0) + 1);
       }
-    }
-  }
-
-  let final15 = selected;
-  let mirrorCardIndices: number[] = [];
-
-  if (useEi && k >= 8) {
-    const cascataSlice = selected.slice(0, cascataCount);
-    const ponteSlice = selected.slice(cascataCount);
-    if (cascataSlice.length >= 2) {
-      const tailRes = enforceTailEiContainment(
-        cascataSlice,
-        matrixRes.eiNumbers,
-        [...fixedNumbers, ...b1],
-        metricsDesc,
-        lastDrawSet,
-        regimeInfo.regime
-      );
-      final15 = [...tailRes.tickets, ...ponteSlice];
-      mirrorCardIndices = tailRes.mirrorCardIndices;
     }
   }
 
@@ -510,13 +610,13 @@ export function runElasticEngineV5(
       : [`Elastic Supreme v2+ • Cascata (${k})`];
 
   return {
-    tickets: final15,
+    tickets: selected,
     fixedNumbers,
     matrixRes,
     grid4x4,
     elasticBlocks,
     metricsDesc,
     appliedBlocks,
-    mirrorCardIndices,
+    mirrorCardIndices: [],
   };
 }

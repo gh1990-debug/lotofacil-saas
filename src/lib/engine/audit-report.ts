@@ -44,13 +44,14 @@ function buildStrategyDetail(
   const actualSet = new Set(actualNumbers);
 
   const state = sim.analysis.state === 'CACA' ? 'CACA' : 'CRUZEIRO';
-  const matrix19 = sim.analysis.matrix19;
-  const fixedNumbers = sim.analysis.fixedNumbers;
-  const excluded6 = sim.analysis.excluded6;
+    const matrix19: number[] = sim.analysis.matrix19 || [];
+  const fixedNumbers: number[] = sim.analysis.fixedNumbers || [];
+  const excluded6: number[] = sim.analysis.excluded6 || [];
 
-  const matrixHits = matrix19.filter((n) => actualSet.has(n)).length;
-  const fixedHits = fixedNumbers.filter((n) => actualSet.has(n));
-  const excludedLeaked = excluded6.filter((n) => actualSet.has(n));
+  const matrixHits = matrix19.filter((n: number) => actualSet.has(n)).length;
+  const fixedHits = fixedNumbers.filter((n: number) => actualSet.has(n));
+  const excludedLeaked = excluded6.filter((n: number) => actualSet.has(n));
+
   const mirrorRescued = excludedLeaked.slice(0, 2);
   const pct = Math.round((matrixHits / 15) * 100);
   const regimeTxt = state === 'CACA' ? 'Modo Caça (alta pressão)' : 'Modo Cruzeiro (fluxo regular)';

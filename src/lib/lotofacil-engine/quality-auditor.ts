@@ -51,25 +51,20 @@ export function evaluateLotQualityV5(
     };
   }
 
+  // 1A. Hamming >= 3 Universal em 100% dos pares (desconto único de -3.0 pts)
   let minPairwiseHamming = 15;
-  const halfSniper = Math.ceil(K / 2);
   for (let i = 0; i < K - 1; i++) {
     for (let j = i + 1; j < K; j++) {
       const h = getHammingDistance(tickets.at(i)!, tickets.at(j)!);
       if (h < minPairwiseHamming) minPairwiseHamming = h;
-      const sameSniperAttack =
-        context.mode === 'sniper_15' &&
-        ((i < halfSniper && j < halfSniper) || (i >= halfSniper && j >= halfSniper));
-      const reqH = sameSniperAttack ? 2 : 3;
-      if (K >= 2 && h < reqH) {
-        score -= 3.0;
-        warnings.push(`Hamming mínimo ${h} (< ${reqH}).`);
-        break;
-      }
     }
-    if (warnings.some((w) => w.startsWith('Hamming'))) break;
+  }
+  if (K >= 2 && minPairwiseHamming < 3) {
+    score -= 3.0;
+    warnings.push(`Hamming mínimo ${minPairwiseHamming} (< 3).`);
   }
 
+  // 1B. Sequências Consecutivas (proibido 6+ no Sniper / 7+ nos demais; máx 20% com 5)
   let maxBatchConsecutive = 0;
   let longSeqCount = 0;
   for (const card of tickets) {
@@ -77,14 +72,16 @@ export function evaluateLotQualityV5(
     if (run > maxBatchConsecutive) maxBatchConsecutive = run;
     if (run === 5 || run === 6) longSeqCount++;
   }
+  const maxAllowedRun = context.mode === 'sniper_15' ? 5 : 6;
   const maxAllowedLongSeq = Math.max(1, Math.floor(0.2 * K));
-  if (maxBatchConsecutive > 6 || longSeqCount > maxAllowedLongSeq) {
+  if (maxBatchConsecutive > maxAllowedRun || longSeqCount > maxAllowedLongSeq) {
     score -= 3.0;
     warnings.push(
-      `Sequência consecutiva fora da cota (máx ${maxBatchConsecutive}, longas 5-6: ${longSeqCount}/${maxAllowedLongSeq}).`
+      `Sequência consecutiva fora da cota (máx ${maxBatchConsecutive}, longas: ${longSeqCount}/${maxAllowedLongSeq}).`
     );
   }
 
+  // 1C. Assimetria Par/Ímpar (20%..45% quando K >= 8)
   let asymCount = 0;
   for (const card of tickets) {
     const odd = card.filter((n) => n % 2 !== 0).length;
@@ -98,6 +95,7 @@ export function evaluateLotQualityV5(
     );
   }
 
+  // 1D. Contenção eiNumbers na Cauda (K >= 8 && useEi)
   if (K >= 8 && context.useEi && context.eiNumbers.length >= 2) {
     const ei1 = context.eiNumbers.at(0)!;
     const ei2 = context.eiNumbers.at(1)!;
@@ -111,6 +109,7 @@ export function evaluateLotQualityV5(
     }
   }
 
+  // 1E. Janela Física (Soma 168..225, Moldura 8..11, Primos 3..8, sem linha/coluna vazia ou cheia)
   const badPhysics = tickets.some((card) => {
     const sum = card.reduce((a, b) => a + b, 0);
     const frame = card.filter((n) => FRAME_SET.has(n)).length;
@@ -139,7 +138,12 @@ export function evaluateLotQualityV5(
   const fixedSet = new Set(context.fixedNumbers);
   const metricsMap = new Map(context.metricsDesc.map((m) => [m.num, m]));
   const { regime, targetCrossers } = context.regimeInfo;
-  const maxAllowedVarAppearances = K <= 3 ? K : Math.ceil(0.8 * K);
+  const maxAllowedVarAppearances =
+    K <= 3
+      ? K
+      : context.mode === 'sniper_15'
+      ? Math.ceil(0.85 * K)
+      : Math.ceil(0.8 * K);
   let maxVarAppearances = 0;
 
   switch (context.mode) {
@@ -252,7 +256,7 @@ export function evaluateLotQualityV5(
         if (K >= 4 && maxVarAppearances > maxAllowedVarAppearances) {
           score -= 2.0;
           warnings.push(
-            `Sniper15 Supreme: variável F2..F3 repetida ${maxVarAppearances}/${K} (teto ${maxAllowedVarAppearances}/${K}).`
+            `Sniper15 Supreme: variável repetida ${maxVarAppearances}/${K} (teto ${maxAllowedVarAppearances}/${K}).`
           );
         }
 

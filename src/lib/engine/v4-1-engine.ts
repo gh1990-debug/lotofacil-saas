@@ -295,7 +295,7 @@ export function runV41Engine(
   const S = Math.max(15, Math.min(20, Number(params.ticketSize || 15)));
   const useEi = K >= 15 || (K >= 6 && Boolean(params.useMirrorShield));
 
-  const v5 = runLotoEngineV5({
+    const v5 = runLotoEngineV5({
     draws,
     mode: params.mode || 'v4_1_pure',
     ticketCount: K,
@@ -305,7 +305,9 @@ export function runV41Engine(
     diversifyBolao: Boolean(params.diversifyBolao),
     batchNumber: Math.max(1, Number(params.batchNumber || 1)),
     isBacktest: Boolean(params.disableAnomalies),
+    blockedKeys: params.blockedKeys,
   });
+
 
   const finalTickets =
     S > 15

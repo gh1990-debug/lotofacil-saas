@@ -41,10 +41,12 @@ export function runPureEngineV5(
   k: number,
   seed: number,
   useEi: boolean,
-  blockedKeys: Set<string> = new Set()
+  blockedKeys: Set<string> = new Set(),
+  userFrontierSeed?: number
 ): PureEngineResult {
   const metricsDesc = computeNumberMetrics(drawsDesc, regimeInfo);
-  const matrixRes = buildPureMatrix20(metricsDesc, regimeInfo);
+  const matrixRes = buildPureMatrix20(metricsDesc, regimeInfo, userFrontierSeed);
+
   const grid2x10 = buildGrid2x10(matrixRes.matrix19);
   const grid4x4 = buildGrid4x4(matrixRes.matrix19, [], metricsDesc);
   const lastDrawSet = new Set(drawsDesc.at(0)?.numbers || []);

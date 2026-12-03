@@ -49,7 +49,7 @@ export function auditElasticLot(
   if (hasDuplicate) {
     score -= 3.0;
     warnings.push('Elastic Supreme: bilhete duplicado detectado no lote.');
-  } else if (K >= 2 && (minPairwiseHamming < 1 || avgHamming < 3.0)) {
+  } else if (K >= 2 && (minPairwiseHamming < 1 || avgHamming < 2.6)) {
     score -= 3.0;
     warnings.push(
       `Elastic Supreme: dispersão Hamming insuficiente (mín ${minPairwiseHamming}, média ${avgHamming.toFixed(2)}).`

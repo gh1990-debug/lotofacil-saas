@@ -55,6 +55,7 @@ export function auditSniperLot(
   }
 
   // 2. Integridade do Tridente 2 + 1/1 & Inclusão Cruzada F_C1 <-> F_C2 (-2.5 pts máx)
+  const strictThird = context.requireStrictThirdAnchor ?? true;
   let tridentViolated = false;
 
   if (tr && K >= 2) {
@@ -68,11 +69,16 @@ export function auditSniperLot(
       const half = Math.ceil(K / 2);
       const halfA = tickets.slice(0, half);
       const halfB = tickets.slice(half);
-      const halfAOk = halfA.every((card) => card.includes(tr.fC1));
-      const halfBOk = halfB.every((card) => card.includes(tr.fC2));
+      const minThirdRatio = strictThird ? 1.0 : 0.8;
+
+      const ratioA =
+        halfA.filter((card) => card.includes(tr.fC1)).length / Math.max(1, halfA.length);
+      const ratioB =
+        halfB.filter((card) => card.includes(tr.fC2)).length / Math.max(1, halfB.length);
       const crossAOk = halfA.some((card) => card.includes(tr.fC2));
       const crossBOk = halfB.some((card) => card.includes(tr.fC1));
-      if (!halfAOk || !halfBOk || !crossAOk || !crossBOk) {
+
+      if (ratioA < minThirdRatio || ratioB < minThirdRatio || !crossAOk || !crossBOk) {
         tridentViolated = true;
       }
     }

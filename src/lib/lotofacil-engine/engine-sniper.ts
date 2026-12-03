@@ -128,12 +128,12 @@ export function runSniperEngineV5(
     const minHammingSameHalf = isAttackCard ? 2 : 3;
 
     for (let attempt = 1; attempt <= 4500; attempt++) {
-      const softFallback = attempt > 1200;
-      const relaxRepeat = attempt > 2400;
+      const softFallback = attempt > 1100;
+      const relaxRepeat = attempt > 2200;
       const strictCap = attempt <= 3200;
 
-      // No 1º lote mantém 5-4-3; em giros extras (batch >= 2) ou após 1600 tentativas abre rotação 4-4-4 mantendo F1[0]
-      const expandF1Rotation = isAttackCard && (batchNumber >= 2 || attempt > 1600);
+      // Tenta 5-4-3 puro nas primeiras 900 tentativas; se esgotar o espaço da metade, abre 4-4-4 mantendo F1[0]
+      const expandF1Rotation = isAttackCard && (batchNumber >= 2 || attempt > 900);
       const qF1 = isAttackCard && !expandF1Rotation ? 5 : 4;
       const qF2 = 4;
       const qF3 = isAttackCard && !expandF1Rotation ? 3 : 4;
@@ -152,9 +152,9 @@ export function runSniperEngineV5(
       if (selectedKeys.has(key)) continue;
 
       const sum = sorted.reduce((a, b) => a + b, 0);
-      if (attempt <= 1800) {
+      if (attempt <= 1600) {
         if (sum < trident.sumRange[0] || sum > trident.sumRange[1]) continue;
-        if (trident.preferEven !== null && attempt <= 900) {
+        if (trident.preferEven !== null && attempt <= 800) {
           const odd = sorted.filter((n) => n % 2 !== 0).length;
           if (trident.preferEven && odd > 7) continue;
           if (!trident.preferEven && odd < 8) continue;
@@ -199,15 +199,14 @@ export function runSniperEngineV5(
     }
 
     if (!chosenCard) {
-      for (let guard = 0; guard < 3500; guard++) {
-        const pF1 = pickFromBand(f1, 4, rng, [f1.at(0)!], false);
-        const pF2 = pickFromBand(f2, 4, rng, [], false);
-        const pF3 = pickFromBand(f3, 4, rng, [], false);
-        const sorted = [...activeFixed, ...pF1, ...pF2, ...pF3].sort((a, b) => a - b);
-        if (sorted.length !== 15) continue;
-        if (selectedKeys.has(sorted.join('-'))) continue;
+      // Fallback garantido inédito na Matriz 18 (nunca devolve cartão duplicado)
+      for (let guard = 0; guard < 5000; guard++) {
+        const shuffledVars = [...activeVars].sort(() => rng() - 0.5);
+        const sorted = [...activeFixed, ...shuffledVars.slice(0, 12)].sort((a, b) => a - b);
+        const key = sorted.join('-');
+        if (sorted.length !== 15 || selectedKeys.has(key)) continue;
         const maxRun = getMaxConsecutive(sorted);
-        if (maxRun < 3 || maxRun > 4) continue;
+        if (maxRun < 3 || maxRun > 5) continue;
         const sum = sorted.reduce((a, b) => a + b, 0);
         const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
         if (sum < 168 || sum > 225 || frame < 8 || frame > 11) continue;
@@ -218,15 +217,24 @@ export function runSniperEngineV5(
     }
 
     if (!chosenCard) {
-      chosenCard = [...activeFixed, ...activeVars.slice(0, 12)].sort((a, b) => a - b);
+      // Último recurso absoluto garantindo unicidade
+      for (let guard = 0; guard < 3000; guard++) {
+        const shuffledVars = [...activeVars].sort(() => rng() - 0.5);
+        const sorted = [...activeFixed, ...shuffledVars.slice(0, 12)].sort((a, b) => a - b);
+        if (!selectedKeys.has(sorted.join('-'))) {
+          chosenCard = sorted;
+          break;
+        }
+      }
     }
 
-    const runLen = getMaxConsecutive(chosenCard);
+    const finalCard = chosenCard || [...activeFixed, ...activeVars.slice(0, 12)].sort((a, b) => a - b);
+    const runLen = getMaxConsecutive(finalCard);
     if (runLen === 5 || runLen === 6) currentLongSeqCount++;
 
-    selected.push(chosenCard);
-    selectedKeys.add(chosenCard.join('-'));
-    for (const n of chosenCard) {
+    selected.push(finalCard);
+    selectedKeys.add(finalCard.join('-'));
+    for (const n of finalCard) {
       if (!activeFixedSet.has(n)) {
         varFreq.set(n, (varFreq.get(n) || 0) + 1);
       }

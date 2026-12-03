@@ -137,6 +137,7 @@ export interface LotoEngineInput {
   diversifyBolao?: boolean;
   batchNumber?: number;
   isBacktest?: boolean;
+  blockedKeys?: string[];
   customOptions?: {
     matrixSize?: number;
     fixedCount?: number;

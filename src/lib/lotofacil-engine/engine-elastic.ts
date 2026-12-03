@@ -142,7 +142,8 @@ export function runElasticEngineV5(
   seed: number,
   useEi: boolean,
   diversifyBolao = false,
-  batchNumber = 1
+  batchNumber = 1,
+  blockedKeys: Set<string> = new Set()
 ): ElasticEngineResult {
   const metricsDesc = computeNumberMetrics(drawsDesc, regimeInfo);
   const matrixRes = buildOptimizedMatrix19(metricsDesc, regimeInfo, 19);
@@ -194,13 +195,12 @@ export function runElasticEngineV5(
   const maxAllowedLongSeq = Math.max(1, Math.floor(0.2 * k));
   let currentLongSeqCount = 0;
 
-  const maxVarCap =
-    k === 1 ? 1 : k === 2 ? 2 : Math.max(2, Math.floor(0.8 * k));
+  const maxVarCap = k <= 3 ? k : Math.ceil(0.8 * k);
   const varFreq = new Map<number, number>();
   const selected: number[][] = [];
-  const selectedKeys = new Set<string>();
+  const selectedKeys = new Set<string>(blockedKeys);
 
-  const asymTargetCount = k >= 6 ? Math.max(2, Math.round(k * 0.3)) : 0;
+  const asymTargetCount = k >= 8 ? Math.max(2, Math.round(k * 0.3)) : 0;
   const asymIndices = new Set<number>();
   if (asymTargetCount > 0) {
     const candidateSlots = Array.of(2, 4, 6, 8, 1, 5, 7, 9, 10, 11).filter(
@@ -235,7 +235,7 @@ export function runElasticEngineV5(
   for (let slot = 0; slot < k; slot++) {
     const isBridge = slot >= cascataCount;
     const rng = createMulberry32(
-      hashSeed([seed, 'elastic-supreme-v2', slot, isBridge ? 'bridge' : 'cascade'])
+      hashSeed([seed, 'elastic-supreme-v2', batchNumber, slot, isBridge ? 'bridge' : 'cascade'])
     );
     const requireAsymmetry = asymIndices.has(slot);
 
@@ -291,22 +291,14 @@ export function runElasticEngineV5(
           groupIdx === 0 ? b4 : groupIdx === 1 ? b3 : b2;
 
         const baseVars = includedBlocks.flat();
-        if (cyclePass === 0 && attempt <= 450) {
+        if (cyclePass === 0 && batchNumber === 1 && attempt <= 350) {
           chosenVars = [...baseVars];
         } else {
-          const swapCount = cyclePass >= 2 || attempt > 900 ? 2 : 1;
-          const weakCandidates = [...includedBlocks[2]].sort(
-            (a, b) =>
-              (varFreq.get(b) || 0) - (varFreq.get(a) || 0) ||
-              rng() - 0.5
-          );
+          const swapCount = cyclePass >= 2 || attempt > 800 ? 2 : 1;
+          const weakCandidates = [...includedBlocks[2]].sort(() => rng() - 0.5);
           const toDrop = new Set(weakCandidates.slice(0, swapCount));
           const toAdd = [...omittedBlock]
-            .sort(
-              (a, b) =>
-                (varFreq.get(a) || 0) - (varFreq.get(b) || 0) ||
-                rng() - 0.5
-            )
+            .sort(() => rng() - 0.5)
             .slice(0, swapCount);
 
           chosenVars = baseVars.filter((n) => !toDrop.has(n)).concat(toAdd);
@@ -317,14 +309,12 @@ export function runElasticEngineV5(
           b4Rotatable2.length > 0
             ? [b4Rotatable2.at(bridgeIdx % b4Rotatable2.length)!]
             : [];
-        const pB1 = pickBalancedFromBlock(b1, 3, rng);
-        const pB2 = pickBalancedFromBlock(b2, 3, rng);
-        const pB3 = pickBalancedFromBlock(b3, 3, rng);
-        const pB4 = pickBalancedFromBlock(b4, 3, rng, [
-          ...b4Pinned2,
-          ...thirdB4,
-        ]);
-        chosenVars = [...pB1, ...pB2, ...pB3, ...pB4];
+        chosenVars = [
+          ...pickBalancedFromBlock(b1, 3, rng),
+          ...pickBalancedFromBlock(b2, 3, rng),
+          ...pickBalancedFromBlock(b3, 3, rng),
+          ...pickBalancedFromBlock(b4, 3, rng, [...b4Pinned2, ...thirdB4]),
+        ];
       }
 
       if (chosenVars.length > varsNeeded) {
@@ -344,10 +334,10 @@ export function runElasticEngineV5(
       const key = sorted.join('-');
       if (selectedKeys.has(key)) continue;
 
-      if (strictCap) {
+      if (strictCap && k >= 4) {
         let capOk = true;
         for (const n of sorted) {
-          if (!fixedSet.has(n) && (varFreq.get(n) || 0) + 1 > maxVarCap) {
+          if (!fixedSet.has(n) && !b1.includes(n) && (varFreq.get(n) || 0) + 1 > maxVarCap) {
             capOk = false;
             break;
           }
@@ -375,9 +365,8 @@ export function runElasticEngineV5(
       chosenCard = sorted;
       break;
     }
-
     if (!chosenCard) {
-      for (let guard = 0; guard < 2500; guard++) {
+      for (let guard = 0; guard < 4000; guard++) {
         const candVars = isBridge
           ? [
               ...pickBalancedFromBlock(b1, 3, rng),
@@ -388,7 +377,8 @@ export function runElasticEngineV5(
           : [...vars16].sort(() => rng() - 0.5).slice(0, varsNeeded);
 
         const sorted = [...fixedNumbers, ...candVars].sort((a, b) => a - b);
-        if (sorted.length !== 15) continue;
+        const key = sorted.join('-');
+        if (sorted.length !== 15 || selectedKeys.has(key)) continue;
         const maxRun = getMaxConsecutive(sorted);
         if (maxRun < 3 || maxRun > 4) continue;
         const sum = sorted.reduce((a, b) => a + b, 0);
@@ -401,20 +391,23 @@ export function runElasticEngineV5(
     }
 
     if (!chosenCard) {
-      const lastResort = new Set<number>(fixedNumbers);
-      for (const m of metricsDesc) {
-        if (lastResort.size >= 15) break;
-        lastResort.add(m.num);
+      for (let guard = 0; guard < 4000; guard++) {
+        const candVars = [...vars16].sort(() => rng() - 0.5).slice(0, varsNeeded);
+        const sorted = [...fixedNumbers, ...candVars].sort((a, b) => a - b);
+        if (sorted.length === 15 && !selectedKeys.has(sorted.join('-'))) {
+          chosenCard = sorted;
+          break;
+        }
       }
-      chosenCard = Array.from(lastResort).sort((a, b) => a - b);
     }
 
-    const runLen = getMaxConsecutive(chosenCard);
+    const finalCard = chosenCard || [...fixedNumbers, ...vars16.slice(0, varsNeeded)].sort((a, b) => a - b);
+    const runLen = getMaxConsecutive(finalCard);
     if (runLen === 5 || runLen === 6) currentLongSeqCount++;
 
-    selected.push(chosenCard);
-    selectedKeys.add(chosenCard.join('-'));
-    for (const n of chosenCard) {
+    selected.push(finalCard);
+    selectedKeys.add(finalCard.join('-'));
+    for (const n of finalCard) {
       if (!fixedSet.has(n)) {
         varFreq.set(n, (varFreq.get(n) || 0) + 1);
       }
@@ -437,12 +430,18 @@ export function runElasticEngineV5(
     mirrorCardIndices = tailRes.mirrorCardIndices;
   }
 
+  const bridgeCardIndices: number[] = [];
+  for (let idx = cascataCount; idx < k; idx++) {
+    bridgeCardIndices.push(idx);
+  }
+
   final15 = balanceAntiMonopolyCap(
     final15,
-    matrixRes.matrix19,
-    fixedNumbers,
+    [...b2, ...b3, ...b4],
+    [...fixedNumbers, ...b1],
     metricsDesc,
-    hashSeed([seed, 'elastic-supreme-cap'])
+    hashSeed([seed, 'elastic-supreme-cap', batchNumber]),
+    bridgeCardIndices
   );
 
   const elasticBlocks: ElasticBlocks4 = {

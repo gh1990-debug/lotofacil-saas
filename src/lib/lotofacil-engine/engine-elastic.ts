@@ -4,18 +4,15 @@ import {
   isStructurallyValidCard,
   TicketFilterSpec,
 } from './anomaly-mutator';
-
 import {
   buildGrid4x4,
   buildOptimizedMatrix19,
   computeNumberMetrics,
   createMulberry32,
   FRAME_SET,
-  getCol,
   getHammingDistance,
   getRow,
   hashSeed,
-  PRIMES_SET,
 } from './core';
 import {
   Grid4x4,
@@ -85,7 +82,6 @@ export function selectElasticFixedByRegime(
         ? [...orderedPool.slice(offset), ...orderedPool.slice(0, offset)]
         : orderedPool;
 
-    // Trava as primeiras (count - 1) âncoras e gira a última entre as 2 melhores candidatas por usuário
     for (const item of rotated) {
       if (chosen.length >= Math.max(1, count - 1)) break;
       if (chosen.includes(item.num)) continue;
@@ -300,10 +296,11 @@ export function runElasticEngineV5(
     let chosenCard: number[] | null = null;
     const varsNeeded = 15 - fixedNumbers.length;
 
-        for (let attempt = 1; attempt <= 3500; attempt++) {
-      const softFallback = attempt > 1200;
-      const relaxRepeat = attempt > 2200;
-      const strictCap = attempt <= 3400;
+    for (let attempt = 1; attempt <= 3500; attempt++) {
+      // Nas Pontes (3-3-3-3), suaviza cruzadores mais cedo (attempt > 500) para nunca cair no fallback sem filtro
+      const softFallback = isBridge ? attempt > 500 : attempt > 1200;
+      const relaxRepeat = isBridge ? attempt > 1000 : attempt > 2200;
+      const strictCap = attempt <= 2800;
 
       let chosenVars: number[] = [];
 
@@ -367,6 +364,10 @@ export function runElasticEngineV5(
       const key = sorted.join('-');
       if (selectedKeys.has(key)) continue;
 
+      // Trava antecipada de consecutivas (impede 02..09 antes mesmo da validação completa)
+      const maxRun = getMaxConsecutive(sorted);
+      if (maxRun < 3 || maxRun > (canTakeLongSeq ? 5 : 4)) continue;
+
       if (strictCap && k >= 4) {
         let capOk = true;
         for (const n of sorted) {
@@ -395,7 +396,8 @@ export function runElasticEngineV5(
     }
 
     if (!chosenCard) {
-      for (let guard = 0; guard < 5000; guard++) {
+      // Fallback blindado: nunca permite sequência > 5 nem Hamming < 3
+      for (let guard = 0; guard < 15000; guard++) {
         const candVars = isBridge
           ? [
               ...pickBalancedFromBlock(b1, 3, rng),
@@ -406,48 +408,19 @@ export function runElasticEngineV5(
           : [...varsAll].sort(() => rng() - 0.5).slice(0, varsNeeded);
 
         const sorted = [...fixedNumbers, ...candVars].sort((a, b) => a - b);
-        const key = sorted.join('-');
-        if (sorted.length !== 15 || selectedKeys.has(key)) continue;
         const maxRun = getMaxConsecutive(sorted);
-        if (maxRun < 3 || maxRun > 4) continue;
         const sum = sorted.reduce((a, b) => a + b, 0);
         const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
-        const primes = sorted.filter((n) => PRIMES_SET.has(n)).length;
-        if (sum < 168 || sum > 225 || frame < 8 || frame > 11 || primes < 3 || primes > 8) {
-          continue;
-        }
-        const rows = Array.of(0, 0, 0, 0, 0);
-        const cols = Array.of(0, 0, 0, 0, 0);
-        for (const n of sorted) {
-          rows[getRow(n)]++;
-          cols[getCol(n)]++;
-        }
-        if (rows.some((c) => c === 0 || c === 5) || cols.some((c) => c === 0 || c === 5)) {
-          continue;
-        }
-        if (selected.some((prev) => getHammingDistance(sorted, prev) < 3)) continue;
-        chosenCard = sorted;
-        break;
-      }
-    }
 
-    if (!chosenCard) {
-      for (let guard = 0; guard < 5000; guard++) {
-        const candVars = isBridge
-          ? [
-              ...pickBalancedFromBlock(b1, 3, rng),
-              ...pickBalancedFromBlock(b2, 3, rng),
-              ...pickBalancedFromBlock(b3, 3, rng),
-              ...pickBalancedFromBlock(b4, 3, rng, b4Pinned2),
-            ].slice(0, varsNeeded)
-          : [...varsAll].sort(() => rng() - 0.5).slice(0, varsNeeded);
-        const sorted = [...fixedNumbers, ...candVars].sort((a, b) => a - b);
-        const maxRun = getMaxConsecutive(sorted);
         if (
           sorted.length === 15 &&
           !selectedKeys.has(sorted.join('-')) &&
           maxRun >= 3 &&
-          maxRun <= 6 &&
+          maxRun <= 5 &&
+          sum >= 168 &&
+          sum <= 225 &&
+          frame >= 8 &&
+          frame <= 11 &&
           !selected.some((prev) => getHammingDistance(sorted, prev) < 3)
         ) {
           chosenCard = sorted;
@@ -478,7 +451,7 @@ export function runElasticEngineV5(
     }
   }
 
-    let final15 = selected;
+  let final15 = selected;
   let mirrorCardIndices: number[] = [];
 
   if (useEi && k >= 8) {
@@ -499,7 +472,6 @@ export function runElasticEngineV5(
   }
 
   const elasticBlocks: ElasticBlocks4 = {
-
     b1,
     b2,
     b3,

@@ -72,17 +72,15 @@ export function auditElasticLot(
       'Elastic Supreme: âncoras de piso insuficientes ou fixa exausta no cenário.'
     );
   }
-
-  // 3. Partição Ortogonal Híbrida (-2.0 pts máx)
+  // 3. Partição Ortogonal Híbrida (-2.0 pts máx — valida todos os ponteCount cartões de Ponte)
   if (
     context.elasticBlocks &&
     context.elasticBlocks.ponteCount > 0 &&
     context.fixedNumbers.length === 3
   ) {
     const eb = context.elasticBlocks;
-    const coreEnd = context.useEi && K >= 8 ? K - 2 : K;
     let badBridge = false;
-    for (let idx = eb.cascataCount; idx < coreEnd; idx++) {
+    for (let idx = eb.cascataCount; idx < K; idx++) {
       const card = tickets.at(idx)!;
       const c1 = card.filter((n) => eb.b1.includes(n)).length;
       const c2 = card.filter((n) => eb.b2.includes(n)).length;

@@ -51,7 +51,7 @@ export function evaluateLotQualityV5(
     };
   }
 
-  // 1A. Hamming >= 3 Universal em 100% dos pares (desconto único de -3.0 pts)
+  // 1A. Hamming >= 3 Universal em 100% dos pares (desconto único por lote)
   let minPairwiseHamming = 15;
   for (let i = 0; i < K - 1; i++) {
     for (let j = i + 1; j < K; j++) {
@@ -64,7 +64,7 @@ export function evaluateLotQualityV5(
     warnings.push(`Hamming mínimo ${minPairwiseHamming} (< 3).`);
   }
 
-  // 1B. Sequências Consecutivas (proibido 6+ no Sniper / 7+ nos demais; máx 20% com 5)
+  // 1B. Sequências Consecutivas: 3..6 em 100%; máx Math.max(1, Math.floor(0.20 * K)) com 5 ou 6
   let maxBatchConsecutive = 0;
   let longSeqCount = 0;
   for (const card of tickets) {
@@ -72,16 +72,15 @@ export function evaluateLotQualityV5(
     if (run > maxBatchConsecutive) maxBatchConsecutive = run;
     if (run === 5 || run === 6) longSeqCount++;
   }
-  const maxAllowedRun = context.mode === 'sniper_15' ? 5 : 6;
   const maxAllowedLongSeq = Math.max(1, Math.floor(0.2 * K));
-  if (maxBatchConsecutive > maxAllowedRun || longSeqCount > maxAllowedLongSeq) {
+  if (maxBatchConsecutive > 6 || longSeqCount > maxAllowedLongSeq) {
     score -= 3.0;
     warnings.push(
-      `Sequência consecutiva fora da cota (máx ${maxBatchConsecutive}, longas: ${longSeqCount}/${maxAllowedLongSeq}).`
+      `Sequência consecutiva fora da cota (máx ${maxBatchConsecutive}, longas 5-6: ${longSeqCount}/${maxAllowedLongSeq}).`
     );
   }
 
-  // 1C. Assimetria Par/Ímpar (20%..45% quando K >= 8)
+  // 1C. Assimetria Par/Ímpar (20%..45% exigida apenas quando K >= 8)
   let asymCount = 0;
   for (const card of tickets) {
     const odd = card.filter((n) => n % 2 !== 0).length;
@@ -95,7 +94,7 @@ export function evaluateLotQualityV5(
     );
   }
 
-  // 1D. Contenção eiNumbers na Cauda (K >= 8 && useEi)
+  // 1D. Contenção eiNumbers na Cauda (apenas quando K >= 8 && useEi)
   if (K >= 8 && context.useEi && context.eiNumbers.length >= 2) {
     const ei1 = context.eiNumbers.at(0)!;
     const ei2 = context.eiNumbers.at(1)!;
@@ -281,14 +280,15 @@ export function evaluateLotQualityV5(
     }
   }
 
+  // 3. Densidade de Cruzadores Espaciais L×C
   let totalCrossers = 0;
   for (const card of tickets) {
     totalCrossers += getSpatialCrossersCount(card).crossers;
   }
   const avgCrossers = Number((totalCrossers / K).toFixed(2));
-  if (avgCrossers < targetCrossers - 0.5) {
+  if (avgCrossers < targetCrossers - 1.0) {
     score -= 1.0;
-    warnings.push(`Média de cruzadores ${avgCrossers} (< ${targetCrossers - 0.5}).`);
+    warnings.push(`Média de cruzadores ${avgCrossers} (< ${targetCrossers - 1.0}).`);
   }
 
   const finalScore = Math.max(0, Number(score.toFixed(1)));

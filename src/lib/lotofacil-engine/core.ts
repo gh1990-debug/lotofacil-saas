@@ -439,7 +439,6 @@ export function buildOptimizedMatrix19(
     }
   }
 
-  // Rotação de fronteira multiusuário (#19..#21) sem invadir as 3 piores mortas (#23..#25)
   if (userSeed !== undefined) {
     const rng = createMulberry32(hashSeed([userSeed, 'elastic-frontier']));
     const scoreMapTmp = new Map(metricsDesc.map((m) => [m.num, m.score]));
@@ -577,6 +576,7 @@ export function buildPureMatrix20(
     ],
   };
 }
+
 export function buildGrid2x10(matrix20: number[]): Grid2x10 {
   const all20 = matrix20.slice(0, 20);
   const pick = (idxs: number[]) =>
@@ -624,7 +624,6 @@ export function buildGrid4x4(
     all16,
   };
 }
-
 export function buildSniperTridentAndPools18(
   drawsDesc: HistoricalDraw[],
   regimeInfo: RegimeDetection,
@@ -660,6 +659,7 @@ export function buildSniperTridentAndPools18(
   }
   const pool = eligible.length >= 6 ? eligible : sniperMetrics;
 
+  // 1. Estabilidade Absoluta do Tridente (fA, fB, fC1, fC2) via ranking determinístico puro (sem rng)
   const fAItem = pool.at(0)!;
   const fBItem =
     pool.find((m) => m.num !== fAItem.num && m.row !== fAItem.row && m.col !== fAItem.col) ||
@@ -679,6 +679,7 @@ export function buildSniperTridentAndPools18(
     }
     return hits;
   };
+
   const cCandidates = pool
     .filter(
       (m) =>
@@ -693,30 +694,16 @@ export function buildSniperTridentAndPools18(
     )
     .sort(
       (a, b) =>
-        b.score + coOccur10(b.num) * 0.02 - (a.score + coOccur10(a.num) * 0.02)
+        b.score + coOccur10(b.num) * 0.02 - (a.score + coOccur10(a.num) * 0.02) ||
+        a.num - b.num
     );
 
   const fallbackC = pool.filter((m) => m.num !== fA && m.num !== fB);
   const cPool = cCandidates.length >= 2 ? cCandidates : fallbackC;
 
-  const top3C = cPool.slice(0, Math.min(3, cPool.length));
-  let idxC1 = 0;
-  let idxC2 = 1;
-  if (userSeed !== undefined && top3C.length === 3) {
-    const rng = createMulberry32(hashSeed([userSeed, 'sniper-trident-c']));
-    const pairs = Array.of(
-      Array.of(0, 1),
-      Array.of(0, 2),
-      Array.of(1, 2)
-    );
-    const chosenPair = pairs.at(Math.floor(rng() * pairs.length))!;
-    idxC1 = chosenPair.at(0)!;
-    idxC2 = chosenPair.at(1)!;
-  }
-
   const elasticSet = new Set(elasticFixed);
-  let fC1 = top3C.at(idxC1)!.num;
-  let fC2 = top3C.at(idxC2)!.num;
+  let fC1 = cPool.at(0)!.num;
+  let fC2 = cPool.at(1)!.num;
 
   const sameAsElastic =
     elasticFixed.length === 3 &&
@@ -726,6 +713,7 @@ export function buildSniperTridentAndPools18(
     fC2 = cPool.at(2)!.num;
   }
 
+  // 2. Remove Tridente, trava as 12 melhores variáveis centrais e rotaciona apenas as 3 vagas finais (#17..#20)
   const tridentSet = new Set([fA, fB, fC1, fC2]);
   const nonTrident = sniperMetrics.filter((m) => !tridentSet.has(m.num));
 
@@ -744,31 +732,31 @@ export function buildSniperTridentAndPools18(
     }
   }
 
-  const cutOrdered = [...nonTrident].sort((a, b) => {
-    if (a.leaderImmune !== b.leaderImmune) return Number(a.leaderImmune) - Number(b.leaderImmune);
-    const aWeakZone = a.row === weakRow ? 1 : 0;
-    const bWeakZone = b.row === weakRow ? 1 : 0;
-    if (aWeakZone !== bWeakZone) return bWeakZone - aWeakZone;
-    return a.score - b.score || b.num - a.num;
+  const rankedVars = [...nonTrident].sort((a, b) => {
+    if (a.leaderImmune !== b.leaderImmune) return Number(b.leaderImmune) - Number(a.leaderImmune);
+    const aWeakZone = a.row === weakRow && !a.wasPresent && a.jejum >= 3 ? 1 : 0;
+    const bWeakZone = b.row === weakRow && !b.wasPresent && b.jejum >= 3 ? 1 : 0;
+    if (aWeakZone !== bWeakZone) return aWeakZone - bWeakZone;
+    return b.score - a.score || a.num - b.num;
   });
 
-  const hardCut4 = cutOrdered.slice(0, 4).map((m) => m.num);
-  const frontierCut4 = cutOrdered.slice(4, 8).map((m) => m.num);
-  let softCut2 = frontierCut4.slice(0, 2);
-  if (userSeed !== undefined && frontierCut4.length >= 3) {
-    const rng = createMulberry32(hashSeed([userSeed, 'sniper-frontier-18']));
-    softCut2 = [...frontierCut4].sort(() => rng() - 0.5).slice(0, 2);
+  const lockedCore11 = rankedVars.slice(0, 11).map((m) => m.num);
+  const frontierPool = rankedVars.slice(11, 16).map((m) => m.num);
+
+  let tail3 = frontierPool.slice(0, 3);
+  if (userSeed !== undefined && frontierPool.length >= 4) {
+    const rng = createMulberry32(hashSeed([userSeed, 'sniper-edge-17-20']));
+    tail3 = [...frontierPool].sort(() => rng() - 0.5).slice(0, 3);
   }
 
-  const excluded6 = [...hardCut4, ...softCut2];
-  const excludedSet = new Set(excluded6);
-  const remVars = nonTrident
-    .filter((m) => !excludedSet.has(m.num))
-    .map((m) => m.num)
-    .slice(0, 14);
+  const remVars14 = [...lockedCore11, ...tail3];
+  const activeSet18 = new Set<number>([fA, fB, fC1, fC2, ...remVars14]);
+  const excluded6 = sniperMetrics
+    .filter((m) => !activeSet18.has(m.num))
+    .map((m) => m.num);
 
-  const varsA = [fC2, ...remVars];
-  const varsB = [fC1, ...remVars];
+  const varsA = [fC2, ...remVars14];
+  const varsB = [fC1, ...remVars14];
 
   const eiNumbers = [...excluded6]
     .sort((a, b) => {

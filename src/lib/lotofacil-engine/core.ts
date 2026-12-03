@@ -373,6 +373,64 @@ export function computeNumberMetrics(
   return metrics.sort((a, b) => b.score - a.score || a.num - b.num);
 }
 
+export function validateRotatedStructure(
+  matrix: number[],
+  fixedNumbers: number[],
+  metricsDesc: NumberMetrics[]
+): boolean {
+  if (matrix.length < 18) return false;
+
+  // 1. Equilíbrio de linhas e colunas no volante 5×5 (evita superlotação adjacente que sabotaria a estrutura)
+  const rowCounts = Array.of(0, 0, 0, 0, 0);
+  const colCounts = Array.of(0, 0, 0, 0, 0);
+  let oddCount = 0;
+  let sumAll = 0;
+
+  for (const n of matrix) {
+    rowCounts[getRow(n)]++;
+    colCounts[getCol(n)]++;
+    if (n % 2 !== 0) oddCount++;
+    sumAll += n;
+  }
+
+  if (rowCounts.some((c) => c < 2) || colCounts.some((c) => c < 2)) {
+    return false;
+  }
+
+  for (let r = 0; r < 4; r++) {
+    if (rowCounts[r] + rowCounts[r + 1] >= 10) {
+      return false;
+    }
+  }
+
+  // 2. Paridade e centro de massa da matriz rotacionada
+  const minOdd = Math.floor(matrix.length * 0.4);
+  const maxOdd = Math.ceil(matrix.length * 0.62);
+  if (oddCount < minOdd || oddCount > maxOdd) {
+    return false;
+  }
+
+  const avgNum = sumAll / matrix.length;
+  if (avgNum < 11.2 || avgNum > 14.8) {
+    return false;
+  }
+
+  // 3. Integridade das fixas (linhas distintas e sem exaustão)
+  if (fixedNumbers.length >= 2) {
+    const metricsMap = new Map(metricsDesc.map((m) => [m.num, m]));
+    const fixedRows = new Set<number>();
+    for (const f of fixedNumbers) {
+      const m = metricsMap.get(f);
+      if (m && m.streak >= 4 && !m.leaderImmune) return false;
+      fixedRows.add(getRow(f));
+    }
+    if (fixedRows.size < Math.min(fixedNumbers.length, 3)) {
+      return false;
+    }
+  }
+
+  return true;
+}
 export function buildOptimizedMatrix19(
   metricsDesc: NumberMetrics[],
   regimeInfo: RegimeDetection,
@@ -439,6 +497,8 @@ export function buildOptimizedMatrix19(
     }
   }
 
+  const baseSnapshot = new Set<number>(selected);
+
   if (userSeed !== undefined) {
     const rng = createMulberry32(hashSeed([userSeed, 'elastic-frontier']));
     const scoreMapTmp = new Map(metricsDesc.map((m) => [m.num, m.score]));
@@ -455,6 +515,10 @@ export function buildOptimizedMatrix19(
         const pickIn = frontierPool.at(Math.floor(rng() * frontierPool.length))!;
         selected.delete(frontierOut);
         selected.add(pickIn.num);
+        if (!validateRotatedStructure(Array.from(selected), [], metricsDesc)) {
+          selected.clear();
+          for (const n of baseSnapshot) selected.add(n);
+        }
       }
     }
   }
@@ -466,7 +530,12 @@ export function buildOptimizedMatrix19(
         userSeed !== undefined
           ? Math.floor(createMulberry32(hashSeed([userSeed, 'm20-extra']))() * frontier20.length)
           : 0;
-      selected.add(frontier20.at(idx)!.num);
+      const chosenExtra = frontier20.at(idx)!.num;
+      selected.add(chosenExtra);
+      if (!validateRotatedStructure(Array.from(selected), [], metricsDesc)) {
+        selected.delete(chosenExtra);
+        selected.add(frontier20.at(0)!.num);
+      }
     }
   }
 
@@ -539,7 +608,12 @@ export function buildPureMatrix20(
   if (userSeed !== undefined && frontier4.length >= 3) {
     const rng = createMulberry32(hashSeed([userSeed, 'pure-frontier-20']));
     const shuffled = [...frontier4].sort(() => rng() - 0.5);
-    softDead2 = shuffled.slice(0, 2);
+    const candidateDead = shuffled.slice(0, 2);
+    const testSet = new Set<number>([...hardDead3, ...candidateDead]);
+    const testMatrix = metricsDesc.filter((m) => !testSet.has(m.num)).map((m) => m.num);
+    if (validateRotatedStructure(testMatrix, [], metricsDesc)) {
+      softDead2 = candidateDead;
+    }
   }
 
   const deadSet = new Set<number>([...hardDead3, ...softDead2]);
@@ -659,7 +733,6 @@ export function buildSniperTridentAndPools18(
   }
   const pool = eligible.length >= 6 ? eligible : sniperMetrics;
 
-  // 1. Estabilidade Absoluta do Tridente (fA, fB, fC1, fC2) via ranking determinístico puro (sem rng)
   const fAItem = pool.at(0)!;
   const fBItem =
     pool.find((m) => m.num !== fAItem.num && m.row !== fAItem.row && m.col !== fAItem.col) ||
@@ -712,8 +785,6 @@ export function buildSniperTridentAndPools18(
     fC1 = cPool.at(1)!.num;
     fC2 = cPool.at(2)!.num;
   }
-
-  // 2. Remove Tridente, trava as 12 melhores variáveis centrais e rotaciona apenas as 3 vagas finais (#17..#20)
   const tridentSet = new Set([fA, fB, fC1, fC2]);
   const nonTrident = sniperMetrics.filter((m) => !tridentSet.has(m.num));
 
@@ -746,7 +817,14 @@ export function buildSniperTridentAndPools18(
   let tail3 = frontierPool.slice(0, 3);
   if (userSeed !== undefined && frontierPool.length >= 4) {
     const rng = createMulberry32(hashSeed([userSeed, 'sniper-edge-17-20']));
-    tail3 = [...frontierPool].sort(() => rng() - 0.5).slice(0, 3);
+    for (let tryRot = 0; tryRot < 6; tryRot++) {
+      const candTail = [...frontierPool].sort(() => rng() - 0.5).slice(0, 3);
+      const candMatrix18 = [fA, fB, fC1, fC2, ...lockedCore11, ...candTail];
+      if (validateRotatedStructure(candMatrix18, [fA, fB, fC1], sniperMetrics)) {
+        tail3 = candTail;
+        break;
+      }
+    }
   }
 
   const remVars14 = [...lockedCore11, ...tail3];

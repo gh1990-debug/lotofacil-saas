@@ -58,8 +58,11 @@ export function runSniperEngineV5(
   // 1º clique (blockedKeys === 0)  -> Matriz 18 (15 vars/metade: F1[5], F2[5], F3[5])
   // 2º clique (blockedKeys 1..24)  -> Matriz 19 (16 vars/metade: F1[5], F2[5], F3[6])
   // 3º+ clique (blockedKeys > 24)  -> Matriz 20 (17 vars/metade: F1[5], F2[5], F3[7])
+    const forceM19 = Boolean(adaptiveOptions?.forceExpandMatrix19);
+  const softThird = Boolean(adaptiveOptions?.softThirdAnchor);
   const extraCount =
-    blockedKeys.size === 0 ? 0 : blockedKeys.size <= 24 ? 1 : 2;
+    blockedKeys.size > 24 ? 2 : blockedKeys.size > 0 || forceM19 ? 1 : 0;
+
   const tridentSet = new Set([trident.fA, trident.fB, trident.fC1, trident.fC2]);
   const extraLive =
     extraCount > 0
@@ -138,9 +141,18 @@ export function runSniperEngineV5(
     const attackCount = Math.max(1, Math.round(halfLen * 0.67));
     const isAttackCard = localIdx < attackCount;
 
-    const activeFixed = isHalfB ? trident.fixedB : trident.fixedA;
+        const baseThird = isHalfB ? trident.fC2 : trident.fC1;
+    const altThird = isHalfB ? trident.fC1 : trident.fC2;
+    const relaxThisSlot =
+      softThird && !isAttackCard && localIdx === halfLen - 1 && halfLen >= 5;
+    const activeFixed = relaxThisSlot
+      ? [trident.fA, trident.fB].sort((a, b) => a - b)
+      : isHalfB
+      ? trident.fixedB
+      : trident.fixedA;
     const activeFixedSet = new Set(activeFixed);
-    const mirrorAnchorC = isHalfB ? trident.fC1 : trident.fC2;
+    const mirrorAnchorC = relaxThisSlot ? baseThird : altThird;
+
 
     const f1 = isHalfB ? trident.f1B : trident.f1A;
     const f2 = isHalfB ? trident.f2B : trident.f2A;

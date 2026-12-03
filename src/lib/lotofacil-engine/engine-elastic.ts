@@ -236,15 +236,18 @@ export function runElasticEngineV5(
     }
   }
 
+  // Quebra natural de sequências na escolha de cada bloco B1..B4
   const pickBalancedFromBlock = (
     block: number[],
     count: number,
     rng: () => number,
-    mustInclude: number[] = []
+    mustInclude: number[] = [],
+    currentCard: number[] = [],
+    maxChainAllowed = 4
   ): number[] => {
     const picked = [...mustInclude];
     const rem = block
-      .filter((n) => !picked.includes(n))
+      .filter((n) => !picked.includes(n) && !currentCard.includes(n))
       .sort(
         (a, b) =>
           (varFreq.get(a) || 0) - (varFreq.get(b) || 0) ||
@@ -253,7 +256,14 @@ export function runElasticEngineV5(
       );
     for (const n of rem) {
       if (picked.length >= count) break;
-      picked.push(n);
+      const testCard = [...currentCard, ...picked, n].sort((a, b) => a - b);
+      if (getMaxConsecutive(testCard) <= maxChainAllowed) {
+        picked.push(n);
+      }
+    }
+    for (const n of rem) {
+      if (picked.length >= count) break;
+      if (!picked.includes(n)) picked.push(n);
     }
     return picked;
   };
@@ -297,7 +307,6 @@ export function runElasticEngineV5(
     const varsNeeded = 15 - fixedNumbers.length;
 
     for (let attempt = 1; attempt <= 3500; attempt++) {
-      // Nas Pontes (3-3-3-3), suaviza cruzadores mais cedo (attempt > 500) para nunca cair no fallback sem filtro
       const softFallback = isBridge ? attempt > 500 : attempt > 1200;
       const relaxRepeat = isBridge ? attempt > 1000 : attempt > 2200;
       const strictCap = attempt <= 2800;
@@ -339,12 +348,15 @@ export function runElasticEngineV5(
           b4Rotatable2.length > 0
             ? [b4Rotatable2.at(bridgeIdx % b4Rotatable2.length)!]
             : [];
-        chosenVars = [
-          ...pickBalancedFromBlock(b1, 3, rng),
-          ...pickBalancedFromBlock(b2, 3, rng),
-          ...pickBalancedFromBlock(b3, 3, rng),
-          ...pickBalancedFromBlock(b4, 3, rng, [...b4Pinned2, ...thirdB4]),
-        ];
+        const maxChain = canTakeLongSeq ? 5 : 4;
+        const p1 = pickBalancedFromBlock(b1, 3, rng, [], fixedNumbers, maxChain);
+        const w1 = [...fixedNumbers, ...p1];
+        const p2 = pickBalancedFromBlock(b2, 3, rng, [], w1, maxChain);
+        const w2 = [...w1, ...p2];
+        const p3 = pickBalancedFromBlock(b3, 3, rng, [], w2, maxChain);
+        const w3 = [...w2, ...p3];
+        const p4 = pickBalancedFromBlock(b4, 3, rng, [...b4Pinned2, ...thirdB4], w3, maxChain);
+        chosenVars = [...p1, ...p2, ...p3, ...p4];
       }
 
       if (chosenVars.length > varsNeeded) {
@@ -364,7 +376,6 @@ export function runElasticEngineV5(
       const key = sorted.join('-');
       if (selectedKeys.has(key)) continue;
 
-      // Trava antecipada de consecutivas (impede 02..09 antes mesmo da validação completa)
       const maxRun = getMaxConsecutive(sorted);
       if (maxRun < 3 || maxRun > (canTakeLongSeq ? 5 : 4)) continue;
 
@@ -396,15 +407,19 @@ export function runElasticEngineV5(
     }
 
     if (!chosenCard) {
-      // Fallback blindado: nunca permite sequência > 5 nem Hamming < 3
+      // Fallback blindado: nunca permite sequência > 5, soma fora de 168..225 nem Hamming < 3
       for (let guard = 0; guard < 15000; guard++) {
         const candVars = isBridge
-          ? [
-              ...pickBalancedFromBlock(b1, 3, rng),
-              ...pickBalancedFromBlock(b2, 3, rng),
-              ...pickBalancedFromBlock(b3, 3, rng),
-              ...pickBalancedFromBlock(b4, 3, rng, b4Pinned2),
-            ].slice(0, varsNeeded)
+          ? (() => {
+              const p1 = pickBalancedFromBlock(b1, 3, rng, [], fixedNumbers, 5);
+              const w1 = [...fixedNumbers, ...p1];
+              const p2 = pickBalancedFromBlock(b2, 3, rng, [], w1, 5);
+              const w2 = [...w1, ...p2];
+              const p3 = pickBalancedFromBlock(b3, 3, rng, [], w2, 5);
+              const w3 = [...w2, ...p3];
+              const p4 = pickBalancedFromBlock(b4, 3, rng, b4Pinned2, w3, 5);
+              return [...p1, ...p2, ...p3, ...p4].slice(0, varsNeeded);
+            })()
           : [...varsAll].sort(() => rng() - 0.5).slice(0, varsNeeded);
 
         const sorted = [...fixedNumbers, ...candVars].sort((a, b) => a - b);
@@ -430,12 +445,16 @@ export function runElasticEngineV5(
     }
 
     const fallbackVars = isBridge
-      ? [
-          ...pickBalancedFromBlock(b1, 3, rng),
-          ...pickBalancedFromBlock(b2, 3, rng),
-          ...pickBalancedFromBlock(b3, 3, rng),
-          ...pickBalancedFromBlock(b4, 3, rng, b4Pinned2),
-        ].slice(0, varsNeeded)
+      ? (() => {
+          const p1 = pickBalancedFromBlock(b1, 3, rng, [], fixedNumbers, 5);
+          const w1 = [...fixedNumbers, ...p1];
+          const p2 = pickBalancedFromBlock(b2, 3, rng, [], w1, 5);
+          const w2 = [...w1, ...p2];
+          const p3 = pickBalancedFromBlock(b3, 3, rng, [], w2, 5);
+          const w3 = [...w2, ...p3];
+          const p4 = pickBalancedFromBlock(b4, 3, rng, b4Pinned2, w3, 5);
+          return [...p1, ...p2, ...p3, ...p4].slice(0, varsNeeded);
+        })()
       : varsAll.slice(0, varsNeeded);
 
     const finalCard = chosenCard || [...fixedNumbers, ...fallbackVars].sort((a, b) => a - b);

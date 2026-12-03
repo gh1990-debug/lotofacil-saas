@@ -1,6 +1,7 @@
 import {
   balanceAntiMonopolyCap,
   enforceTailEiContainment,
+  getMaxConsecutive,
   isStructurallyValidCard,
   TicketFilterSpec,
 } from './anomaly-mutator';
@@ -10,6 +11,7 @@ import {
   buildPureMatrix20,
   computeNumberMetrics,
   createMulberry32,
+  FRAME_SET,
   getHammingDistance,
   hashSeed,
 } from './core';
@@ -38,7 +40,8 @@ export function runPureEngineV5(
   regimeInfo: RegimeDetection,
   k: number,
   seed: number,
-  useEi: boolean
+  useEi: boolean,
+  blockedKeys: Set<string> = new Set()
 ): PureEngineResult {
   const metricsDesc = computeNumberMetrics(drawsDesc, regimeInfo);
   const matrixRes = buildPureMatrix20(metricsDesc, regimeInfo);
@@ -55,7 +58,7 @@ export function runPureEngineV5(
   const minRepeat = isHighCompress ? 9 : 8;
   const maxRepeat = isHighCompress ? 11 : 10;
 
-  const asymTargetCount = k >= 6 ? Math.max(2, Math.round(k * 0.3)) : 0;
+  const asymTargetCount = k >= 8 ? Math.max(2, Math.round(k * 0.3)) : 0;
   const asymIndices = new Set<number>();
   if (asymTargetCount > 0) {
     const candidateSlots = Array.of(3, 4, 6, 7, 1, 5, 8, 9).filter((idx) => idx < k);
@@ -64,10 +67,10 @@ export function runPureEngineV5(
     }
   }
 
-  const maxVarCap = k >= 4 ? Math.max(2, Math.floor(0.8 * k)) : k;
+  const maxVarCap = k <= 3 ? k : Math.ceil(0.8 * k);
   const varFreq = new Map<number, number>();
   const selected: number[][] = [];
-  const selectedKeys = new Set<string>();
+  const selectedKeys = new Set<string>(blockedKeys);
   const quads = Array.of(
     grid2x10.b1,
     grid2x10.b2,
@@ -102,6 +105,7 @@ export function runPureEngineV5(
     }
     return picked.sort((a, b) => a - b);
   };
+
   for (let slot = 0; slot < k; slot++) {
     const blockId = slot < 3 ? 1 : slot < 6 ? 2 : slot < 8 ? 3 : 4;
     const rng = createMulberry32(hashSeed([seed, 'pure-supreme', blockId, slot]));
@@ -117,16 +121,16 @@ export function runPureEngineV5(
 
     let chosenCard: number[] | null = null;
 
-    for (let attempt = 1; attempt <= 2500; attempt++) {
-      const softFallback = attempt > 1100;
-      const relaxRepeat = attempt > 1900;
-      const sorted = buildQuota3Card(rng, attempt <= 2100);
+    for (let attempt = 1; attempt <= 3000; attempt++) {
+      const softFallback = attempt > 1200;
+      const relaxRepeat = attempt > 2100;
+      const sorted = buildQuota3Card(rng, attempt <= 2400);
 
       if (sorted.length !== 15) continue;
       const key = sorted.join('-');
       if (selectedKeys.has(key)) continue;
 
-      if (attempt <= 2100) {
+      if (attempt <= 2400 && k >= 4) {
         let capOk = true;
         for (const n of sorted) {
           if ((varFreq.get(n) || 0) + 1 > maxVarCap) {
@@ -159,12 +163,37 @@ export function runPureEngineV5(
     }
 
     if (!chosenCard) {
-      chosenCard = buildQuota3Card(rng, false);
+      // Fallback garantido inédito na Grade 2×10 com Hamming >= 3 e 3..4 seguidas
+      for (let guard = 0; guard < 4000; guard++) {
+        const sorted = buildQuota3Card(rng, false);
+        const key = sorted.join('-');
+        if (sorted.length !== 15 || selectedKeys.has(key)) continue;
+        const maxRun = getMaxConsecutive(sorted);
+        if (maxRun < 3 || maxRun > 4) continue;
+        const sum = sorted.reduce((a, b) => a + b, 0);
+        const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
+        if (sum < 168 || sum > 225 || frame < 8 || frame > 11) continue;
+        if (selected.some((prev) => getHammingDistance(sorted, prev) < 3)) continue;
+        chosenCard = sorted;
+        break;
+      }
     }
 
-    selected.push(chosenCard);
-    selectedKeys.add(chosenCard.join('-'));
-    for (const n of chosenCard) {
+    if (!chosenCard) {
+      for (let guard = 0; guard < 3000; guard++) {
+        const sorted = buildQuota3Card(rng, false);
+        const key = sorted.join('-');
+        if (sorted.length === 15 && !selectedKeys.has(key)) {
+          chosenCard = sorted;
+          break;
+        }
+      }
+    }
+
+    const finalCard = chosenCard || buildQuota3Card(rng, false);
+    selected.push(finalCard);
+    selectedKeys.add(finalCard.join('-'));
+    for (const n of finalCard) {
       varFreq.set(n, (varFreq.get(n) || 0) + 1);
     }
   }

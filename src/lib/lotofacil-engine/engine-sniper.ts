@@ -218,7 +218,6 @@ export function runSniperEngineV5(
     }
 
     if (!chosenCard) {
-      // Fallback blindado: exige maxRun 3..4, Soma 168..225, Moldura 8..11 e Hamming >= 2 (3 entre metades)
       for (let guard = 0; guard < 8000; guard++) {
         const mustPin = guard < 5000 ? [f1.at(0)!] : [];
         const remPool = activeVars.filter((n) => !mustPin.includes(n));
@@ -253,7 +252,6 @@ export function runSniperEngineV5(
     }
 
     if (!chosenCard) {
-      // Último recurso absoluto garantindo maxRun <= 6 e Hamming >= 2
       for (let guard = 0; guard < 5000; guard++) {
         const shuffledVars = [...activeVars].sort(() => rng() - 0.5);
         const sorted = [...activeFixed, ...shuffledVars.slice(0, 12)].sort((a, b) => a - b);

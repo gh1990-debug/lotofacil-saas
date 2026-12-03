@@ -22,7 +22,10 @@ export interface AuditContext {
   grid2x10?: Grid2x10;
   elasticBlocks?: ElasticBlocks4;
   sniperTrident18?: SniperTrident18;
+  expectedMatrixSize?: number;
+  requireStrictThirdAnchor?: boolean;
 }
+
 
 export function evaluateLotQualityV5(
   tickets: number[][],

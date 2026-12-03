@@ -32,13 +32,13 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
   const batchNumber = Math.max(1, Number(params.batchNumber || 1));
 
   const baseSeed = params.isBacktest
-    ? hashSeed(['backtest-v52', latestContest, params.mode, k])
+    ? hashSeed(['backtest-v53', latestContest, params.mode, k])
     : params.variationSeed !== undefined
     ? hashSeed([Number(params.variationSeed), latestContest, params.mode, batchNumber])
     : hashSeed([latestContest, params.mode, batchNumber]);
 
   let bestOutput: LotoEngineOutput | null = null;
-  const maxRetries = params.isBacktest ? 8 : 20;
+  const maxRetries = params.isBacktest ? 8 : 16;
 
   for (let retry = 0; retry < maxRetries; retry++) {
     const attemptSeed = (baseSeed + retry * 7919) >>> 0;
@@ -52,6 +52,7 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
         eiNumbers: sniperRes.matrixRes.eiNumbers,
         useEi,
         metricsDesc: sniperRes.metricsDesc,
+        sniperTrident18: sniperRes.sniperTrident18,
       });
       const currentOutput: LotoEngineOutput = {
         tickets: sniperRes.tickets,
@@ -62,6 +63,7 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
         leaders: sniperRes.matrixRes.leaders,
         satellites: sniperRes.matrixRes.satellites,
         grid4x4: sniperRes.grid4x4,
+        sniperTrident18: sniperRes.sniperTrident18,
         regimeInfo,
         advice,
         audit,

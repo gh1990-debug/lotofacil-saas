@@ -1,6 +1,9 @@
 export * from './types';
 export * from './core';
 export * from './anomaly-mutator';
+export * from './auditor-pure';
+export * from './auditor-elastic';
+export * from './auditor-sniper';
 export * from './quality-auditor';
 export * from './engine-pure';
 export * from './engine-elastic';
@@ -70,6 +73,7 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
         eiNumbers: sniperRes.matrixRes.eiNumbers,
         useEi,
         metricsDesc: sniperRes.metricsDesc,
+        blockedKeys: blockedSet,
         sniperTrident18: sniperRes.sniperTrident18,
       });
       const currentOutput: LotoEngineOutput = {
@@ -117,6 +121,7 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
         eiNumbers: elasticRes.matrixRes.eiNumbers,
         useEi,
         metricsDesc: elasticRes.metricsDesc,
+        blockedKeys: blockedSet,
         elasticBlocks: elasticRes.elasticBlocks,
       });
       const currentOutput: LotoEngineOutput = {
@@ -161,6 +166,7 @@ export function runLotoEngineV5(params: LotoEngineInput): LotoEngineOutput {
         eiNumbers: pureRes.matrixRes.eiNumbers,
         useEi,
         metricsDesc: pureRes.metricsDesc,
+        blockedKeys: blockedSet,
         grid2x10: pureRes.grid2x10,
       });
       const currentOutput: LotoEngineOutput = {

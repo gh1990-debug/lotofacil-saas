@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById } from '@/lib/config/plans';
-import { runV41Engine } from '@/lib/engine/v4-1-engine';
+import { EngineMode, runLotoEngineV5 } from '@/lib/lotofacil-engine';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
     const userId = String(body.userId || '').trim();
-    const mode =
+    const mode: EngineMode =
       body.mode === 'sniper_15'
         ? 'sniper_15'
         : body.mode === 'v4_1_elastic_full'
@@ -115,6 +115,7 @@ export async function POST(request: Request) {
       Boolean(body.diversifyBolao) && (isAdmin || plan.allowBolaoDiversify);
     const useMirrorShield =
       Boolean(body.useMirrorShield) && (isAdmin || plan.allowElasticEngine);
+    const isProPlan = isAdmin || plan.id === 'semiannual' || plan.id === 'annual';
 
     const { data: draws, error: drawsError } = await supabase
       .from('draws')
@@ -148,28 +149,59 @@ export async function POST(request: Request) {
       }
     }
 
-    const result = runV41Engine(draws, {
+    const v5Result = runLotoEngineV5({
+      draws,
       mode,
       userId,
       ticketCount: requestedCount,
       ticketSize: requestedSize,
       diversifyBolao,
       batchNumber: Math.max(1, Number(body.batchNumber || 1)),
-      useMirrorShield,
+      useEi: useMirrorShield,
+      isProPlan,
+      enableAdaptiveLayer: true,
       variationSeed:
         body.variationSeed !== undefined ? Number(body.variationSeed) : Date.now(),
       blockedKeys,
       customOptions: body.customOptions,
     });
 
+    const mirrorSet = new Set(v5Result.mirrorCardIndices || []);
+    const detailedTickets = v5Result.tickets.map((numbers, idx) => ({
+      index: idx + 1,
+      numbers,
+      isMirror: mirrorSet.has(idx),
+      isApex: idx >= v5Result.tickets.length - 3 && !mirrorSet.has(idx),
+      sum: numbers.reduce((acc, n) => acc + n, 0),
+      evens: numbers.filter((n) => n % 2 === 0).length,
+      odds: numbers.filter((n) => n % 2 !== 0).length,
+    }));
+
     return NextResponse.json({
       success: true,
-      analysis: result.analysis,
-      tickets: result.tickets,
-      detailedTickets: result.detailedTickets,
-      entryAdvisory: result.entryAdvisory,
-      anomalySummary: result.anomalySummary,
-      lotQuality: result.lotQuality,
+      engineVersion: 'v5.9-APEX-SELF-HEALING',
+      analysis: {
+        regimeInfo: v5Result.regimeInfo,
+        matrix19: v5Result.matrix19,
+        excluded6: v5Result.excluded6,
+        eiNumbers: v5Result.eiNumbers,
+        fixedNumbers: v5Result.fixedNumbers,
+        leaders: v5Result.leaders,
+        satellites: v5Result.satellites,
+        grid4x4: v5Result.grid4x4,
+        grid2x10: v5Result.grid2x10,
+        sniperTrident18: v5Result.sniperTrident18,
+        targetContestNumber: v5Result.targetContestNumber,
+      },
+      tickets: v5Result.tickets,
+      detailedTickets,
+      entryAdvisory: v5Result.advice,
+      anomalySummary: {
+        appliedBlocks: v5Result.appliedBlocks,
+        exhaustedBlocked: v5Result.exhaustedBlocked,
+        mirrorCardIndices: v5Result.mirrorCardIndices,
+      },
+      lotQuality: v5Result.audit,
     });
   } catch (err: unknown) {
     const message =

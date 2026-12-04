@@ -177,8 +177,9 @@ export async function POST(request: Request) {
    mode,
    ticketSize,
    ticketCount: quantity,
-   customFixed: fixedNumbers,
-   customExcluded: excludedNumbers,
+   userFixedNumbers: fixedNumbers,
+userExcludedNumbers: excludedNumbers,
+
    batchNumber: Number(body.batchNumber || body.variationSeed || 1),
    diversifyBolao: Boolean(body.diversifyBolao),
    enableAdaptiveLayer: true,

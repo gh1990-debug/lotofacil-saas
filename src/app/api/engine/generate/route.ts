@@ -63,9 +63,8 @@ export async function POST(request: Request) {
       }));
 
       const targetConcurso = drawsDesc[0].concurso + 1;
-         const planTier =
-     isAdmin || plan.allowLotomaniaEngine ? 'PRO_MULTI' : 'ESSENCIAL';
-
+      const planTier =
+        isAdmin || plan.allowLotomaniaEngine ? 'PRO_MULTI' : 'ESSENCIAL';
 
       const routed = routeLotomaniaGeneration({
         drawsDesc,
@@ -120,8 +119,8 @@ export async function POST(request: Request) {
     const ticketSize = Math.min(20, Math.max(15, Number.isNaN(rawTicketSize) ? 15 : rawTicketSize));
 
     const rawQuantity = Number(
-      body.quantity ??
-        body.ticketCount ??
+      body.ticketCount ??
+        body.quantity ??
         body.qtdJogos ??
         body.numTickets ??
         body.count ??
@@ -137,18 +136,6 @@ export async function POST(request: Request) {
       ? (rawMode as EngineMode)
       : 'v4_1_elastic_full';
 
-    const fixedNumbers: number[] = Array.isArray(body.fixedNumbers)
-      ? body.fixedNumbers.map(Number)
-      : Array.isArray(body.fixed)
-      ? body.fixed.map(Number)
-      : [];
-
-    const excludedNumbers: number[] = Array.isArray(body.excludedNumbers)
-      ? body.excludedNumbers.map(Number)
-      : Array.isArray(body.excluded)
-      ? body.excluded.map(Number)
-      : [];
-
     const { data: lfRows, error: lfErr } = await supabase
       .from('draws')
       .select('contest_number, draw_date, numbers')
@@ -162,39 +149,51 @@ export async function POST(request: Request) {
       );
     }
 
-      const drawsDesc: HistoricalDraw[] = lfRows.map((r) => ({
-   contest_number: Number(r.contest_number),
-   draw_date: String(r.draw_date || ''),
-   numbers: Array.isArray(r.numbers) ? r.numbers.map(Number) : [],
- }));
+    const drawsDesc: HistoricalDraw[] = lfRows.map((r) => ({
+      contest_number: Number(r.contest_number),
+      draw_date: String(r.draw_date || ''),
+      numbers: Array.isArray(r.numbers) ? r.numbers.map(Number) : [],
+    }));
 
- const targetContestNumber = drawsDesc[0].contest_number + 1;
-
-
-
-     const result = runLotoEngineV5({
-   draws: drawsDesc,
-   mode,
-   ticketSize,
-   ticketCount: quantity,
-   userFixedNumbers: fixedNumbers,
-userExcludedNumbers: excludedNumbers,
-
-   batchNumber: Number(body.batchNumber || body.variationSeed || 1),
-   diversifyBolao: Boolean(body.diversifyBolao),
-   enableAdaptiveLayer: true,
- });
-
+    const result = runLotoEngineV5({
+      draws: drawsDesc,
+      mode,
+      ticketCount: quantity,
+      ticketSize,
+      userId,
+      variationSeed: Number(body.variationSeed || body.seed || Date.now()),
+      useEi: body.useEi !== undefined ? Boolean(body.useEi) : true,
+      diversifyBolao: Boolean(body.diversifyBolao),
+      batchNumber: Number(body.batchNumber || 1),
+      isProPlan: Boolean(isAdmin || plan.id !== 'free'),
+      customOptions: body.customOptions,
+      enableAdaptiveLayer: true,
+    });
 
     return NextResponse.json({
       success: true,
       modality: 'lotofacil',
       tickets: result.tickets,
       analysis: {
-        ...result.analysis,
-        targetContestNumber,
+        state: result.regimeInfo?.legacyState || 'CACA',
+        stateReason: result.regimeInfo?.stateReason || '',
+        targetContestNumber: result.targetContestNumber || drawsDesc[0].contest_number + 1,
+        eiNumbers: result.eiNumbers || [],
+        excluded6: result.excluded6 || [],
+        matrix19: result.matrix19 || [],
+        fixedNumbers: result.fixedNumbers || [],
+        leaders: result.leaders || [],
+        satellites: result.satellites || [],
+        batchNumber: Number(body.batchNumber || 1),
+        diversifyBolao: Boolean(body.diversifyBolao),
+        mirrorShieldActive: (result.mirrorCardIndices?.length || 0) > 0,
+        mirrorCardIndices: result.mirrorCardIndices || [],
+        exhaustedBlocked: result.exhaustedBlocked || [],
+        lotQuality: {
+          score: result.audit?.score ?? 100,
+          warnings: result.audit?.warnings ?? [],
+        },
       },
-      entryAdvisory: result.analysis?.entryAdvisory,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Erro interno ao gerar bilhetes.';

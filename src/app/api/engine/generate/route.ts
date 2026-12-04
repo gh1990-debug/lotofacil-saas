@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById } from '@/lib/config/plans';
-import { runLotofacilEngine } from '@/lib/lotofacil-engine';
+import { runLotoEngineV5 } from '@/lib/lotofacil-engine';
 import { routeLotomaniaGeneration } from '@/lib/lotomania-engine/engine-router';
 import { EngineMode, HistoricalDraw } from '@/lib/lotofacil-engine/types';
 import { DrawLM } from '@/lib/lotomania-engine/core-lm';

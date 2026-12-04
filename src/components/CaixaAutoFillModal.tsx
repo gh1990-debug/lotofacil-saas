@@ -57,7 +57,6 @@ const EXT_POPUP_HTML = `<!doctype html>
   <script src="popup.js"></script>
 </body>
 </html>`;
-
 const EXT_POPUP_JS = `const textarea = document.getElementById('ticketsInput');
 const statusEl = document.getElementById('status');
 const btnPaste = document.getElementById('btnPaste');
@@ -181,7 +180,6 @@ const EXT_CONTENT_JS = `(function () {
   });
 })();`;
 
-// Empacotador ZIP sem compressão (STORE) nativo em TypeScript zero-dependência
 function createExtensionZipBlob(): Blob {
   const enc = new TextEncoder();
   const files = [
@@ -247,9 +245,11 @@ function createExtensionZipBlob(): Blob {
   ev.setUint32(12, cdSize, true);
   ev.setUint32(16, offset, true);
 
-  return new Blob([...parts, ...centralDir, eocd], { type: 'application/zip' });
+  return new Blob(
+    [...parts, ...centralDir, eocd].map((u) => u.buffer as ArrayBuffer),
+    { type: 'application/zip' }
+  );
 }
-
 export function CaixaAutoFillModal({
   isOpen,
   onClose,

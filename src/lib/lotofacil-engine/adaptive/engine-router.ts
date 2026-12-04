@@ -9,8 +9,11 @@ import { runElasticEngineV5 } from '../engine-elastic';
 import { runPureEngineV5 } from '../engine-pure';
 import { runSniperEngineV5 } from '../engine-sniper';
 import { evaluateLotQualityV5 } from '../quality-auditor';
-import { EngineMode, LotoEngineInput, LotoEngineOutput } from '../types';
+import { EngineMode, LotoEngineInput, LotoEngineOutput, NumberMetrics } from '../types';
 import { AdaptiveLayerResult, applyAdaptiveLayer } from './AdaptiveLayer';
+
+const BORDER_LF = new Set<number>([1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25]);
+const CENTRAL_CROSS_LF = new Set<number>([3, 8, 11, 12, 13, 14, 15, 18, 23]);
 
 export interface SupremeRouterInput extends Omit<LotoEngineInput, 'mode'> {
   mode?: EngineMode | 'auto';
@@ -21,6 +24,87 @@ export interface SupremeRouterInput extends Omit<LotoEngineInput, 'mode'> {
 export interface SupremeRouterOutput extends LotoEngineOutput {
   selectedMode: EngineMode;
   adaptiveInfo: AdaptiveLayerResult;
+}
+
+/**
+ * Extratores Cirúrgicos de Prêmio Máximo (v5.8/v5.9-APEX: 19 -> 15)
+ * Constrói até 3 cartões determinísticos de alta concentração de teto:
+ * 1) Apex Core (Cabeça Pura cortando as 2 últimas Presentes e 2 últimas Ausentes)
+ * 2) Anti-Líder Cansado (Expulsa streak >= 3 da cabeça e puxa reservas)
+ * 3) Quebra-Sequência 5x5 (Fura o elo central de quadras/quinas na cabeça)
+ */
+function buildApexExplosionTickets(
+  metricsDesc: NumberMetrics[],
+  np: number,
+  na: number
+): number[][] {
+  const presentSorted = metricsDesc.filter((m) => m.wasPresent);
+  const absentSorted = metricsDesc.filter((m) => !m.wasPresent);
+
+  const effNp = Math.min(np, presentSorted.length);
+  const effNa = Math.min(na, absentSorted.length);
+  const m19 = [...presentSorted.slice(0, effNp), ...absentSorted.slice(0, effNa)];
+
+  const apex1Raw = [
+    ...presentSorted.slice(0, Math.max(1, effNp - 2)).map((m) => m.num),
+    ...absentSorted.slice(0, Math.max(1, effNa - 2)).map((m) => m.num),
+  ];
+  for (const m of m19) {
+    if (apex1Raw.length >= 15) break;
+    if (!apex1Raw.includes(m.num)) apex1Raw.push(m.num);
+  }
+  const apex1 = apex1Raw.slice(0, 15).sort((a, b) => a - b);
+
+  const reservePool = [
+    ...presentSorted.slice(Math.max(0, effNp - 2), effNp),
+    ...absentSorted.slice(Math.max(0, effNa - 2), effNa),
+  ].sort((a, b) => b.score - a.score);
+
+  // Apex 2: Anti-Líder Cansado (expulsa streak >= 3)
+  const tiredInApex1 = new Set(
+    m19.filter((m) => apex1.includes(m.num) && m.streak >= 3).map((m) => m.num)
+  );
+  const apex2Set = new Set(apex1);
+  let removed = 0;
+  for (const num of apex1) {
+    if (tiredInApex1.has(num) && removed < 2) {
+      apex2Set.delete(num);
+      removed++;
+    }
+  }
+  for (const res of reservePool) {
+    if (apex2Set.size >= 15) break;
+    if (!apex2Set.has(res.num)) apex2Set.add(res.num);
+  }
+  for (const m of m19) {
+    if (apex2Set.size >= 15) break;
+    if (!apex2Set.has(m.num)) apex2Set.add(m.num);
+  }
+  const apex2 = [...apex2Set].slice(0, 15).sort((a, b) => a - b);
+
+  // Apex 3: Quebra-Sequência 5x5 + Cruz Central
+  const apex3Set = new Set(apex1);
+  for (let i = 0; i <= apex1.length - 4; i++) {
+    if (
+      apex1[i + 1] === apex1[i] + 1 &&
+      apex1[i + 2] === apex1[i] + 2 &&
+      apex1[i + 3] === apex1[i] + 3
+    ) {
+      apex3Set.delete(apex1[i + 2]);
+      const crossReserve =
+        reservePool.find((r) => !apex3Set.has(r.num) && CENTRAL_CROSS_LF.has(r.num)) ||
+        reservePool.find((r) => !apex3Set.has(r.num));
+      if (crossReserve) apex3Set.add(crossReserve.num);
+      break;
+    }
+  }
+  for (const m of m19) {
+    if (apex3Set.size >= 15) break;
+    if (!apex3Set.has(m.num)) apex3Set.add(m.num);
+  }
+  const apex3 = [...apex3Set].slice(0, 15).sort((a, b) => a - b);
+
+  return [apex1, apex2, apex3];
 }
 
 export function generateSupremeTickets(
@@ -37,14 +121,38 @@ export function generateSupremeTickets(
     regime: regimeInfo.regime,
     metricsDesc: baseMetricsDesc,
     enableAdaptiveLayer: req.enableAdaptiveLayer ?? true,
+    lastRep: regimeInfo.lastRep,
+    avgRep2: regimeInfo.avgRep2,
   });
+
+  // Ajusta regime para CAÇA-TRANSIÇÃO se detectado na borda 9.5
+  if (adaptiveInfo.isTransition95 && regimeInfo.regime === 'CAÇA') {
+    regimeInfo.regime = 'CAÇA-TRANSIÇÃO';
+    regimeInfo.targetPresentInMatrix = 12;
+    regimeInfo.targetAbsentInMatrix = 7;
+    regimeInfo.stateReason += ' | Borda 9.5 detectada -> CAÇA-TRANSIÇÃO (12P+7A)';
+  }
 
   const requestedMode = req.forcedEngine ?? req.mode ?? 'auto';
   const resolvedMode: EngineMode =
     requestedMode === 'auto' ? adaptiveInfo.recommendedEngine : requestedMode;
 
-  const advice = buildGenerationAdvice(regimeInfo);
-  const k = Math.max(1, Math.min(100, Number(req.ticketCount || 10)));
+  const baseAdvice = buildGenerationAdvice(regimeInfo);
+  const isPostZeroEconomic =
+    targetContestNumber % 10 === 1 && adaptiveInfo.stars <= 3 && !req.diversifyBolao;
+
+  const advice = {
+    ...baseAdvice,
+    regime: regimeInfo.regime,
+    stars: adaptiveInfo.stars,
+    alert15Points: adaptiveInfo.alert15Points,
+    isPostZeroEconomic,
+  };
+
+  // Aplica redução econômica pós-final zero se o usuário pediu o lote padrão (12)
+  const rawK = Math.max(1, Math.min(100, Number(req.ticketCount || 10)));
+  const k = isPostZeroEconomic && rawK === 12 ? 6 : rawK;
+
   const useEi = req.useEi ?? k >= 8;
   const diversifyBolao = Boolean(req.diversifyBolao);
   const batchNumber = Math.max(1, Number(req.batchNumber || 1));
@@ -53,7 +161,7 @@ export function generateSupremeTickets(
 
   const isBacktest = Boolean(req.isBacktest);
   const userSeed = isBacktest
-    ? hashSeed(['backtest-v53-supreme-adaptive', latestContest, resolvedMode, k])
+    ? hashSeed(['backtest-v59-apex-self-healing', latestContest, resolvedMode, k])
     : hashSeed([
         latestContest,
         userKey,
@@ -121,6 +229,7 @@ export function generateSupremeTickets(
         appliedBlocks: [
           ...sniperRes.appliedBlocks,
           ...(adaptiveInfo.volatilityGateActive ? ['Adaptive Volatility Gate (M19)'] : []),
+          ...(adaptiveInfo.collectiveFatigueActive ? ['Fadiga Coletiva Guard'] : []),
         ],
         mirrorCardIndices: sniperRes.mirrorCardIndices,
         exhaustedBlocked: sniperRes.metricsDesc
@@ -132,13 +241,9 @@ export function generateSupremeTickets(
         bestOutput = currentOutput;
       }
       if (currentOutput.audit.passed && currentOutput.audit.score === 10.0) {
-        return currentOutput;
+        break;
       }
     } else if (resolvedMode === 'v4_1_elastic_full') {
-      const preRankedOverride = adaptiveInfo.doubleBounceActive
-        ? adaptiveInfo.adjustedMetricsDesc
-        : undefined;
-
       const elasticRes = runElasticEngineV5(
         drawsDesc,
         regimeInfo,
@@ -149,7 +254,7 @@ export function generateSupremeTickets(
         batchNumber,
         blockedSet,
         frontierSeed,
-        preRankedOverride
+        adaptiveInfo.adjustedMetricsDesc
       );
 
       const audit = evaluateLotQualityV5(elasticRes.tickets, {
@@ -183,6 +288,7 @@ export function generateSupremeTickets(
           ...(adaptiveInfo.doubleBounceActive
             ? [`Double-Bounce (${adaptiveInfo.doubleBounceNumbers.join(',')})`]
             : []),
+          ...(adaptiveInfo.gangorraNumbers.length > 0 ? ['Sensor Gangorra 5x5'] : []),
         ],
         mirrorCardIndices: elasticRes.mirrorCardIndices,
         exhaustedBlocked: elasticRes.metricsDesc
@@ -194,7 +300,7 @@ export function generateSupremeTickets(
         bestOutput = currentOutput;
       }
       if (currentOutput.audit.passed && currentOutput.audit.score === 10.0) {
-        return currentOutput;
+        break;
       }
     } else {
       const pureRes = runPureEngineV5(
@@ -245,9 +351,72 @@ export function generateSupremeTickets(
         bestOutput = currentOutput;
       }
       if (currentOutput.audit.passed && currentOutput.audit.score === 10.0) {
-        return currentOutput;
+        break;
       }
     }
+  }
+
+  // --- CAMADA FINAL v5.9-APEX: Injeta Extratores 19->15 e Repescagem Moldura #20/#21 ---
+  if (bestOutput && bestOutput.tickets.length >= 6 && !diversifyBolao) {
+    const finalTickets = bestOutput.tickets.map((t) => [...t]);
+    const apexTickets = buildApexExplosionTickets(
+      adaptiveInfo.adjustedMetricsDesc,
+      regimeInfo.targetPresentInMatrix,
+      regimeInfo.targetAbsentInMatrix
+    );
+
+    const apexSlots = Math.min(3, Math.floor(finalTickets.length * 0.25));
+    const existingKeys = new Set(finalTickets.map((t) => t.join('-')));
+    for (let a = 0; a < apexSlots; a++) {
+      const candidate = apexTickets[a];
+      const key = candidate.join('-');
+      if (candidate.length === 15 && !existingKeys.has(key) && !blockedSet.has(key)) {
+        const targetIdx = finalTickets.length - apexSlots + a;
+        existingKeys.delete(finalTickets[targetIdx].join('-'));
+        finalTickets[targetIdx] = candidate;
+        existingKeys.add(key);
+      }
+    }
+
+    // Repescagem de Moldura #20/#21 (+2 cartões no modo Pro quando não está em corte pós-zero)
+    if (req.isProPlan && !isPostZeroEconomic) {
+      const border20_21 = adaptiveInfo.adjustedMetricsDesc
+        .slice(19, 23)
+        .filter((m) => BORDER_LF.has(m.num))
+        .slice(0, 2)
+        .map((m) => m.num);
+
+      if (border20_21.length > 0 && finalTickets.length > 0) {
+        const baseSeedTicket = finalTickets[0];
+        const mioloSwap = baseSeedTicket
+          .filter((n) => !BORDER_LF.has(n))
+          .slice(-border20_21.length);
+
+        for (let r = 0; r < border20_21.length; r++) {
+          const nextSet = new Set(baseSeedTicket);
+          nextSet.delete(mioloSwap[r]);
+          nextSet.add(border20_21[r]);
+          if (nextSet.size === 15) {
+            const repTicket = [...nextSet].sort((a, b) => a - b);
+            const rKey = repTicket.join('-');
+            if (!existingKeys.has(rKey) && !blockedSet.has(rKey)) {
+              finalTickets.push(repTicket);
+              existingKeys.add(rKey);
+            }
+          }
+        }
+      }
+    }
+
+    bestOutput = {
+      ...bestOutput,
+      tickets: finalTickets,
+      appliedBlocks: [
+        ...bestOutput.appliedBlocks,
+        'v5.9-APEX Extrator (19->15)',
+        ...(req.isProPlan && !isPostZeroEconomic ? ['Repescagem Moldura #20/#21'] : []),
+      ],
+    };
   }
 
   return bestOutput!;

@@ -172,16 +172,18 @@ export async function POST(request: Request) {
 
 
 
-    const result = runLotoEngineV5({
-  draws: drawsDesc,
-  mode,
-      ticketSize,
-      ticketCount: quantity,
-      fixedNumbers,
-      excludedNumbers,
-      variationSeed: Number(body.variationSeed || body.seed || Date.now()),
-      diversifyBolao: Boolean(body.diversifyBolao),
-    });
+     const result = runLotoEngineV5({
+   draws: drawsDesc,
+   mode,
+   ticketSize,
+   ticketCount: quantity,
+   customFixed: fixedNumbers,
+   customExcluded: excludedNumbers,
+   batchNumber: Number(body.batchNumber || body.variationSeed || 1),
+   diversifyBolao: Boolean(body.diversifyBolao),
+   enableAdaptiveLayer: true,
+ });
+
 
     return NextResponse.json({
       success: true,

@@ -128,7 +128,7 @@ export async function POST(request: Request) {
         body.gamesCount ??
         10
     );
-    const maxAllowed = isAdmin ? 50 : plan.maxTicketsPerBatch || 20;
+    const maxAllowed = isAdmin ? 50 : 25;
     const quantity = Math.min(maxAllowed, Math.max(1, Number.isNaN(rawQuantity) ? 10 : rawQuantity));
 
     const rawMode = String(body.mode || body.engineMode || body.strategy || 'v4_1_elastic_full');

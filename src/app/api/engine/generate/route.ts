@@ -173,8 +173,8 @@ export async function POST(request: Request) {
 
 
     const result = runLotoEngineV5({
-      drawsDesc,
-      mode,
+  draws: drawsDesc,
+  mode,
       ticketSize,
       ticketCount: quantity,
       fixedNumbers,

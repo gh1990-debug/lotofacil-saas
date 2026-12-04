@@ -186,8 +186,8 @@ export function applyAdaptiveLayer(params: {
     : [];
 
   // Sensor C: Rebote Espacial 5x5 (Linha ou Coluna <= 1 acerto em t-1)
-  const rowLastCounts =;
-  const colLastCounts =;
+  const rowLastCounts: number[] = Array(5).fill(0);
+  const colLastCounts: number[] = Array(5).fill(0);
   if (ordered[0]) {
     for (const n of ordered[0].numbers) {
       rowLastCounts[Math.floor((n - 1) / 5)]++;

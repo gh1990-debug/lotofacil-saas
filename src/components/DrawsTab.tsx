@@ -850,3 +850,76 @@ export function DrawsTab({
               </div>
             );
           })()}
+          {openDrawer === 'lotomania' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+              {lmLoading ? (
+                <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.8rem' }}>⏳ Carregando concursos da Lotomania...</div>
+              ) : lmDraws.length === 0 ? (
+                <div style={{ padding: '1rem', borderRadius: '0.65rem', backgroundColor: '#fff7ed', border: '1px solid #fdba74', textAlign: 'center', fontSize: '0.8rem', color: '#9a3412' }}>
+                  Nenhum concurso da Lotomania gravado ainda. Use o formulário acima (selecionando 🟠 Lotomania) ou a busca automática.
+                </div>
+              ) : (
+                <>
+                  {lmDraws.map((d) => (
+                    <div key={d.contest_number} style={{ padding: '0.8rem', borderRadius: '0.65rem', backgroundColor: '#fff7ed', border: '1.5px solid #fb923c', fontSize: '0.8rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                        <strong style={{ color: '#c2410c' }}>Concurso #{d.contest_number}</strong>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <span style={{ color: '#7c2d12', fontSize: '0.72rem' }}>{d.draw_date || ''}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyDraw(d.contest_number, d.numbers)}
+                            style={{ padding: '0.15rem 0.42rem', borderRadius: '0.3rem', border: '1px solid #fb923c', backgroundColor: '#ffffff', color: '#c2410c', fontSize: '0.66rem', fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            {copiedContest === d.contest_number ? '✅' : '📋'}
+                          </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDraw('lotomania', d.contest_number)}
+                              title="Excluir concurso"
+                              style={{ padding: '0.15rem 0.42rem', borderRadius: '0.3rem', border: '1px solid #fca5a5', backgroundColor: '#fee2e2', color: '#b91c1c', fontSize: '0.66rem', fontWeight: 900, cursor: 'pointer' }}
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div style={{ color: '#18181b', fontWeight: 800, fontFamily: 'monospace', lineHeight: 1.5 }}>{d.numbers.map(pad2).join(' ')}</div>
+                    </div>
+                  ))}
+
+                  {lmTotalPages > 1 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '4px', marginTop: '4px' }}>
+                      {Array.from({ length: lmTotalPages }, (_, i) => i + 1).map((pNum) => (
+                        <button
+                          key={pNum}
+                          type="button"
+                          onClick={() => setLmPage(pNum)}
+                          style={{
+                            minWidth: '26px',
+                            height: '26px',
+                            padding: '0 6px',
+                            borderRadius: '6px',
+                            border: pNum === lmPage ? '1.5px solid #ea580c' : '1px solid #fdba74',
+                            backgroundColor: pNum === lmPage ? '#ea580c' : '#ffffff',
+                            color: pNum === lmPage ? '#ffffff' : '#c2410c',
+                            fontSize: '11px',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {pNum}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

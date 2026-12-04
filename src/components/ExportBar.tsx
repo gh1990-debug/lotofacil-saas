@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { formatBRL, TICKET_SIZE_METRICS } from '@/lib/config/plans';
+import { FastVolanteModal } from './FastVolanteModal';
 
 interface ExportBarProps {
   tickets: number[][];
@@ -13,6 +14,8 @@ interface ExportBarProps {
   lastDrawNumbers?: number[];
   savingSelected: boolean;
   onSaveSelected: () => Promise<void>;
+  modality?: 'lotofacil' | 'lotomania';
+  mirrorIndices?: number[];
 }
 
 function pad2(n: number): string {
@@ -29,14 +32,24 @@ export function ExportBar({
   lastDrawNumbers = [],
   savingSelected,
   onSaveSelected,
+  modality,
+  mirrorIndices = [],
 }: ExportBarProps) {
   const [statusToast, setStatusToast] = useState('');
+  const [volanteOpen, setVolanteOpen] = useState(false);
 
   if (!tickets || tickets.length === 0) return null;
 
   const ticketSize = tickets.at(0)?.length || 15;
-  const combosCount = TICKET_SIZE_METRICS[ticketSize]?.combos ?? 1;
-  const estimatedTotal = tickets.length * combosCount * 3.5;
+  const resolvedModality: 'lotofacil' | 'lotomania' =
+    modality ?? (ticketSize >= 50 ? 'lotomania' : 'lotofacil');
+
+  const unitPrice = resolvedModality === 'lotomania' ? 3.0 : 3.5;
+  const combosCount =
+    resolvedModality === 'lotomania'
+      ? 1
+      : (TICKET_SIZE_METRICS[ticketSize]?.combos ?? 1);
+  const estimatedTotal = tickets.length * combosCount * unitPrice;
 
   function showToast(msg: string) {
     setStatusToast(msg);
@@ -49,10 +62,16 @@ export function ExportBar({
     navigator.clipboard.writeText(cleanText);
     showToast('✅ Dezenas copiadas (formato limpo linha por linha)!');
   }
+
   // 2. Compartilhar no WhatsApp (Compatível com PWA Mobile, iOS, Android e Desktop)
   async function handleWhatsAppShare() {
+    const engineTitle =
+      resolvedModality === 'lotomania'
+        ? 'LOTOMANIA ENGINE v1.8'
+        : 'LOTO ENGINE v5.9-APEX';
+
     const header = [
-      `🎯 *LOTO ENGINE v4.1 — Concurso #${targetContest}*`,
+      `🎯 *${engineTitle} — Concurso #${targetContest}*`,
       `⚙️ Estratégia: *${modeLabel}* (${stateLabel})`,
       `🎟️ Total: *${tickets.length} jogo(s)* de ${ticketSize} dez. (Est. ${formatBRL(estimatedTotal)})`,
       `────────────────────`,
@@ -73,13 +92,13 @@ export function ExportBar({
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: `LOTO ENGINE #${targetContest}`,
+          title: `${engineTitle} #${targetContest}`,
           text: fullMsg,
         });
         showToast('📲 Compartilhado com sucesso!');
         return;
       } catch {
-        // Se o usuário cancelar ou o navegador não suportar texto direto, segue para o link WhatsApp
+        // Segue para o link WhatsApp
       }
     }
 
@@ -91,8 +110,13 @@ export function ExportBar({
 
   // 3. Baixar Arquivo .TXT
   function handleDownloadTxt() {
+    const engineTitle =
+      resolvedModality === 'lotomania'
+        ? 'LOTOMANIA ENGINE v1.8'
+        : 'LOTO ENGINE v5.9-APEX';
+
     const header = [
-      `LOTO ENGINE v4.1 - CONCURSO #${targetContest}`,
+      `${engineTitle} - CONCURSO #${targetContest}`,
       `ESTRATEGIA: ${modeLabel} | ESTADO: ${stateLabel}`,
       `TOTAL DE JOGOS: ${tickets.length} (${ticketSize} DEZENAS CADA)`,
       `FIXAS: ${fixedNumbers.length > 0 ? fixedNumbers.map(pad2).join(' ') : 'NENHUMA'}`,
@@ -112,6 +136,7 @@ export function ExportBar({
     URL.revokeObjectURL(url);
     showToast(`📄 Arquivo LotoEngine_Concurso_${targetContest}.txt baixado!`);
   }
+
   // 4. Exportar Planilha .CSV (Excel / Google Sheets)
   function handleDownloadCsv() {
     const lastSet = new Set(lastDrawNumbers);
@@ -143,7 +168,7 @@ export function ExportBar({
     showToast(`📊 Planilha LotoEngine_Concurso_${targetContest}.csv baixada!`);
   }
 
-  // 5. Gerar PDF Imprimível com Layout de Volante Físico (1 a 25)
+  // 5. Gerar PDF Imprimível com Layout de Volante Físico (5x5 ou 10x10)
   function handlePrintPdf() {
     const printWin = window.open('', '_blank', 'width=900,height=700');
     if (!printWin) {
@@ -151,10 +176,14 @@ export function ExportBar({
       return;
     }
 
+    const totalNums = resolvedModality === 'lotomania' ? 100 : 25;
+    const startNum = resolvedModality === 'lotomania' ? 0 : 1;
+    const colsCount = resolvedModality === 'lotomania' ? 10 : 5;
+
     const cardsHtml = tickets
       .map((t, idx) => {
         const setT = new Set(t);
-        const gridCells = Array.from({ length: 25 }, (_, i) => i + 1)
+        const gridCells = Array.from({ length: totalNums }, (_, i) => i + startNum)
           .map((n) => {
             const marked = setT.has(n);
             return `<span class="cell ${marked ? 'marked' : ''}">${pad2(n)}</span>`;
@@ -167,12 +196,17 @@ export function ExportBar({
               <strong>JOGO ${pad2(idx + 1)}</strong>
               <span>${t.map(pad2).join(' - ')}</span>
             </div>
-            <div class="grid">${gridCells}</div>
-            <div class="v-foot">Acertos: [ 11 ] [ 12 ] [ 13 ] [ 14 ] [ 15 ]</div>
+            <div class="grid" style="grid-template-columns: repeat(${colsCount}, 1fr);">${gridCells}</div>
+            <div class="v-foot">${
+              resolvedModality === 'lotomania'
+                ? 'Acertos: [ 15 ] [ 16 ] [ 17 ] [ 18 ] [ 19 ] [ 20 ] [ 00 ]'
+                : 'Acertos: [ 11 ] [ 12 ] [ 13 ] [ 14 ] [ 15 ]'
+            }</div>
           </div>
         `;
       })
       .join('');
+
     printWin.document.write(`
       <!doctype html>
       <html lang="pt-BR">
@@ -186,9 +220,9 @@ export function ExportBar({
           .meta { font-size: 12px; color: #333; margin-bottom: 14px; background: #f5f3ff; padding: 8px 12px; border-radius: 6px; }
           .list { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
           .volante { border: 1px solid #bbb; border-radius: 8px; padding: 8px 10px; page-break-inside: avoid; }
-          .v-head { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 6px; border-bottom: 1px solid #eee; padding-bottom: 4px; }
-          .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; text-align: center; }
-          .cell { border: 1px solid #ccc; border-radius: 4px; padding: 3px 0; font-size: 11px; color: #777; }
+          .v-head { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 6px; border-bottom: 1px solid #eee; padding-bottom: 4px; gap: 6px; }
+          .grid { display: grid; gap: 3px; text-align: center; }
+          .cell { border: 1px solid #ccc; border-radius: 4px; padding: 2px 0; font-size: 10px; color: #777; }
           .cell.marked { background: #111; color: #fff; font-weight: bold; border-color: #111; }
           .v-foot { margin-top: 6px; font-size: 10px; color: #444; text-align: right; }
           @media print { body { margin: 10px; } }
@@ -196,14 +230,13 @@ export function ExportBar({
       </head>
       <body>
         <div class="header">
-          <h1>LOTO ENGINE v4.1 — Folha de Conferência & Volantes</h1>
+          <h1>LOTO ENGINE — Folha de Conferência & Volantes</h1>
           <strong>Concurso Alvo: #${targetContest}</strong>
         </div>
         <div class="meta">
           <strong>Estratégia:</strong> ${modeLabel} (${stateLabel}) &nbsp;|&nbsp;
           <strong>Total:</strong> ${tickets.length} jogo(s) de ${ticketSize} dezenas &nbsp;|&nbsp;
-          <strong>Fixas:</strong> ${fixedNumbers.length > 0 ? fixedNumbers.map(pad2).join(', ') : 'Nenhuma'} &nbsp;|&nbsp;
-          <strong>Excluídas:</strong> ${excludedNumbers.map(pad2).join(', ')}
+          <strong>Fixas:</strong> ${fixedNumbers.length > 0 ? fixedNumbers.map(pad2).join(', ') : 'Nenhuma'}
         </div>
         <div class="list">${cardsHtml}</div>
         <script>window.onload = function() { window.print(); };</script>
@@ -230,29 +263,48 @@ export function ExportBar({
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          gap: '0.4rem',
           fontSize: '0.74rem',
         }}
       >
         <strong style={{ color: '#f0abfc' }}>
-          📤 Exportar / Compartilhar ({tickets.length} bilhete{tickets.length > 1 ? 's' : ''})
+          📤 Exportar / Marcar ({tickets.length} bilhete{tickets.length > 1 ? 's' : ''})
         </strong>
-        <button
-          type="button"
-          disabled={savingSelected}
-          onClick={onSaveSelected}
-          style={{
-            padding: '0.32rem 0.65rem',
-            borderRadius: '0.45rem',
-            border: 'none',
-            backgroundColor: '#16a34a',
-            color: '#fff',
-            fontSize: '0.72rem',
-            fontWeight: 800,
-            cursor: 'pointer',
-          }}
-        >
-          {savingSelected ? 'Salvando...' : '💾 Salvar no Caixa'}
-        </button>
+        <div style={{ display: 'flex', gap: '0.4rem' }}>
+          <button
+            type="button"
+            onClick={() => setVolanteOpen(true)}
+            style={{
+              padding: '0.32rem 0.65rem',
+              borderRadius: '0.45rem',
+              border: '1px solid #f59e0b',
+              backgroundColor: '#78350f',
+              color: '#fde68a',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            🎯 Volante Rápido
+          </button>
+          <button
+            type="button"
+            disabled={savingSelected}
+            onClick={onSaveSelected}
+            style={{
+              padding: '0.32rem 0.65rem',
+              borderRadius: '0.45rem',
+              border: 'none',
+              backgroundColor: '#16a34a',
+              color: '#fff',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            {savingSelected ? 'Salvando...' : '💾 Salvar no Caixa'}
+          </button>
+        </div>
       </div>
 
       <div
@@ -349,6 +401,16 @@ export function ExportBar({
           {statusToast}
         </div>
       )}
+
+      <FastVolanteModal
+        isOpen={volanteOpen}
+        onClose={() => setVolanteOpen(false)}
+        modality={resolvedModality}
+        contestNumber={targetContest}
+        tickets={tickets}
+        fixedNumbers={fixedNumbers}
+        mirrorIndices={mirrorIndices}
+      />
     </div>
   );
 }

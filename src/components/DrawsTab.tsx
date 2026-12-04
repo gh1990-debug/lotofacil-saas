@@ -68,10 +68,7 @@ export function DrawsTab({
   );
   const [copiedContest, setCopiedContest] = useState<number | null>(null);
 
-  // Seletor da janela de lançamento manual (Lotofácil vs Lotomania)
   const [manualModality, setManualModality] = useState<'lotofacil' | 'lotomania'>('lotofacil');
-
-  // Gavetas expansíveis de resultados (LOTOFÁCIL | LOTOMANIA) + Paginação (10 por página)
   const [openDrawer, setOpenDrawer] = useState<'lotofacil' | 'lotomania' | null>('lotofacil');
   const [lfPage, setLfPage] = useState(1);
 
@@ -191,23 +188,41 @@ export function DrawsTab({
     setRows((prev) => [...prev, { id: Date.now(), contest: nextContestNum, numbersText: '' }]);
   }
 
-    function updateRow(id: number, field: 'contest' | 'numbersText', value: string) {
-    let finalValue = value;
-    if (field === 'numbersText') {
-      const onlyDigits = value.replace(/\D/g, '');
-      const hasLineBreakOrPunct = /[\n\r,;.\-/|]/.test(value);
-      const isPastedAllTogether = !/\s/.test(value.trim()) && onlyDigits.length >= 4;
-
-      if (hasLineBreakOrPunct || isPastedAllTogether) {
-        const pairs = onlyDigits.match(/.{1,2}/g);
-        if (pairs) {
-          finalValue = pairs.join(' ');
-        }
-      }
-    }
-    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, [field]: finalValue } : r)));
+  function removeRow(id: number) {
+    setRows((prev) =>
+      prev.length > 1
+        ? prev.filter((r) => r.id !== id)
+        : [{ id: Date.now(), contest: '', numbersText: '' }]
+    );
   }
 
+  async function handleDeleteDraw(modality: 'lotofacil' | 'lotomania', contestNum: number) {
+    const label = modality === 'lotomania' ? 'Lotomania' : 'Lotofácil';
+    if (!window.confirm(`Deseja realmente excluir o Concurso #${contestNum} (${label})?`)) {
+      return;
+    }
+    try {
+      const url =
+        modality === 'lotomania'
+          ? `/api/draws/lotomania?contest=${contestNum}`
+          : `/api/cron/sync-caixa?contest=${contestNum}`;
+      const res = await fetch(url, { method: 'DELETE' });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || 'Falha ao excluir.');
+      setImportStatus(`🗑️ Concurso #${contestNum} (${label}) excluído com sucesso.`);
+      if (modality === 'lotomania') {
+        await loadLotomaniaPage(lmPage);
+      } else {
+        await onRefresh();
+      }
+    } catch (err) {
+      setImportStatus(`❌ ${err instanceof Error ? err.message : 'Erro ao excluir concurso.'}`);
+    }
+  }
+
+  function updateRow(id: number, field: 'contest' | 'numbersText', value: string) {
+    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, [field]: value } : r)));
+  }
 
   async function saveAllDraws(e: React.FormEvent) {
     e.preventDefault();
@@ -253,7 +268,7 @@ export function DrawsTab({
       if (manualModality === 'lotomania') {
         await loadLotomaniaPage(1);
         setOpenDrawer('lotomania');
-      } else {
+            } else {
         await onRefresh();
         setOpenDrawer('lotofacil');
       }
@@ -263,14 +278,6 @@ export function DrawsTab({
       setImporting(false);
     }
   }
-  // Paginação da Lotofácil (10 por página usando o histórico `draws` atual)
-  const lfPageSize = 10;
-  const lfTotalPages = Math.max(1, Math.ceil(draws.length / lfPageSize));
-  const safeLfPage = Math.min(lfPage, lfTotalPages);
-  const paginatedLfDraws = draws.slice(
-    (safeLfPage - 1) * lfPageSize,
-    safeLfPage * lfPageSize
-  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
@@ -385,509 +392,3 @@ export function DrawsTab({
               🎯 Motor 4.1 Puro
             </button>
           </div>
-
-          {auditReports.length === 0 ? (
-            <div style={{ padding: '1rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem', textAlign: 'center' }}>
-              Aguardando histórico mínimo de 3 concursos para gerar auditoria comparativa.
-            </div>
-          ) : (
-            auditReports.map((rep) => {
-              const detail = analysisEngine === 'elastic' ? rep.elastic : rep.pure;
-              const isOpen = expandedAuditContest === rep.contestNumber;
-              const actualSet = new Set(rep.actualNumbers);
-
-              return (
-                <div
-                  key={rep.contestNumber}
-                  style={{
-                    borderRadius: '0.8rem',
-                    backgroundColor: '#120d18',
-                    border: isOpen ? '1.5px solid #930089' : '1px solid #d8b4fe',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedAuditContest(isOpen ? null : rep.contestNumber)
-                    }
-                    style={{
-                      width: '100%',
-                      padding: '0.82rem 0.9rem',
-                      background: 'none',
-                      border: 'none',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <div>
-                      <strong style={{ fontSize: '0.9rem', color: '#6b21a8', display: 'block' }}>
-                        Concurso #{rep.contestNumber} •{' '}
-                        {detail.state === 'CACA' ? '🔥 Modo Caça' : '🌊 Modo Cruzeiro'}
-                      </strong>
-                      <span style={{ fontSize: '0.74rem', fontWeight: 700, color: detail.matrixHits >= 12 ? '#15803d' : '#b45309' }}>
-                        🧬 Matriz {detail.matrix19.length}: {detail.matrixHits}/15 acertos
-                        {detail.fixedNumbers.length > 0
-                          ? ` • 📌 Fixas: ${detail.fixedHits.length}/${detail.fixedNumbers.length}`
-                          : ''}
-                      </span>
-                    </div>
-                    <span style={{ fontSize: '0.76rem', color: '#6b21a8', fontWeight: 800 }}>
-                      {isOpen ? '▲ Fechar' : '▼ Auditar'}
-                    </span>
-                  </button>
-
-                  {isOpen && (
-                    <div style={{ padding: '0 0.9rem 0.9rem 0.9rem', borderTop: '1px solid #e9d5ff', paddingTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.65rem', fontSize: '0.76rem' }}>
-                      <div style={{ padding: '0.65rem', borderRadius: '0.6rem', backgroundColor: '#faf5ff', border: '1px solid #c084fc', display: 'flex', flexDirection: 'column', gap: '0.28rem', lineHeight: 1.45 }}>
-                        <strong style={{ color: '#6b21a8', fontSize: '0.8rem' }}>
-                          🧠 Parecer Analítico do Motor:
-                        </strong>
-                        {detail.opinionLines.map((line, idxL) => (
-                          <span key={idxL} style={{ color: '#18181b' }}>{line}</span>
-                        ))}
-                      </div>
-
-                      <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#dcfce7', border: '1px solid #16a34a', color: '#15803d' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
-                          <strong>🎯 Resultado Oficial #{rep.contestNumber}:</strong>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyDraw(rep.contestNumber, rep.actualNumbers)}
-                            style={{ padding: '0.15rem 0.45rem', borderRadius: '0.3rem', border: '1px solid #15803d', backgroundColor: '#fff', color: '#15803d', fontSize: '0.66rem', fontWeight: 700, cursor: 'pointer' }}
-                          >
-                            {copiedContest === rep.contestNumber ? '✅ Copiado' : '📋 Copiar'}
-                          </button>
-                        </div>
-                        <strong>{rep.actualNumbers.map(pad2).join(' ')}</strong>
-                      </div>
-
-                      <div>
-                        <strong style={{ display: 'block', marginBottom: '0.3rem', color: '#6b21a8' }}>
-                          🧬 Matriz Selecionada ({detail.matrix19.length} dez. • {detail.matrixHits} acertos):
-                        </strong>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-                          {detail.matrix19.map((n) => {
-                            const hit = actualSet.has(n);
-                            return (
-                              <span
-                                key={n}
-                                style={{
-                                  padding: '0.16rem 0.4rem',
-                                  borderRadius: '0.32rem',
-                                  fontWeight: 700,
-                                  fontSize: '0.72rem',
-                                  backgroundColor: hit ? '#16a34a' : '#ffffff',
-                                  border: hit ? '1px solid #15803d' : '1px solid #d8b4fe',
-                                  color: hit ? '#ffffff' : '#6b21a8',
-                                }}
-                              >
-                                {pad2(n)}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {detail.fixedNumbers.length > 0 && (
-                        <div>
-                          <strong style={{ display: 'block', marginBottom: '0.3rem', color: '#b45309' }}>
-                            📌 Fixas Definidas ({detail.fixedHits.length}/{detail.fixedNumbers.length} acertadas):
-                          </strong>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-                            {detail.fixedNumbers.map((n) => {
-                              const hit = actualSet.has(n);
-                              return (
-                                <span
-                                  key={n}
-                                  style={{
-                                    padding: '0.16rem 0.45rem',
-                                    borderRadius: '0.32rem',
-                                    fontWeight: 800,
-                                    fontSize: '0.72rem',
-                                    backgroundColor: hit ? '#16a34a' : '#fee2e2',
-                                    border: hit ? '1px solid #15803d' : '1px solid #fca5a5',
-                                    color: hit ? '#ffffff' : '#b91c1c',
-                                  }}
-                                >
-                                  {pad2(n)} {hit ? '✓' : '✕'}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
-                      <div>
-                        <strong style={{ display: 'block', marginBottom: '0.3rem', color: '#b91c1c' }}>
-                          ✂️ Auditoria das {detail.excluded6.length} Excluídas (Verde = corte certeiro | Vermelho = escapou):
-                        </strong>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-                          {detail.excluded6.map((n) => {
-                            const leaked = actualSet.has(n);
-                            return (
-                              <span
-                                key={n}
-                                style={{
-                                  padding: '0.16rem 0.45rem',
-                                  borderRadius: '0.32rem',
-                                  fontWeight: 800,
-                                  fontSize: '0.72rem',
-                                  backgroundColor: leaked ? '#dc2626' : '#f0fdf4',
-                                  border: leaked ? '1px solid #991b1b' : '1px solid #86efac',
-                                  color: leaked ? '#ffffff' : '#15803d',
-                                }}
-                              >
-                                {pad2(n)} {leaked ? '⚠️ Saiu' : '✓ Fora'}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-          {isAdmin && (
-            <>
-              <button
-                type="button"
-                disabled={syncingAuto}
-                onClick={handleAutoSync}
-                style={{ width: '100%', padding: '0.9rem', borderRadius: '0.75rem', border: '1.5px solid #e879f9', background: 'linear-gradient(90deg, #930089, #7e22ce)', color: '#fff', fontSize: '0.9rem', fontWeight: 800, cursor: 'pointer' }}
-              >
-                {syncingAuto ? '⏳ Sincronizando Caixa...' : '🔄 Buscar Último Sorteio e Apurar Agora'}
-              </button>
-
-              <div style={{ padding: '0.8rem', backgroundColor: '#120d18', borderRadius: '0.75rem', border: '1px solid #3b1747', fontSize: '0.82rem' }}>
-                {importStatus}
-              </div>
-
-              <form onSubmit={saveAllDraws} style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                  <h2 style={{ fontSize: '0.95rem', margin: 0, color: '#e879f9' }}>➕ Cadastrar Manualmente</h2>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem', padding: '0.25rem', borderRadius: '0.6rem', backgroundColor: '#120d18', border: '1px solid #6b21a8' }}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setManualModality('lotofacil');
-                        setRows([{ id: Date.now(), contest: '', numbersText: '' }]);
-                      }}
-                      style={{
-                        padding: '0.38rem 0.65rem',
-                        borderRadius: '0.45rem',
-                        border: 'none',
-                        fontSize: '0.74rem',
-                        fontWeight: 900,
-                        cursor: 'pointer',
-                        backgroundColor: manualModality === 'lotofacil' ? '#930089' : 'transparent',
-                        color: manualModality === 'lotofacil' ? '#ffffff' : '#6b21a8',
-                      }}
-                    >
-                      🟣 Lotofácil (15)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setManualModality('lotomania');
-                        setRows([{ id: Date.now(), contest: '', numbersText: '' }]);
-                      }}
-                      style={{
-                        padding: '0.38rem 0.65rem',
-                        borderRadius: '0.45rem',
-                        border: 'none',
-                        fontSize: '0.74rem',
-                        fontWeight: 900,
-                        cursor: 'pointer',
-                        backgroundColor: manualModality === 'lotomania' ? '#ea580c' : 'transparent',
-                        color: manualModality === 'lotomania' ? '#ffffff' : '#c2410c',
-                      }}
-                    >
-                      🟠 Lotomania (20)
-                    </button>
-                  </div>
-                </div>
-
-                {rows.map((row, index) => {
-                  const reqCount = manualModality === 'lotomania' ? 20 : 15;
-                  const count = parseSmartNumbers(row.numbersText, manualModality).length;
-                  return (
-                    <div key={row.id} style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: manualModality === 'lotomania' ? '1.5px solid #ea580c' : '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <strong style={{ fontSize: '0.8rem', color: manualModality === 'lotomania' ? '#c2410c' : '#e879f9' }}>
-                          Sorteio #{index + 1} ({manualModality === 'lotomania' ? 'Lotomania' : 'Lotofácil'})
-                        </strong>
-                        <span style={{ fontSize: '0.75rem', fontWeight: 800, color: count === reqCount ? '#15803d' : '#b45309' }}>
-                          {count}/{reqCount}
-                        </span>
-                      </div>
-                                          <input
-                        type="number"
-                        placeholder="Concurso..."
-                        value={row.contest}
-                        onChange={(e) => updateRow(row.id, 'contest', e.target.value)}
-                        style={{
-                          width: '100%',
-                          padding: '0.6rem',
-                          borderRadius: '0.5rem',
-                          border: '1px solid #3b1747',
-                          backgroundColor: '#09060d',
-                          color: '#fff',
-                          boxSizing: 'border-box',
-                        }}
-                      />
-                      <textarea
-                        rows={2}
-                        placeholder={`Cole ou digite as ${reqCount} dezenas (ex: 010203... ou 01 02 03...)`}
-                        value={row.numbersText}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          const onlyDigits = raw.replace(/\D/g, '');
-                          const shouldFormat =
-                            /[\n\r,;.\-/|]/.test(raw) ||
-                            (!/\s/.test(raw.trim()) && onlyDigits.length >= 4);
-                          const formatted = shouldFormat
-                            ? (onlyDigits.match(/.{1,2}/g) || []).join(' ')
-                            : raw;
-                          updateRow(row.id, 'numbersText', formatted);
-                        }}
-                        style={{
-                          width: '100%',
-                          padding: '0.6rem',
-                          borderRadius: '0.5rem',
-                          border: '1px solid #3b1747',
-                          backgroundColor: '#09060d',
-                          color: '#fff',
-                          fontFamily: 'monospace',
-                          fontSize: '0.88rem',
-                          letterSpacing: '0.04em',
-                          whiteSpace: 'normal',
-                          boxSizing: 'border-box',
-                        }}
-                      />
-                      {count > 0 && (
-                        <div
-                          style={{
-                            display: 'flex',
-                            flexWrap: 'wrap',
-                            gap: '0.3rem',
-                            marginTop: '0.2rem',
-                          }}
-                        >
-                          {parseSmartNumbers(row.numbersText, manualModality).map((num) => (
-                            <span
-                              key={num}
-                              style={{
-                                padding: '0.22rem 0.48rem',
-                                borderRadius: '0.35rem',
-                                backgroundColor:
-                                  manualModality === 'lotomania' ? '#ea580c' : '#930089',
-                                color: '#ffffff',
-                                fontSize: '0.76rem',
-                                fontWeight: 800,
-                                fontFamily: 'monospace',
-                              }}
-                            >
-                              {pad2(num)}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-
-                <button type="button" onClick={addRow} style={{ width: '100%', padding: '0.8rem', backgroundColor: '#1d1129', color: '#f0abfc', border: '1px dashed #930089', borderRadius: '0.75rem', fontWeight: 'bold' }}>➕ Adicionar outro concurso</button>
-                <button type="submit" disabled={importing} style={{ width: '100%', padding: '0.9rem', backgroundColor: manualModality === 'lotomania' ? '#ea580c' : '#16a34a', color: '#fff', border: 'none', borderRadius: '0.75rem', fontWeight: 'bold' }}>
-                  {importing ? 'Gravando...' : `💾 Salvar ${rows.length} Concurso(s) (${manualModality === 'lotomania' ? 'Lotomania' : 'Lotofácil'})`}
-                </button>
-              </form>
-            </>
-          )}
-
-          {/* MENU DE GAVETA CLICÁVEL COM AURA CORRESPONDENTE (LOTOFÁCIL | LOTOMANIA) */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem', marginTop: '0.25rem' }}>
-            <button
-              type="button"
-              onClick={() => setOpenDrawer((prev) => (prev === 'lotofacil' ? null : 'lotofacil'))}
-              style={{
-                padding: '0.85rem 0.6rem',
-                borderRadius: '0.85rem',
-                border: openDrawer === 'lotofacil' ? '2px solid #930089' : '1.5px solid #c084fc',
-                backgroundColor: openDrawer === 'lotofacil' ? '#faf5ff' : '#ffffff',
-                boxShadow:
-                  openDrawer === 'lotofacil'
-                    ? '0 0 18px rgba(147, 0, 137, 0.45), inset 0 0 8px rgba(147, 0, 137, 0.15)'
-                    : '0 0 10px rgba(147, 0, 137, 0.2)',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '0.2rem',
-              }}
-            >
-              <span style={{ fontSize: '0.92rem', fontWeight: 900, letterSpacing: '0.04em', color: '#6b21a8', textShadow: '0 0 10px rgba(147, 0, 137, 0.35)' }}>
-                LOTOFÁCIL
-              </span>
-              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#581c87' }}>
-                {draws.length} conc. • {openDrawer === 'lotofacil' ? '▲ Recolher' : '▼ Abrir'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setOpenDrawer((prev) => (prev === 'lotomania' ? null : 'lotomania'))}
-              style={{
-                padding: '0.85rem 0.6rem',
-                borderRadius: '0.85rem',
-                border: openDrawer === 'lotomania' ? '2px solid #ea580c' : '1.5px solid #fdba74',
-                backgroundColor: openDrawer === 'lotomania' ? '#fff7ed' : '#ffffff',
-                boxShadow:
-                  openDrawer === 'lotomania'
-                    ? '0 0 18px rgba(234, 88, 12, 0.45), inset 0 0 8px rgba(234, 88, 12, 0.15)'
-                    : '0 0 10px rgba(234, 88, 12, 0.2)',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '0.2rem',
-              }}
-            >
-              <span style={{ fontSize: '0.92rem', fontWeight: 900, letterSpacing: '0.04em', color: '#c2410c', textShadow: '0 0 10px rgba(234, 88, 12, 0.35)' }}>
-                LOTOMANIA
-              </span>
-              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#9a3412' }}>
-                {lmTotalItems} conc. • {openDrawer === 'lotomania' ? '▲ Recolher' : '▼ Abrir'}
-              </span>
-            </button>
-          </div>
-
-          {/* CONTEÚDO DA GAVETA LOTOFÁCIL (10 POR PÁGINA + PAGINAÇÃO NUMÉRICA PEQUENA) */}
-          {openDrawer === 'lotofacil' && (() => {
-            const pageSize = 10;
-            const lfTotalPages = Math.max(1, Math.ceil(draws.length / pageSize));
-            const safeLfPage = Math.min(lfPage, lfTotalPages);
-            const slicedLf = draws.slice((safeLfPage - 1) * pageSize, safeLfPage * pageSize);
-
-            return (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-                {slicedLf.map((d) => (
-                  <div key={d.contest_number} style={{ padding: '0.8rem', borderRadius: '0.65rem', backgroundColor: '#120d18', border: '1.5px solid #c084fc', fontSize: '0.8rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                      <strong style={{ color: '#6b21a8' }}>Concurso #{d.contest_number}</strong>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                        <span style={{ color: '#52525b', fontSize: '0.74rem' }}>{d.odd_count}I/{d.even_count}P • Mold {d.frame_count} • Soma {d.sum_total}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyDraw(d.contest_number, d.numbers)}
-                          style={{ padding: '0.15rem 0.42rem', borderRadius: '0.3rem', border: '1px solid #c084fc', backgroundColor: '#faf5ff', color: '#6b21a8', fontSize: '0.66rem', fontWeight: 700, cursor: 'pointer' }}
-                        >
-                          {copiedContest === d.contest_number ? '✅' : '📋'}
-                        </button>
-                      </div>
-                    </div>
-                    <div style={{ color: '#18181b', fontWeight: 800, fontFamily: 'monospace' }}>{d.numbers.map(pad2).join(' ')}</div>
-                  </div>
-                ))}
-
-                {lfTotalPages > 1 && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '4px', marginTop: '4px' }}>
-                    {Array.from({ length: lfTotalPages }, (_, i) => i + 1).map((pNum) => (
-                      <button
-                        key={pNum}
-                        type="button"
-                        onClick={() => setLfPage(pNum)}
-                        style={{
-                          minWidth: '26px',
-                          height: '26px',
-                          padding: '0 6px',
-                          borderRadius: '6px',
-                          border: pNum === safeLfPage ? '1.5px solid #930089' : '1px solid #d8b4fe',
-                          backgroundColor: pNum === safeLfPage ? '#930089' : '#ffffff',
-                          color: pNum === safeLfPage ? '#ffffff' : '#6b21a8',
-                          fontSize: '11px',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {pNum}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-
-          {/* CONTEÚDO DA GAVETA LOTOMANIA (10 POR PÁGINA + PAGINAÇÃO NUMÉRICA PEQUENA) */}
-          {openDrawer === 'lotomania' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-              {lmLoading ? (
-                <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.8rem' }}>⏳ Carregando concursos da Lotomania...</div>
-              ) : lmDraws.length === 0 ? (
-                <div style={{ padding: '1rem', borderRadius: '0.65rem', backgroundColor: '#fff7ed', border: '1px solid #fdba74', textAlign: 'center', fontSize: '0.8rem', color: '#9a3412' }}>
-                  Nenhum concurso da Lotomania gravado ainda. Use o formulário acima (selecionando 🟠 Lotomania) ou a busca automática.
-                </div>
-              ) : (
-                <>
-                  {lmDraws.map((d) => (
-                    <div key={d.contest_number} style={{ padding: '0.8rem', borderRadius: '0.65rem', backgroundColor: '#fff7ed', border: '1.5px solid #fb923c', fontSize: '0.8rem' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                        <strong style={{ color: '#c2410c' }}>Concurso #{d.contest_number}</strong>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                          <span style={{ color: '#7c2d12', fontSize: '0.72rem' }}>{d.draw_date || ''}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyDraw(d.contest_number, d.numbers)}
-                            style={{ padding: '0.15rem 0.42rem', borderRadius: '0.3rem', border: '1px solid #fb923c', backgroundColor: '#ffffff', color: '#c2410c', fontSize: '0.66rem', fontWeight: 700, cursor: 'pointer' }}
-                          >
-                            {copiedContest === d.contest_number ? '✅' : '📋'}
-                          </button>
-                        </div>
-                      </div>
-                      <div style={{ color: '#18181b', fontWeight: 800, fontFamily: 'monospace', lineHeight: 1.5 }}>{d.numbers.map(pad2).join(' ')}</div>
-                    </div>
-                  ))}
-
-                  {lmTotalPages > 1 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '4px', marginTop: '4px' }}>
-                      {Array.from({ length: lmTotalPages }, (_, i) => i + 1).map((pNum) => (
-                        <button
-                          key={pNum}
-                          type="button"
-                          onClick={() => setLmPage(pNum)}
-                          style={{
-                            minWidth: '26px',
-                            height: '26px',
-                            padding: '0 6px',
-                            borderRadius: '6px',
-                            border: pNum === lmPage ? '1.5px solid #ea580c' : '1px solid #fdba74',
-                            backgroundColor: pNum === lmPage ? '#ea580c' : '#ffffff',
-                            color: pNum === lmPage ? '#ffffff' : '#c2410c',
-                            fontSize: '11px',
-                            fontWeight: 800,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {pNum}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}

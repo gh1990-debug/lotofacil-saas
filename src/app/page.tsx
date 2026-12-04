@@ -14,6 +14,7 @@ import { InstallAppBanner } from '@/components/InstallAppBanner';
 import { QuickCheckerModal } from '@/components/QuickCheckerModal';
 import { LegalModal } from '@/components/LegalModal';
 import { WhatsappGroupModal } from '@/components/WhatsappGroupModal';
+import { LotomaniaPanel } from '@/components/LotomaniaPanel';
 import {
   AuditPerformanceSummary,
   ContestAuditReport,
@@ -79,6 +80,7 @@ export default function LotoEngineApp() {
   const [userEmail, setUserEmail] = useState<string>('');
 
   const [tab, setTab] = useState<ActiveTab>('gerador');
+  const [selectedModality, setSelectedModality] = useState<'lotofacil' | 'lotomania'>('lotofacil');
   const [profile, setProfile] = useState<{
     is_admin: boolean;
     plan_tier: string;

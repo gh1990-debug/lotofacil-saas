@@ -1,5 +1,6 @@
 export type Regime5 =
   | 'CAÇA'
+  | 'CAÇA-TRANSIÇÃO'
   | 'CAÇA-RESSACA'
   | 'REBOTE-DE-FUNDO'
   | 'CRUZEIRO-PROFUNDO'
@@ -113,6 +114,9 @@ export interface GenerationAdvice {
   primaryEngineTip: string;
   lastRep: number;
   avgRep2: number;
+  stars?: 1 | 2 | 3 | 4 | 5;
+  alert15Points?: boolean;
+  isPostZeroEconomic?: boolean;
 }
 
 export interface AuditReport {
@@ -139,6 +143,7 @@ export interface LotoEngineInput {
   batchNumber?: number;
   isBacktest?: boolean;
   blockedKeys?: string[];
+  isProPlan?: boolean;
   customOptions?: {
     matrixSize?: number;
     fixedCount?: number;

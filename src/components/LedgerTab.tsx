@@ -33,6 +33,7 @@ interface LedgerTabProps {
   closedCycles?: CycleSummary[];
   recentTickets: TicketItem[];
   drawnNumbersMap: Record<number, number[]>;
+  lotomaniaDrawnMap?: Record<number, number[]>;
   matrixByContest: Record<number, number[]>;
   cycleGoalInput: number;
   setCycleGoalInput: (val: number) => void;
@@ -46,25 +47,85 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-function getModeDisplay(rawMode?: string): { badge: string; color: string; bg: string } {
-  const m = String(rawMode || '');
-  if (m === 'sniper_15') {
-    return { badge: '🎯 Sniper15', color: '#fbbf24', bg: '#451a03' };
+function getModeDisplay(
+  rawMode?: string,
+  sampleTicketSize?: number
+): { badge: string; loteriaTag: string; isLotomania: boolean; color: string; bg: string; batchLabel: string } {
+  const full = String(rawMode || '');
+  const [baseMode, batchSuffix] = full.split('#');
+  const batchLabel = batchSuffix ? ` • ${batchSuffix.replace(/_/g, ' ')}` : '';
+  const isLotomania = baseMode.includes('lotomania') || (sampleTicketSize || 15) === 50;
+
+  if (isLotomania) {
+    return {
+      badge: `🟠 Lotomania v1.8${batchLabel}`,
+      loteriaTag: 'LOTOMANIA',
+      isLotomania: true,
+      color: '#fed7aa',
+      bg: '#7c2d12',
+      batchLabel,
+    };
   }
-  if (m === 'v4_1_elastic_full') {
-    return { badge: '⚡ Motor 4.1 Elástico', color: '#f0abfc', bg: '#3b0764' };
+  if (baseMode === 'sniper_15') {
+    return {
+      badge: `🎯 Sniper15${batchLabel}`,
+      loteriaTag: 'LOTOFÁCIL',
+      isLotomania: false,
+      color: '#fbbf24',
+      bg: '#451a03',
+      batchLabel,
+    };
   }
-  if (m === 'v4_1_pure') {
-    return { badge: '🎯 Motor 4.1 Puro', color: '#c084fc', bg: '#2e1065' };
+  if (baseMode === 'v4_1_elastic_full') {
+    return {
+      badge: `⚡ Motor 4.1 Elástico${batchLabel}`,
+      loteriaTag: 'LOTOFÁCIL',
+      isLotomania: false,
+      color: '#f0abfc',
+      bg: '#3b0764',
+      batchLabel,
+    };
   }
-  if (m === 'custom_lab') {
-    return { badge: '🧪 Laboratório Autoral', color: '#38bdf8', bg: '#0c4a6e' };
+  if (baseMode === 'v4_1_pure') {
+    return {
+      badge: `🎯 Motor 4.1 Puro${batchLabel}`,
+      loteriaTag: 'LOTOFÁCIL',
+      isLotomania: false,
+      color: '#c084fc',
+      bg: '#2e1065',
+      batchLabel,
+    };
   }
-  if (m.includes('externo') || m === 'external') {
-    return { badge: '📝 Bilhete Externo', color: '#86efac', bg: '#14532d' };
+  if (baseMode === 'custom_lab') {
+    return {
+      badge: `🧪 Lab Autoral${batchLabel}`,
+      loteriaTag: 'LOTOFÁCIL',
+      isLotomania: false,
+      color: '#38bdf8',
+      bg: '#0c4a6e',
+      batchLabel,
+    };
   }
-  return { badge: '🎟️ Lote Salvo', color: '#e4e4e7', bg: '#27272a' };
+  if (baseMode.includes('externo') || baseMode === 'external') {
+    return {
+      badge: `📝 Bilhete Externo${batchLabel}`,
+      loteriaTag: 'LOTOFÁCIL',
+      isLotomania: false,
+      color: '#86efac',
+      bg: '#14532d',
+      batchLabel,
+    };
+  }
+  return {
+    badge: `🎟️ Lote Salvo${batchLabel}`,
+    loteriaTag: 'LOTOFÁCIL',
+    isLotomania: false,
+    color: '#e4e4e7',
+    bg: '#27272a',
+    batchLabel,
+  };
 }
+
 export function LedgerTab({
   canUseLedger,
   onOpenPlans,
@@ -72,6 +133,7 @@ export function LedgerTab({
   closedCycles = [],
   recentTickets,
   drawnNumbersMap,
+  lotomaniaDrawnMap = {},
   matrixByContest,
   cycleGoalInput,
   setCycleGoalInput,
@@ -80,9 +142,9 @@ export function LedgerTab({
   onDeleteTicket,
   onDeleteContestTickets,
 }: LedgerTabProps) {
-  const [expandedContest, setExpandedContest] = useState<number | null>(null);
+  const [expandedContestKey, setExpandedContestKey] = useState<string | null>(null);
   const [expandedSubGroupKey, setExpandedSubGroupKey] = useState<string | null>(null);
-  const [confirmDeleteContest, setConfirmDeleteContest] = useState<number | null>(null);
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [goalText, setGoalText] = useState(String(cycleGoalInput));
   const [goalSavedFeedback, setGoalSavedFeedback] = useState(false);
   const [showSavesModal, setShowSavesModal] = useState(false);
@@ -90,7 +152,6 @@ export function LedgerTab({
   useEffect(() => {
     setGoalText(String(cycleGoalInput));
   }, [cycleGoalInput]);
-
   if (!canUseLedger) {
     return (
       <div
@@ -109,11 +170,8 @@ export function LedgerTab({
           🔒 Livro-Caixa & Planejamento de Ciclo
         </strong>
         <p style={{ margin: 0, fontSize: '0.82rem', color: '#d4d4d8', lineHeight: 1.5 }}>
-          O salvamento automático de jogos, conferência histórica por concurso, matriz de acertos e gestão financeira de ciclo são recursos exclusivos a partir do <strong>Plano Mensal</strong>.
+          O salvamento automático de jogos (Lotofácil & Lotomania), conferência histórica por concurso, matriz de acertos e gestão financeira de ciclo são recursos exclusivos a partir do <strong>Plano Mensal</strong>.
         </p>
-        <div style={{ padding: '0.65rem', borderRadius: '0.6rem', backgroundColor: '#faf5ff', border: '1px solid #d8b4fe', fontSize: '0.76rem', color: '#581c87' }}>
-          💡 Nos planos <strong>Gratuito</strong> e <strong>Semanal</strong>, você pode conferir seus jogos manualmente usando o botão <strong>✅ Conferir</strong> na aba <strong>Gerador</strong>.
-        </div>
         <button
           type="button"
           onClick={onOpenPlans}
@@ -141,15 +199,30 @@ export function LedgerTab({
   const contestsPlayed = Number(activeCycle?.contests_played || 0);
   const targetContests = Number(activeCycle?.target_contests || cycleGoalInput || 24);
 
-  const groupedMap = new Map<number, TicketItem[]>();
+  // Separa os grupos principais por Concurso + Modalidade (para não misturar Lotofácil #3007 com Lotomania #3007)
+  const groupedMap = new Map<
+    string,
+    { groupKey: string; contestNum: number; isLotomania: boolean; tickets: TicketItem[] }
+  >();
   for (const t of recentTickets) {
-    const list = groupedMap.get(t.target_contest) || [];
-    list.push(t);
-    groupedMap.set(t.target_contest, list);
+    const isLm = String(t.mode || '').includes('lotomania') || t.numbers.length === 50;
+    const gKey = `${t.target_contest}::${isLm ? 'LM' : 'LF'}`;
+    const existing = groupedMap.get(gKey);
+    if (existing) {
+      existing.tickets.push(t);
+    } else {
+      groupedMap.set(gKey, {
+        groupKey: gKey,
+        contestNum: t.target_contest,
+        isLotomania: isLm,
+        tickets: [t],
+      });
+    }
   }
-  const contestGroups = Array.from(groupedMap.entries()).sort(
-    ([contestA], [contestB]) => contestB - contestA
+  const contestGroups = Array.from(groupedMap.values()).sort(
+    (a, b) => b.contestNum - a.contestNum
   );
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
       <div
@@ -174,7 +247,6 @@ export function LedgerTab({
             <button
               type="button"
               onClick={() => setShowSavesModal(!showSavesModal)}
-              title="Ver histórico de ciclos concluídos"
               style={{
                 padding: '0.24rem 0.55rem',
                 borderRadius: '999px',
@@ -215,10 +287,9 @@ export function LedgerTab({
                 ✕
               </button>
             </div>
-
             {closedCycles.length === 0 ? (
               <span style={{ fontSize: '0.74rem', color: '#a1a1aa' }}>
-                Nenhum ciclo encerrado ainda. Ao clicar em <strong>Encerrar Ciclo Atual</strong>, o resumo completo fica arquivado aqui.
+                Nenhum ciclo encerrado ainda.
               </span>
             ) : (
               <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
@@ -226,9 +297,6 @@ export function LedgerTab({
                   const cInv = Number(c.total_invested || 0);
                   const cWon = Number(c.total_won || 0);
                   const cNet = cWon - cInv;
-                  const cDate = c.created_at
-                    ? new Date(c.created_at).toLocaleDateString('pt-BR')
-                    : '';
                   return (
                     <div
                       key={c.id}
@@ -238,38 +306,9 @@ export function LedgerTab({
                         backgroundColor: '#120d18',
                         border: '1px solid #3b1747',
                         fontSize: '0.72rem',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '0.3rem',
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <strong style={{ color: '#f0abfc' }}>
-                          🏁 Ciclo #{c.cycle_number} {c.start_contest ? `(Início #${c.start_contest})` : ''}
-                        </strong>
-                        <span style={{ color: '#a1a1aa', fontSize: '0.66rem' }}>
-                          {c.contests_played}/{c.target_contests} conc. {cDate ? `• ${cDate}` : ''}
-                        </span>
-                      </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem', textAlign: 'center', marginTop: '0.15rem' }}>
-                        <div style={{ padding: '0.3rem', borderRadius: '0.35rem', backgroundColor: '#fef2f2', color: '#dc2626', fontWeight: 700 }}>
-                          Inv: {formatBRL(cInv)}
-                        </div>
-                        <div style={{ padding: '0.3rem', borderRadius: '0.35rem', backgroundColor: '#f0fdf4', color: '#16a34a', fontWeight: 700 }}>
-                          Prêm: {formatBRL(cWon)}
-                        </div>
-                        <div
-                          style={{
-                            padding: '0.3rem',
-                            borderRadius: '0.35rem',
-                            backgroundColor: cNet >= 0 ? '#fefce8' : '#fff1f2',
-                            color: cNet >= 0 ? '#ca8a04' : '#e11d48',
-                            fontWeight: 800,
-                          }}
-                        >
-                          Saldo: {formatBRL(cNet)}
-                        </div>
-                      </div>
+                      <strong style={{ color: '#f0abfc' }}>🏁 Ciclo #{c.cycle_number}</strong> • Inv: {formatBRL(cInv)} | Prêm: {formatBRL(cWon)} | Saldo: {formatBRL(cNet)}
                     </div>
                   );
                 })}
@@ -277,6 +316,7 @@ export function LedgerTab({
             )}
           </div>
         )}
+
         <div
           style={{
             display: 'flex',
@@ -289,9 +329,7 @@ export function LedgerTab({
             border: '1px solid #3b1747',
           }}
         >
-          <label style={{ fontSize: '0.8rem', color: '#e4e4e7' }}>
-            Alterar alvo do ciclo:
-          </label>
+          <label style={{ fontSize: '0.8rem', color: '#e4e4e7' }}>Alterar alvo do ciclo:</label>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <input
               type="text"
@@ -300,9 +338,7 @@ export function LedgerTab({
               onChange={(e) => {
                 const digits = e.target.value.replace(/\D/g, '');
                 setGoalText(digits);
-                if (digits !== '') {
-                  setCycleGoalInput(Math.min(200, Math.max(1, Number(digits))));
-                }
+                if (digits !== '') setCycleGoalInput(Math.min(200, Math.max(1, Number(digits))));
               }}
               onBlur={() => {
                 const valid = Math.min(200, Math.max(1, Number(goalText) || 24));
@@ -352,21 +388,19 @@ export function LedgerTab({
 
         {goalSavedFeedback && (
           <div style={{ textAlign: 'right', fontSize: '0.72rem', color: '#86efac', fontWeight: 700 }}>
-            ✅ Alvo atualizado para {targetContests} concursos (histórico preservado)!
+            ✅ Alvo atualizado para {targetContests} concursos!
           </div>
         )}
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.45rem', textAlign: 'center' }}>
           <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#fef2f2', border: '1px solid #fca5a5' }}>
-            <span style={{ display: 'block', fontSize: '0.68rem', color: '#991b1b', fontWeight: 700 }}>Investido</span>
+            <span style={{ display: 'block', fontSize: '0.68rem', color: '#991b1b', fontWeight: 700 }}>Investido (Geral)</span>
             <strong style={{ fontSize: '0.86rem', color: '#dc2626' }}>{formatBRL(invested)}</strong>
           </div>
-
           <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#f0fdf4', border: '1px solid #86efac' }}>
-            <span style={{ display: 'block', fontSize: '0.68rem', color: '#166534', fontWeight: 700 }}>Prêmios</span>
+            <span style={{ display: 'block', fontSize: '0.68rem', color: '#166534', fontWeight: 700 }}>Prêmios (Geral)</span>
             <strong style={{ fontSize: '0.86rem', color: '#16a34a' }}>{formatBRL(won)}</strong>
           </div>
-
           <div
             style={{
               padding: '0.55rem',
@@ -412,12 +446,12 @@ export function LedgerTab({
 
         {contestGroups.length === 0 ? (
           <div style={{ padding: '1rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem', color: '#d4d4d8', textAlign: 'center' }}>
-            Nenhum bilhete salvo ainda. Gere seus jogos na aba <strong>Gerador</strong>, descarte os que não quiser e clique em <strong>Salvar no Caixa</strong>.
+            Nenhum bilhete salvo ainda. Gere seus jogos na aba <strong>Gerador</strong> (Lotofácil ou Lotomania) e clique em <strong>Salvar no Caixa</strong>.
           </div>
         ) : (
-          contestGroups.map(([contestNum, ticketsInContest]) => {
-            const isOpen = expandedContest === contestNum;
-            const drawn = drawnNumbersMap[contestNum];
+          contestGroups.map(({ groupKey, contestNum, isLotomania, tickets: ticketsInContest }) => {
+            const isOpen = expandedContestKey === groupKey;
+            const drawn = isLotomania ? lotomaniaDrawnMap[contestNum] : drawnNumbersMap[contestNum];
             const drawnSet = drawn ? new Set(drawn) : null;
             const anyChecked = ticketsInContest.some((t) => t.is_checked);
             const totalPrizeContest = ticketsInContest.reduce(
@@ -429,40 +463,53 @@ export function LedgerTab({
               0
             );
 
-            const subGroupsMap = new Map<string, { idKey: string; modeKey: string; matrix: number[]; tickets: TicketItem[] }>();
+            // Agrupa por (modeKey + assinatura da matriz) para NUNCA misturar cliques/lotes diferentes
+            const subGroupsMap = new Map<
+              string,
+              { idKey: string; modeKey: string; matrix: number[]; tickets: TicketItem[] }
+            >();
             for (const t of ticketsInContest) {
               const modeKey = t.mode || 'custom_lab';
               const savedMat =
-                Array.isArray(t.fixed_numbers) && t.fixed_numbers.length >= 17
+                Array.isArray(t.fixed_numbers) && t.fixed_numbers.length >= 15
                   ? [...t.fixed_numbers].sort((a, b) => a - b)
-                  : matrixByContest[contestNum] || [];
-              const subKey = `${contestNum}::${modeKey}`;
+                  : !isLotomania
+                  ? matrixByContest[contestNum] || []
+                  : [];
+              const matSig = savedMat.length > 0 ? savedMat.join('-') : 'no_mat';
+              const subKey = `${groupKey}::${modeKey}::${matSig}`;
               const existing = subGroupsMap.get(subKey);
               if (existing) {
                 existing.tickets.push(t);
-                if (existing.matrix.length === 0 && savedMat.length > 0) {
-                  existing.matrix = savedMat;
-                }
               } else {
-                subGroupsMap.set(subKey, { idKey: subKey, modeKey, matrix: savedMat, tickets: [t] });
+                subGroupsMap.set(subKey, {
+                  idKey: subKey,
+                  modeKey,
+                  matrix: savedMat,
+                  tickets: [t],
+                });
               }
             }
             const subGroups = Array.from(subGroupsMap.values());
 
             return (
               <div
-                key={contestNum}
+                key={groupKey}
                 style={{
                   borderRadius: '0.75rem',
                   backgroundColor: '#120d18',
-                  border: isOpen ? '1.5px solid #930089' : '1px solid #d8b4fe',
+                  border: isOpen
+                    ? isLotomania
+                      ? '1.5px solid #ea580c'
+                      : '1.5px solid #930089'
+                    : '1px solid #d8b4fe',
                   overflow: 'hidden',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.75rem 0.85rem', gap: '0.4rem' }}>
                   <button
                     type="button"
-                    onClick={() => setExpandedContest(isOpen ? null : contestNum)}
+                    onClick={() => setExpandedContestKey(isOpen ? null : groupKey)}
                     style={{
                       flex: 1,
                       background: 'none',
@@ -473,10 +520,24 @@ export function LedgerTab({
                       padding: 0,
                     }}
                   >
-                    <strong style={{ fontSize: '0.9rem', color: '#f0abfc', display: 'block' }}>
-                      Concurso #{contestNum} • {ticketsInContest.length} bilhete(s)
-                    </strong>
-                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: anyChecked ? '#86efac' : '#facc15' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      <span
+                        style={{
+                          padding: '0.12rem 0.45rem',
+                          borderRadius: '999px',
+                          fontSize: '0.64rem',
+                          fontWeight: 900,
+                          backgroundColor: isLotomania ? '#ea580c' : '#930089',
+                          color: '#ffffff',
+                        }}
+                      >
+                        {isLotomania ? '🟠 LOTOMANIA' : '🟣 LOTOFÁCIL'}
+                      </span>
+                      <strong style={{ fontSize: '0.9rem', color: isLotomania ? '#c2410c' : '#6b21a8' }}>
+                        Concurso #{contestNum} • {ticketsInContest.length} bilhete(s)
+                      </strong>
+                    </div>
+                    <span style={{ display: 'block', marginTop: '0.2rem', fontSize: '0.72rem', fontWeight: 700, color: anyChecked ? '#15803d' : '#b45309' }}>
                       {anyChecked
                         ? `✅ Conferido • Melhor: ${maxHits} pts • Prêmio: ${formatBRL(totalPrizeContest)}`
                         : '⏳ Aguardando resultado oficial'}
@@ -484,14 +545,14 @@ export function LedgerTab({
                   </button>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
-                    {confirmDeleteContest === contestNum ? (
+                    {confirmDeleteKey === groupKey ? (
                       <>
                         <button
                           type="button"
                           disabled={updatingCycle}
                           onClick={async () => {
                             await onDeleteContestTickets(contestNum);
-                            setConfirmDeleteContest(null);
+                            setConfirmDeleteKey(null);
                           }}
                           style={{ padding: '0.25rem 0.45rem', borderRadius: '0.35rem', border: 'none', backgroundColor: '#dc2626', color: '#fff', fontSize: '0.66rem', fontWeight: 800, cursor: 'pointer' }}
                         >
@@ -499,7 +560,7 @@ export function LedgerTab({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setConfirmDeleteContest(null)}
+                          onClick={() => setConfirmDeleteKey(null)}
                           style={{ padding: '0.25rem 0.4rem', borderRadius: '0.35rem', border: '1px solid #d4d4d8', backgroundColor: '#fff', color: '#52525b', fontSize: '0.66rem', fontWeight: 700, cursor: 'pointer' }}
                         >
                           Não
@@ -508,23 +569,23 @@ export function LedgerTab({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => setConfirmDeleteContest(contestNum)}
-                        title="Excluir todos os bilhetes deste concurso"
+                        onClick={() => setConfirmDeleteKey(groupKey)}
                         style={{ padding: '0.25rem 0.45rem', borderRadius: '0.35rem', border: '1px solid #fca5a5', backgroundColor: '#fef2f2', color: '#b91c1c', fontSize: '0.66rem', fontWeight: 800, cursor: 'pointer' }}
                       >
-                        🗑️ Excluir Todos
+                        🗑️ Excluir
                       </button>
                     )}
 
                     <button
                       type="button"
-                      onClick={() => setExpandedContest(isOpen ? null : contestNum)}
+                      onClick={() => setExpandedContestKey(isOpen ? null : groupKey)}
                       style={{ background: 'none', border: 'none', fontSize: '0.76rem', color: '#e879f9', fontWeight: 800, cursor: 'pointer', padding: '0.2rem' }}
                     >
                       {isOpen ? '▲' : '▼'}
                     </button>
                   </div>
                 </div>
+
                 {isOpen && (
                   <div style={{ padding: '0 0.85rem 0.85rem 0.85rem', borderTop: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem', paddingTop: '0.75rem' }}>
                     {drawn && (
@@ -534,17 +595,23 @@ export function LedgerTab({
                       </div>
                     )}
 
-                    {subGroups.map((sg) => {
+                    {subGroups.map((sg, sgIdx) => {
                       const isSubOpen = expandedSubGroupKey === sg.idKey;
-                      const modeInfo = getModeDisplay(sg.modeKey);
+                      const modeInfo = getModeDisplay(sg.modeKey, sg.tickets[0]?.numbers.length);
+                      const targetMax = modeInfo.isLotomania ? 20 : 15;
                       const matHits =
                         drawnSet && sg.matrix.length > 0
                           ? sg.matrix.filter((n) => drawnSet.has(n)).length
                           : null;
 
                       const sgChecked = sg.tickets.some((t) => t.is_checked);
+                      const minWinPts = modeInfo.isLotomania ? 15 : 11;
                       const sgWinningCount = sg.tickets.filter(
-                        (t) => t.is_checked && (Number(t.hits || 0) >= 11 || Number(t.prize_won || 0) > 0)
+                        (t) =>
+                          t.is_checked &&
+                          (Number(t.hits || 0) >= minWinPts ||
+                            (modeInfo.isLotomania && Number(t.hits || 0) === 0) ||
+                            Number(t.prize_won || 0) > 0)
                       ).length;
                       const sgMaxHits = sg.tickets.reduce(
                         (best, t) => Math.max(best, Number(t.hits || 0)),
@@ -594,32 +661,33 @@ export function LedgerTab({
                                     fontWeight: 800,
                                   }}
                                 >
-                                  {modeInfo.badge} • {sg.tickets.length} jogo(s)
+                                  Grupo #{sgIdx + 1} • {modeInfo.badge} • {sg.tickets.length} jogo(s)
                                 </span>
                                 {matHits !== null && (
                                   <span style={{ backgroundColor: '#dcfce7', border: '1px solid #86efac', color: '#15803d', padding: '0.12rem 0.45rem', borderRadius: '999px', fontSize: '0.65rem', fontWeight: 800 }}>
-                                    Matriz: {matHits}/15
+                                    Matriz: {matHits}/{targetMax}
                                   </span>
                                 )}
                               </div>
 
-                              <span style={{ fontSize: '0.7rem', fontWeight: 700, color: sgChecked ? '#86efac' : '#facc15' }}>
+                              <span style={{ fontSize: '0.7rem', fontWeight: 700, color: sgChecked ? '#15803d' : '#b45309' }}>
                                 {sgChecked
                                   ? `✅ ${sgWinningCount}/${sg.tickets.length} premiado(s) • Melhor: ${sgMaxHits} pts • Parcial: ${formatBRL(sgPrize)}`
                                   : `⏳ ${sg.tickets.length} bilhete(s) aguardando resultado`}
                               </span>
                             </div>
 
-                            <span style={{ fontSize: '0.74rem', color: '#d8b4fe', fontWeight: 800, flexShrink: 0 }}>
+                            <span style={{ fontSize: '0.74rem', color: '#6b21a8', fontWeight: 800, flexShrink: 0 }}>
                               {isSubOpen ? '▲' : '▼'}
                             </span>
                           </button>
+
                           {isSubOpen && (
                             <div style={{ padding: '0 0.72rem 0.72rem 0.72rem', borderTop: '1px solid #2e1538', display: 'flex', flexDirection: 'column', gap: '0.5rem', paddingTop: '0.6rem' }}>
                               {sg.matrix.length > 0 && (
                                 <div style={{ padding: '0.5rem', borderRadius: '0.5rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.72rem', display: 'flex', flexDirection: 'column', gap: '0.32rem' }}>
-                                  <strong style={{ color: '#d8b4fe', fontSize: '0.7rem' }}>
-                                    🧬 Matriz deste grupo ({sg.matrix.length} dez.):
+                                  <strong style={{ color: '#6b21a8', fontSize: '0.7rem' }}>
+                                    🧬 Matriz Exclusiva deste Grupo ({sg.matrix.length} dez.):
                                   </strong>
                                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.22rem' }}>
                                     {sg.matrix.map((num) => {
@@ -645,66 +713,70 @@ export function LedgerTab({
                                 </div>
                               )}
 
-                              {sg.tickets.map((t, idx) => (
-                                <div key={t.id} style={{ padding: '0.6rem', borderRadius: '0.5rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.76rem', display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <strong style={{ color: '#f0abfc', fontSize: '0.8rem', fontWeight: 800 }}>
-                                      🎟️ Cartão #{pad2(idx + 1)} ({t.numbers.length} dez.)
-                                    </strong>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                                      {t.is_checked ? (
-                                        <span
-                                          style={{
-                                            padding: '0.2rem 0.5rem',
-                                            borderRadius: '0.35rem',
-                                            fontWeight: 800,
-                                            fontSize: '0.72rem',
-                                            backgroundColor: (t.hits || 0) >= 11 ? '#dcfce7' : '#fee2e2',
-                                            border: (t.hits || 0) >= 11 ? '1px solid #16a34a' : '1px solid #fca5a5',
-                                            color: (t.hits || 0) >= 11 ? '#15803d' : '#b91c1c',
-                                          }}
+                              {sg.tickets.map((t, idx) => {
+                                const isWin =
+                                  (t.hits || 0) >= minWinPts ||
+                                  (modeInfo.isLotomania && t.is_checked && (t.hits || 0) === 0);
+                                return (
+                                  <div key={t.id} style={{ padding: '0.6rem', borderRadius: '0.5rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.76rem', display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                      <strong style={{ color: modeInfo.isLotomania ? '#c2410c' : '#6b21a8', fontSize: '0.8rem', fontWeight: 800 }}>
+                                        🎟️ Cartão #{pad2(idx + 1)} ({t.numbers.length} dez.)
+                                      </strong>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                        {t.is_checked ? (
+                                          <span
+                                            style={{
+                                              padding: '0.2rem 0.5rem',
+                                              borderRadius: '0.35rem',
+                                              fontWeight: 800,
+                                              fontSize: '0.72rem',
+                                              backgroundColor: isWin ? '#dcfce7' : '#fee2e2',
+                                              border: isWin ? '1px solid #16a34a' : '1px solid #fca5a5',
+                                              color: isWin ? '#15803d' : '#b91c1c',
+                                            }}
+                                          >
+                                            {t.hits ?? 0} pts • {formatBRL(Number(t.prize_won || 0))}
+                                          </span>
+                                        ) : (
+                                          <span style={{ color: '#b45309', fontSize: '0.72rem', fontWeight: 700 }}>
+                                            ⏳ Pendente
+                                          </span>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => onDeleteTicket(t.id)}
+                                          style={{ background: 'none', border: '1px solid #fca5a5', borderRadius: '0.3rem', padding: '0.12rem 0.4rem', color: '#b91c1c', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
                                         >
-                                          {t.hits ?? 0} pts • {formatBRL(Number(t.prize_won || 0))}
-                                        </span>
-                                      ) : (
-                                        <span style={{ color: '#facc15', fontSize: '0.72rem', fontWeight: 700 }}>
-                                          ⏳ Pendente
-                                        </span>
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={() => onDeleteTicket(t.id)}
-                                        title="Excluir este bilhete"
-                                        style={{ background: 'none', border: '1px solid #fca5a5', borderRadius: '0.3rem', padding: '0.12rem 0.4rem', color: '#fca5a5', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
-                                      >
-                                        ✕
-                                      </button>
+                                          ✕
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
+                                      {t.numbers.map((num) => {
+                                        const hit = drawnSet?.has(num);
+                                        return (
+                                          <span
+                                            key={num}
+                                            style={{
+                                              padding: '0.15rem 0.38rem',
+                                              borderRadius: '0.3rem',
+                                              fontSize: '0.72rem',
+                                              fontWeight: 700,
+                                              backgroundColor: hit ? '#16a34a' : '#ffffff',
+                                              border: hit ? '1px solid #15803d' : '1px solid #d8b4fe',
+                                              color: hit ? '#ffffff' : '#6b21a8',
+                                            }}
+                                          >
+                                            {pad2(num)}
+                                          </span>
+                                        );
+                                      })}
                                     </div>
                                   </div>
-
-                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-                                    {t.numbers.map((num) => {
-                                      const hit = drawnSet?.has(num);
-                                      return (
-                                        <span
-                                          key={num}
-                                          style={{
-                                            padding: '0.15rem 0.38rem',
-                                            borderRadius: '0.3rem',
-                                            fontSize: '0.72rem',
-                                            fontWeight: 700,
-                                            backgroundColor: hit ? '#16a34a' : '#ffffff',
-                                            border: hit ? '1px solid #15803d' : '1px solid #d8b4fe',
-                                            color: hit ? '#ffffff' : '#6b21a8',
-                                          }}
-                                        >
-                                          {pad2(num)}
-                                        </span>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           )}
                         </div>

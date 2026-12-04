@@ -63,12 +63,9 @@ export async function POST(request: Request) {
       }));
 
       const targetConcurso = drawsDesc[0].concurso + 1;
-      const planTier =
-        isAdmin || plan.id === 'anual' || plan.id === 'trimestral'
-          ? 'PRO_MULTI'
-          : plan.id === 'semestral' || plan.id === 'mensal'
-          ? 'PRO_MULTI'
-          : 'ESSENCIAL';
+         const planTier =
+     isAdmin || plan.allowLotomaniaEngine ? 'PRO_MULTI' : 'ESSENCIAL';
+
 
       const routed = routeLotomaniaGeneration({
         drawsDesc,

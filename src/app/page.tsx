@@ -672,8 +672,71 @@ export default function LotoEngineApp() {
           </>
         )}
 
-        {tab === 'gerador' && (
+       {tab === 'gerador' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            {/* SELETOR DE MODALIDADE (LOTOFÁCIL v5.9-APEX vs LOTOMANIA v1.8 JACKPOT) */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '0.5rem',
+                padding: '0.35rem',
+                borderRadius: '0.85rem',
+                backgroundColor: '#120d18',
+                border: '1.5px solid #930089',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setSelectedModality('lotofacil')}
+                style={{
+                  padding: '0.65rem 0.5rem',
+                  borderRadius: '0.65rem',
+                  border: selectedModality === 'lotofacil' ? '2px solid #facc15' : '1px solid transparent',
+                  background:
+                    selectedModality === 'lotofacil'
+                      ? 'linear-gradient(135deg, #6b21a8 0%, #930089 100%)'
+                      : 'transparent',
+                  color: selectedModality === 'lotofacil' ? '#ffffff' : '#6b21a8',
+                  fontSize: '0.8rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                🟣 LOTOFÁCIL (v5.9)
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedModality('lotomania')}
+                style={{
+                  padding: '0.65rem 0.5rem',
+                  borderRadius: '0.65rem',
+                  border: selectedModality === 'lotomania' ? '2px solid #fde047' : '1px solid transparent',
+                  background:
+                    selectedModality === 'lotomania'
+                      ? 'linear-gradient(135deg, #c2410c 0%, #ea580c 100%)'
+                      : 'transparent',
+                  color: selectedModality === 'lotomania' ? '#ffffff' : '#c2410c',
+                  fontSize: '0.8rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                🟠 LOTOMANIA (v1.8)
+              </button>
+            </div>
+
+            {selectedModality === 'lotomania' && userId && (
+              <LotomaniaPanel
+                userId={userId}
+                isProOrAdmin={Boolean(isAdmin || currentPlan?.allowLotomaniaEngine)}
+                onOpenPlanModal={() => setShowPlanModal(true)}
+              />
+            )}
+
+            {selectedModality === 'lotofacil' && (
+              <>
+
             {isFreePlan && (
               <div style={{ padding: '0.75rem 0.85rem', borderRadius: '0.75rem', backgroundColor: '#fefce8', border: '1.5px solid #facc15', fontSize: '0.76rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
                 <span style={{ color: '#854d0e', fontWeight: 700 }}>
@@ -1115,8 +1178,11 @@ export default function LotoEngineApp() {
                 })()}
               </div>
             )}
+                       </>
+            )}
           </div>
         )}
+
 
         {tab === 'caixa' && (
           <LedgerTab

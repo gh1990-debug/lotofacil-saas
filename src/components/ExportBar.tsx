@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { formatBRL, TICKET_SIZE_METRICS } from '@/lib/config/plans';
 import { FastVolanteModal } from './FastVolanteModal';
+import { CaixaAutoFillModal } from './CaixaAutoFillModal';
 
 interface ExportBarProps {
   tickets: number[][];
@@ -37,6 +38,7 @@ export function ExportBar({
 }: ExportBarProps) {
   const [statusToast, setStatusToast] = useState('');
   const [volanteOpen, setVolanteOpen] = useState(false);
+  const [caixaOpen, setCaixaOpen] = useState(false);
 
   if (!tickets || tickets.length === 0) return null;
 
@@ -56,14 +58,12 @@ export function ExportBar({
     setTimeout(() => setStatusToast(''), 3500);
   }
 
-  // 1. Copiar Limpo (apenas dezenas linha por linha)
   function handleCopyClean() {
     const cleanText = tickets.map((t) => t.map(pad2).join(' ')).join('\n');
     navigator.clipboard.writeText(cleanText);
     showToast('✅ Dezenas copiadas (formato limpo linha por linha)!');
   }
 
-  // 2. Compartilhar no WhatsApp (Compatível com PWA Mobile, iOS, Android e Desktop)
   async function handleWhatsAppShare() {
     const engineTitle =
       resolvedModality === 'lotomania'
@@ -108,7 +108,6 @@ export function ExportBar({
     showToast('📲 Abrindo WhatsApp (mensagem também copiada)...');
   }
 
-  // 3. Baixar Arquivo .TXT
   function handleDownloadTxt() {
     const engineTitle =
       resolvedModality === 'lotomania'
@@ -137,7 +136,6 @@ export function ExportBar({
     showToast(`📄 Arquivo LotoEngine_Concurso_${targetContest}.txt baixado!`);
   }
 
-  // 4. Exportar Planilha .CSV (Excel / Google Sheets)
   function handleDownloadCsv() {
     const lastSet = new Set(lastDrawNumbers);
     const dezHeaders = Array.from({ length: ticketSize }, (_, i) => `Dezena_${pad2(i + 1)}`);
@@ -168,7 +166,6 @@ export function ExportBar({
     showToast(`📊 Planilha LotoEngine_Concurso_${targetContest}.csv baixada!`);
   }
 
-  // 5. Gerar PDF Imprimível com Layout de Volante Físico (5x5 ou 10x10)
   function handlePrintPdf() {
     const printWin = window.open('', '_blank', 'width=900,height=700');
     if (!printWin) {
@@ -245,7 +242,6 @@ export function ExportBar({
     `);
     printWin.document.close();
   }
-
   return (
     <div
       style={{
@@ -263,6 +259,7 @@ export function ExportBar({
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          flexWrap: 'wrap',
           gap: '0.4rem',
           fontSize: '0.74rem',
         }}
@@ -270,12 +267,28 @@ export function ExportBar({
         <strong style={{ color: '#f0abfc' }}>
           📤 Exportar / Marcar ({tickets.length} bilhete{tickets.length > 1 ? 's' : ''})
         </strong>
-        <div style={{ display: 'flex', gap: '0.4rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+          <button
+            type="button"
+            onClick={() => setCaixaOpen(true)}
+            style={{
+              padding: '0.32rem 0.6rem',
+              borderRadius: '0.45rem',
+              border: '1px solid #38bdf8',
+              backgroundColor: '#0c4a6e',
+              color: '#bae6fd',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            🚀 Enviar CAIXA
+          </button>
           <button
             type="button"
             onClick={() => setVolanteOpen(true)}
             style={{
-              padding: '0.32rem 0.65rem',
+              padding: '0.32rem 0.6rem',
               borderRadius: '0.45rem',
               border: '1px solid #f59e0b',
               backgroundColor: '#78350f',
@@ -292,7 +305,7 @@ export function ExportBar({
             disabled={savingSelected}
             onClick={onSaveSelected}
             style={{
-              padding: '0.32rem 0.65rem',
+              padding: '0.32rem 0.6rem',
               borderRadius: '0.45rem',
               border: 'none',
               backgroundColor: '#16a34a',
@@ -410,6 +423,13 @@ export function ExportBar({
         tickets={tickets}
         fixedNumbers={fixedNumbers}
         mirrorIndices={mirrorIndices}
+      />
+
+      <CaixaAutoFillModal
+        isOpen={caixaOpen}
+        onClose={() => setCaixaOpen(false)}
+        tickets={tickets}
+        modality={resolvedModality}
       />
     </div>
   );

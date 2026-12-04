@@ -9,12 +9,16 @@ export async function POST(request: Request) {
     const targetContest = Number(body.targetContest || 0);
     const strategyMode: string = body.strategyMode || 'custom_lab';
     const ticketsText: string = body.ticketsText || '';
-        const matrixNumbers: number[] = Array.isArray(body.matrixNumbers)
+    const isLotomania = strategyMode.toLowerCase().includes('lotomania');
+
+    const matrixNumbers: number[] = Array.isArray(body.matrixNumbers)
       ? Array.from(
           new Set<number>(
             (body.matrixNumbers as unknown[])
               .map(Number)
-              .filter((n) => Number.isFinite(n) && n >= 1 && n <= 25)
+              .filter((n) =>
+                Number.isFinite(n) && (isLotomania ? n >= 0 && n <= 99 : n >= 1 && n <= 25)
+              )
           )
         ).sort((a, b) => a - b)
       : [];
@@ -42,21 +46,31 @@ export async function POST(request: Request) {
         new Set(
           (line.match(/\d+/g) || [])
             .map(Number)
-            .filter((n) => n >= 1 && n <= 25)
+            .filter((n) => (isLotomania ? n >= 0 && n <= 99 : n >= 1 && n <= 25))
         )
       ).sort((a, b) => a - b);
 
-      if (nums.length >= 15 && nums.length <= 20) {
+      if (isLotomania) {
+        if (nums.length === 50) {
+          parsedTickets.push(nums);
+        }
+      } else if (nums.length >= 15 && nums.length <= 20) {
         parsedTickets.push(nums);
       }
     }
 
     if (parsedTickets.length === 0) {
       return NextResponse.json(
-        { success: false, error: 'Nenhum bilhete válido (15 a 20 dezenas) encontrado.' },
+        {
+          success: false,
+          error: isLotomania
+            ? 'Nenhum bilhete válido da Lotomania (50 dezenas) encontrado.'
+            : 'Nenhum bilhete válido (15 a 20 dezenas) encontrado.',
+        },
         { status: 400 }
       );
     }
+
     const supabase = createAdminClient();
 
     const [{ data: profile }, { data: settings }] = await Promise.all([
@@ -86,19 +100,32 @@ export async function POST(request: Request) {
       );
     }
 
-    const maxTicketSize = isAdmin ? 20 : currentPlan.maxTicketSize;
-    const baseBetCost = Number(settings?.base_bet_cost ?? settings?.ticket_cost ?? 3.5);
-
-    const oversized = parsedTickets.find((t) => t.length > maxTicketSize);
-    if (oversized) {
+    if (isLotomania && !isAdmin && !currentPlan.allowLotomaniaEngine) {
       return NextResponse.json(
         {
           success: false,
-          error: `Seu plano atual permite salvar bilhetes de até ${maxTicketSize} dezenas.`,
+          error: 'Salvar bilhetes da Lotomania é exclusivo a partir do Plano Mensal.',
         },
         { status: 403 }
       );
     }
+
+    if (!isLotomania) {
+      const maxTicketSize = isAdmin ? 20 : currentPlan.maxTicketSize;
+      const oversized = parsedTickets.find((t) => t.length > maxTicketSize);
+      if (oversized) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Seu plano atual permite salvar bilhetes de até ${maxTicketSize} dezenas.`,
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    const baseBetCost = Number(settings?.base_bet_cost ?? settings?.ticket_cost ?? 3.5);
+    const lotomaniaBetCost = 3.0;
 
     // Trava Anti-Duplicidade: verifica todos os jogos já salvos neste concurso
     const { data: existingTickets } = await supabase
@@ -140,6 +167,7 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
     let { data: activeCycle } = await supabase
       .from('user_cycles')
       .select('id')
@@ -183,28 +211,44 @@ export async function POST(request: Request) {
       activeCycle = createdCycle;
     }
 
-    const { data: existingDraw } = await supabase
-      .from('draws')
-      .select('numbers, prize_14_value, prize_15_value')
-      .eq('contest_number', targetContest)
-      .maybeSingle();
+    const existingDraw = isLotomania
+      ? (
+          await supabase
+            .from('draws_lotomania')
+            .select('numbers')
+            .eq('contest_number', targetContest)
+            .maybeSingle()
+        ).data
+      : (
+          await supabase
+            .from('draws')
+            .select('numbers, prize_14_value, prize_15_value')
+            .eq('contest_number', targetContest)
+            .maybeSingle()
+        ).data;
 
     const rowsToInsert = uniqueTicketsToSave.map((nums) => {
-      const combosCount = TICKET_SIZE_METRICS[nums.length]?.combos ?? 1;
-      const cost = Number((combosCount * baseBetCost).toFixed(2));
+      const cost = isLotomania
+        ? lotomaniaBetCost
+        : Number(((TICKET_SIZE_METRICS[nums.length]?.combos ?? 1) * baseBetCost).toFixed(2));
+
       let isChecked = false;
       let hits: number | null = null;
       let prizeWon = 0;
 
       if (existingDraw && Array.isArray(existingDraw.numbers)) {
         isChecked = true;
-        const drawnSet = new Set(existingDraw.numbers);
+        const drawnSet = new Set(existingDraw.numbers.map(Number));
         hits = nums.filter((n) => drawnSet.has(n)).length;
-        if (hits === 11) prizeWon = Number(settings?.prize_11 ?? 7);
-        else if (hits === 12) prizeWon = Number(settings?.prize_12 ?? 14);
-        else if (hits === 13) prizeWon = Number(settings?.prize_13 ?? 35);
-        else if (hits === 14) prizeWon = Number(existingDraw.prize_14_value ?? 0);
-        else if (hits === 15) prizeWon = Number(existingDraw.prize_15_value ?? 0);
+
+        if (!isLotomania) {
+          const lfDraw = existingDraw as { prize_14_value?: number; prize_15_value?: number };
+          if (hits === 11) prizeWon = Number(settings?.prize_11 ?? 7);
+          else if (hits === 12) prizeWon = Number(settings?.prize_12 ?? 14);
+          else if (hits === 13) prizeWon = Number(settings?.prize_13 ?? 35);
+          else if (hits === 14) prizeWon = Number(lfDraw.prize_14_value ?? 0);
+          else if (hits === 15) prizeWon = Number(lfDraw.prize_15_value ?? 0);
+        }
       }
 
       return {
@@ -234,14 +278,14 @@ export async function POST(request: Request) {
 
     const { data: cycleTickets } = await supabase
       .from('generated_tickets')
-      .select('target_contest, cost, bet_cost, prize_won')
+      .select('target_contest, bet_cost, prize_won')
       .eq('cycle_id', activeCycle.id);
 
     let syncedInvested = 0;
     let syncedWon = 0;
     const distinctContests = new Set<number>();
     for (const t of cycleTickets || []) {
-      syncedInvested += Number(t.cost ?? t.bet_cost ?? 0);
+      syncedInvested += Number(t.bet_cost ?? 0);
       syncedWon += Number(t.prize_won ?? 0);
       if (t.target_contest) distinctContests.add(Number(t.target_contest));
     }

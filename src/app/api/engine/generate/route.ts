@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById } from '@/lib/config/plans';
-import { routeLotofacilGeneration } from '@/lib/lotofacil-engine/engine-router';
+import { runLotofacilEngine } from '@/lib/lotofacil-engine';
 import { routeLotomaniaGeneration } from '@/lib/lotomania-engine/engine-router';
-import { HistoricalDraw } from '@/lib/lotofacil-engine/types';
+import { EngineMode, HistoricalDraw } from '@/lib/lotofacil-engine/types';
 import { DrawLM } from '@/lib/lotomania-engine/core-lm';
 
 export async function POST(request: Request) {
@@ -29,9 +29,6 @@ export async function POST(request: Request) {
     const isAdmin = Boolean(profile?.is_admin);
     const plan = getPlanById(profile?.plan_id);
 
-    // =========================================================================
-    // ROTA 1: LOTOMANIA ENGINE v1.8 JACKPOT SUITE
-    // =========================================================================
     if (modality === 'lotomania') {
       if (!isAdmin && !plan.allowLotomaniaEngine) {
         return NextResponse.json(
@@ -113,10 +110,6 @@ export async function POST(request: Request) {
         })),
       });
     }
-
-    // =========================================================================
-    // ROTA 2: LOTOFÁCIL ENGINE v5.9-APEX SELF-HEALING (CAPTURA UNIVERSAL DE PARÂMETROS)
-    // =========================================================================
     if (!isAdmin && plan.id === 'free') {
       return NextResponse.json(
         { success: false, error: 'Assine um plano para gerar bilhetes.' },
@@ -124,7 +117,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Lê qualquer nome de parâmetro que o frontend possa enviar
     const rawTicketSize = Number(
       body.ticketSize ?? body.dezenas ?? body.size ?? body.ticket_size ?? 15
     );
@@ -142,8 +134,11 @@ export async function POST(request: Request) {
     const maxAllowed = isAdmin ? 50 : plan.maxTicketsPerBatch || 20;
     const quantity = Math.min(maxAllowed, Math.max(1, Number.isNaN(rawQuantity) ? 10 : rawQuantity));
 
-    const requestedMode =
-      body.mode || body.engineMode || body.strategy || 'auto';
+    const rawMode = String(body.mode || body.engineMode || body.strategy || 'v4_1_elastic_full');
+    const validModes: EngineMode[] = ['v4_1_elastic_full', 'v4_1_pure', 'custom_lab', 'sniper_15'];
+    const mode: EngineMode = validModes.includes(rawMode as EngineMode)
+      ? (rawMode as EngineMode)
+      : 'v4_1_elastic_full';
 
     const fixedNumbers: number[] = Array.isArray(body.fixedNumbers)
       ? body.fixedNumbers.map(Number)
@@ -178,14 +173,14 @@ export async function POST(request: Request) {
 
     const targetContestNumber = drawsDesc[0].contestNumber + 1;
 
-    const result = routeLotofacilGeneration({
+    const result = runLotofacilEngine({
       drawsDesc,
-      requestedMode,
+      mode,
       ticketSize,
       ticketCount: quantity,
       fixedNumbers,
       excludedNumbers,
-      userSeed: Number(body.variationSeed || body.seed || Date.now()),
+      variationSeed: Number(body.variationSeed || body.seed || Date.now()),
       diversifyBolao: Boolean(body.diversifyBolao),
     });
 

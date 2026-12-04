@@ -485,7 +485,7 @@ export default function LotoEngineApp() {
   const canUseLedger = isAdmin || currentPlan.allowLedgerAndCycle;
   const canDiversifyBolao = isAdmin || currentPlan.allowBolaoDiversify;
   const elasticUnlocked = isAdmin || currentPlan.allowElasticEngine;
-  const sniperUnlocked = isAdmin || currentPlan.id === 'annual';
+  const sniperUnlocked = isAdmin || currentPlan.allowSniperEngine;
   const maxPerClick = isAdmin ? 100 : Math.max(1, currentPlan.maxTicketsPerClick);
   const maxTicketSize = isAdmin ? 20 : currentPlan.maxTicketSize;
 

@@ -59,3 +59,26 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }
+
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const contestNumber = Number(searchParams.get('contest') || 0);
+    if (!contestNumber) {
+      return NextResponse.json({ success: false, error: 'Concurso inválido.' }, { status: 400 });
+    }
+    const supabase = createAdminClient();
+    const { error } = await supabase
+      .from('draws')
+      .delete()
+      .eq('contest_number', contestNumber);
+
+    if (error) {
+      return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+    }
+    return NextResponse.json({ success: true });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Erro ao excluir concurso Lotofácil.';
+    return NextResponse.json({ success: false, error: msg }, { status: 500 });
+  }
+}

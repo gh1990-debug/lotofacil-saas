@@ -173,7 +173,7 @@ export async function POST(request: Request) {
 
     const targetContestNumber = drawsDesc[0].contestNumber + 1;
 
-    const result = runLotofacilEngine({
+    const result = runLotoEngineV5({
       drawsDesc,
       mode,
       ticketSize,

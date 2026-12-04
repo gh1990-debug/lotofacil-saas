@@ -215,3 +215,49 @@ button[style*='background-color: rgb(30, 27, 75)'] {
 .btn-aura-cruzeiro strong {
   color: #ffffff !important;
 }
+/* =========================================================
+   LAYOUT COCKPIT ESPAÇOSO PARA COMPUTADOR (DESKTOP >= 1024px)
+   ========================================================= */
+@media (min-width: 1024px) {
+  /* Expande a largura máxima do container principal de celular para tela larga */
+  main,
+  div[style*='max-width: 480px'],
+  div[style*='max-width: 520px'],
+  div[style*='max-width: 600px'] {
+    max-width: 1320px !important;
+    width: 94% !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    padding-left: 24px !important;
+    padding-right: 24px !important;
+  }
+
+  /* Deixa os cartões mais espaçosos e confortáveis no monitor */
+  div[style*='background-color: #120d18'],
+  div[style*='background-color: rgb(18, 13, 24)'] {
+    padding: 20px 24px !important;
+    border-radius: 18px !important;
+  }
+
+  /* Aumenta levemente a tipografia e botões no computador */
+  body {
+    font-size: 15px !important;
+  }
+
+  button {
+    font-size: 13.5px !important;
+    padding-top: 10px !important;
+    padding-bottom: 10px !important;
+  }
+
+  /* Barra de navegação inferior vira barra flutuante elegante e espaçosa no PC */
+  nav[style*='position: fixed'] {
+    max-width: 780px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    bottom: 16px !important;
+    border-radius: 18px !important;
+    border: 1px solid #c084fc !important;
+    box-shadow: 0 12px 32px rgba(107, 33, 168, 0.18) !important;
+  }
+}

@@ -162,13 +162,14 @@ export async function POST(request: Request) {
       );
     }
 
-     const drawsDesc: HistoricalDraw[] = lfRows.map((r) => ({
+      const drawsDesc: HistoricalDraw[] = lfRows.map((r) => ({
    contest_number: Number(r.contest_number),
    draw_date: String(r.draw_date || ''),
    numbers: Array.isArray(r.numbers) ? r.numbers.map(Number) : [],
  }));
 
  const targetContestNumber = drawsDesc[0].contest_number + 1;
+
 
 
     const result = runLotoEngineV5({

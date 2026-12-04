@@ -191,18 +191,23 @@ export function DrawsTab({
     setRows((prev) => [...prev, { id: Date.now(), contest: nextContestNum, numbersText: '' }]);
   }
 
-  function updateRow(id: number, field: 'contest' | 'numbersText', value: string) {
+    function updateRow(id: number, field: 'contest' | 'numbersText', value: string) {
     let finalValue = value;
-    const expectedDigits = manualModality === 'lotomania' ? 40 : 30;
     if (field === 'numbersText') {
       const onlyDigits = value.replace(/\D/g, '');
-      if (!/[\s,;.\-/|]/.test(value.trim()) && onlyDigits.length === expectedDigits) {
+      const hasLineBreakOrPunct = /[\n\r,;.\-/|]/.test(value);
+      const isPastedAllTogether = !/\s/.test(value.trim()) && onlyDigits.length >= 4;
+
+      if (hasLineBreakOrPunct || isPastedAllTogether) {
         const pairs = onlyDigits.match(/.{1,2}/g);
-        if (pairs) finalValue = pairs.join(' ');
+        if (pairs) {
+          finalValue = pairs.join(' ');
+        }
       }
     }
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, [field]: finalValue } : r)));
   }
+
 
   async function saveAllDraws(e: React.FormEvent) {
     e.preventDefault();
@@ -624,11 +629,82 @@ export function DrawsTab({
                           {count}/{reqCount}
                         </span>
                       </div>
-                      <input type="number" placeholder="Concurso..." value={row.contest} onChange={(e) => updateRow(row.id, 'contest', e.target.value)} style={{ width: '100%', padding: '0.6rem', borderRadius: '0.5rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', boxSizing: 'border-box' }} />
-                      <textarea rows={2} placeholder={`Cole as ${reqCount} dezenas...`} value={row.numbersText} onChange={(e) => updateRow(row.id, 'numbersText', e.target.value)} style={{ width: '100%', padding: '0.6rem', borderRadius: '0.5rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', boxSizing: 'border-box' }} />
+                                          <input
+                        type="number"
+                        placeholder="Concurso..."
+                        value={row.contest}
+                        onChange={(e) => updateRow(row.id, 'contest', e.target.value)}
+                        style={{
+                          width: '100%',
+                          padding: '0.6rem',
+                          borderRadius: '0.5rem',
+                          border: '1px solid #3b1747',
+                          backgroundColor: '#09060d',
+                          color: '#fff',
+                          boxSizing: 'border-box',
+                        }}
+                      />
+                      <textarea
+                        rows={2}
+                        placeholder={`Cole ou digite as ${reqCount} dezenas (ex: 010203... ou 01 02 03...)`}
+                        value={row.numbersText}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const onlyDigits = raw.replace(/\D/g, '');
+                          const shouldFormat =
+                            /[\n\r,;.\-/|]/.test(raw) ||
+                            (!/\s/.test(raw.trim()) && onlyDigits.length >= 4);
+                          const formatted = shouldFormat
+                            ? (onlyDigits.match(/.{1,2}/g) || []).join(' ')
+                            : raw;
+                          updateRow(row.id, 'numbersText', formatted);
+                        }}
+                        style={{
+                          width: '100%',
+                          padding: '0.6rem',
+                          borderRadius: '0.5rem',
+                          border: '1px solid #3b1747',
+                          backgroundColor: '#09060d',
+                          color: '#fff',
+                          fontFamily: 'monospace',
+                          fontSize: '0.88rem',
+                          letterSpacing: '0.04em',
+                          whiteSpace: 'normal',
+                          boxSizing: 'border-box',
+                        }}
+                      />
+                      {count > 0 && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            gap: '0.3rem',
+                            marginTop: '0.2rem',
+                          }}
+                        >
+                          {parseSmartNumbers(row.numbersText, manualModality).map((num) => (
+                            <span
+                              key={num}
+                              style={{
+                                padding: '0.22rem 0.48rem',
+                                borderRadius: '0.35rem',
+                                backgroundColor:
+                                  manualModality === 'lotomania' ? '#ea580c' : '#930089',
+                                color: '#ffffff',
+                                fontSize: '0.76rem',
+                                fontWeight: 800,
+                                fontFamily: 'monospace',
+                              }}
+                            >
+                              {pad2(num)}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
+
                 <button type="button" onClick={addRow} style={{ width: '100%', padding: '0.8rem', backgroundColor: '#1d1129', color: '#f0abfc', border: '1px dashed #930089', borderRadius: '0.75rem', fontWeight: 'bold' }}>➕ Adicionar outro concurso</button>
                 <button type="submit" disabled={importing} style={{ width: '100%', padding: '0.9rem', backgroundColor: manualModality === 'lotomania' ? '#ea580c' : '#16a34a', color: '#fff', border: 'none', borderRadius: '0.75rem', fontWeight: 'bold' }}>
                   {importing ? 'Gravando...' : `💾 Salvar ${rows.length} Concurso(s) (${manualModality === 'lotomania' ? 'Lotomania' : 'Lotofácil'})`}

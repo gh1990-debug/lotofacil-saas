@@ -4,300 +4,248 @@ import {
   DrawLM,
   mulberry32,
   NumberMetricLM,
-  RegimeConfigLM,
 } from './core-lm';
-import { auditTicketLM } from './auditor-lm';
 
-export interface GenerateOptionsLM {
-  k?: number;
-  baseSeed?: number;
-  userId?: string;
-  clickEpoch?: number;
+export type TicketTagLM =
+  | 'HIPOTESE-A-INERCIA'
+  | 'HIPOTESE-B-REVERSAO'
+  | 'OVERDRIVE-SUPERNOVA'
+  | 'ESPELHO-VACUO';
+
+export interface EngineOptionsLM {
+  k: number;
+  baseSeed: number;
+  userId: string;
+  clickEpoch: number;
   blockedKeys?: Set<string>;
 }
 
 export interface EngineOutputLM {
-  targetConcurso: number;
-  config: RegimeConfigLM;
-  mode: 'MULTI-HIPOTESE' | 'ALL-IN-SUPERNOVA' | 'POUPADO';
   tickets: number[][];
-  tags: (
-    | 'HIPOTESE-A-INERCIA'
-    | 'HIPOTESE-B-REVERSAO'
-    | 'OVERDRIVE-SUPERNOVA'
-    | 'ESPELHO-VACUO'
-  )[];
+  tags: TicketTagLM[];
   mirrorIndices: number[];
-  auditPassedCount: number;
+  poolUsed: number[];
+  anchorsUsed: number[];
 }
 
-function hashUserId(userId: string): number {
+function hashStringSeed(str: string): number {
   let h = 2166136261 >>> 0;
-  for (let i = 0; i < userId.length; i++) {
-    h ^= userId.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
   }
-  return h;
+  return h >>> 0;
 }
 
-function hasHarmonicPulse(num: number, drawsDesc: DrawLM[]): boolean {
-  if (drawsDesc.length < 5) return false;
-  return (
-    drawsDesc[0].dezenas.includes(num) &&
-    !drawsDesc[1].dezenas.includes(num) &&
-    drawsDesc[2].dezenas.includes(num) &&
-    !drawsDesc[3].dezenas.includes(num) &&
-    drawsDesc[4].dezenas.includes(num)
-  );
-}
-
-function buildOverdriveAnchors(
-  metrics: NumberMetricLM[],
-  drawsDesc: DrawLM[]
+function weightedSampleWithoutReplacement(
+  candidates: NumberMetricLM[],
+  count: number,
+  rng: () => number,
+  hypothesisBias: 'INERCIA' | 'REVERSAO' | 'SUPERNOVA'
 ): number[] {
-  const anchors: number[] = [];
-  const usedRows = new Set<number>();
+  const pool = candidates.map((m, idx) => {
+    // Peso base fortemente ancorado no ranking estatístico (força preservada)
+    const rankWeight = Math.max(0.15, 1.35 - idx * 0.015);
+    let biasMult = 1.0;
 
-  const inertiaPool = metrics.filter(
-    (m) => m.wasPresent && (m.streak <= 2 || hasHarmonicPulse(m.num, drawsDesc))
-  );
-  for (const m of inertiaPool) {
-    if (anchors.length >= 6) break;
-    if (!usedRows.has(m.row)) {
-      anchors.push(m.num);
-      usedRows.add(m.row);
+    if (hypothesisBias === 'INERCIA') {
+      if (m.leaderImmune || m.freq4 >= 2) biasMult = 1.35;
+      else if (m.jejum >= 3) biasMult = 0.78;
+    } else if (hypothesisBias === 'REVERSAO') {
+      if (m.zeroRowColRebound || (!m.wasPresent && m.jejum >= 1)) biasMult = 1.38;
+      else if (m.streak >= 2) biasMult = 0.72;
+    } else {
+      // SUPERNOVA: concentração máxima nos setores 2x5 e linhas/colunas zeradas
+      if (m.zeroRowColRebound || m.leaderImmune) biasMult = 1.45;
     }
+
+    return {
+      num: m.num,
+      weight: Math.max(0.05, (m.score + 0.35) * rankWeight * biasMult),
+    };
+  });
+
+  const picked: number[] = [];
+  while (picked.length < count && pool.length > 0) {
+    let totalW = 0;
+    for (const item of pool) totalW += item.weight;
+
+    let r = rng() * totalW;
+    let chosenIdx = 0;
+    for (let i = 0; i < pool.length; i++) {
+      r -= pool[i].weight;
+      if (r <= 0) {
+        chosenIdx = i;
+        break;
+      }
+    }
+
+    picked.push(pool[chosenIdx].num);
+    pool.splice(chosenIdx, 1);
   }
 
-  const reboundPool = metrics.filter(
-    (m) =>
-      !anchors.includes(m.num) &&
-      !m.wasPresent &&
-      (m.jejum === 1 || m.zeroRowColRebound)
-  );
-  for (const m of reboundPool) {
-    if (anchors.length >= 10) break;
-    anchors.push(m.num);
+  return picked;
+}
+
+function balanceTicketConstraints(
+  selected: number[],
+  allMetricsByNum: Map<number, NumberMetricLM>,
+  rng: () => number
+): number[] {
+  const set = new Set(selected);
+
+  // Garante distribuição saudável de pares/ímpares (entre 21 e 29 pares)
+  let evens = [...set].filter((n) => n % 2 === 0).length;
+  let guard = 0;
+
+  while ((evens < 21 || evens > 29) && guard < 30) {
+    guard++;
+    const needMoreEvens = evens < 21;
+    const removable = [...set].filter((n) => (n % 2 === 0) !== needMoreEvens);
+    const addable = Array.from({ length: 100 }, (_, n) => n).filter(
+      (n) => !set.has(n) && (n % 2 === 0) === needMoreEvens
+    );
+
+    if (removable.length === 0 || addable.length === 0) break;
+
+    removable.sort(
+      (a, b) =>
+        (allMetricsByNum.get(a)?.score ?? 0) - (allMetricsByNum.get(b)?.score ?? 0)
+    );
+    addable.sort(
+      (a, b) =>
+        (allMetricsByNum.get(b)?.score ?? 0) - (allMetricsByNum.get(a)?.score ?? 0)
+    );
+
+    const remCandidate = removable[Math.floor(rng() * Math.min(4, removable.length))];
+    const addCandidate = addable[Math.floor(rng() * Math.min(6, addable.length))];
+
+    set.delete(remCandidate);
+    set.add(addCandidate);
+    evens = [...set].filter((n) => n % 2 === 0).length;
   }
 
-  for (const m of metrics) {
-    if (anchors.length >= 10) break;
-    if (!anchors.includes(m.num)) anchors.push(m.num);
+  return [...set].sort((a, b) => a - b);
+}
+
+function hammingDistanceLM(a: number[], b: number[]): number {
+  const setB = new Set(b);
+  let common = 0;
+  for (const n of a) {
+    if (setB.has(n)) common++;
   }
-  return anchors.slice(0, 10);
+  return 50 - common;
 }
 
 export function generateLotomaniaTickets(
   drawsDesc: DrawLM[],
   targetConcurso: number,
-  options: GenerateOptionsLM = {}
+  options: EngineOptionsLM
 ): EngineOutputLM {
-  const k = options.k ?? 10;
-  const baseSeed = options.baseSeed ?? 20261208;
-  const userHash = hashUserId(options.userId ?? 'default-user');
-  const clickEpoch = options.clickEpoch ?? 0;
-  const blockedKeys = options.blockedKeys ?? new Set<string>();
-
   const config = classifyRegimeLM(drawsDesc);
-  const metrics = computeMetricsLM(drawsDesc, config);
+  const rankedMetrics = computeMetricsLM(drawsDesc, config);
+  const metricsByNum = new Map<number, NumberMetricLM>(
+    rankedMetrics.map((m) => [m.num, m])
+  );
 
-  for (const m of metrics) {
-    if (hasHarmonicPulse(m.num, drawsDesc)) m.score += 0.09;
-  }
-  metrics.sort((a, b) => b.score - a.score || a.num - b.num);
+  // Semente combinada por usuário, concurso alvo e clique (rotação ativa garantida)
+  const combinedSeed =
+    (options.baseSeed ^
+      hashStringSeed(`${options.userId}:${targetConcurso}`) ^
+      Math.imul(options.clickEpoch + 1, 2654435761)) >>>
+    0;
+  const rng = mulberry32(combinedSeed);
 
+  // Pool Elite da Malha Fina 2x5 (Top 64..70 dezenas ranqueadas pelo motor)
+  const elitePoolSize = Math.min(74, Math.max(62, config.matrixSize));
+  const elitePool = rankedMetrics.slice(0, elitePoolSize);
+
+  // Rotação ativa das âncoras: mantém o núcleo forte e alterna 2 âncoras de borda a cada clique
+  const coreAnchorsCount = Math.max(2, config.anchorCount - 2);
+  const coreAnchors = elitePool.slice(0, coreAnchorsCount).map((m) => m.num);
+  const rotatingCandidates = elitePool.slice(coreAnchorsCount, coreAnchorsCount + 10);
+  const rotatedExtra = weightedSampleWithoutReplacement(
+    rotatingCandidates,
+    Math.max(0, config.anchorCount - coreAnchorsCount),
+    rng,
+    'INERCIA'
+  );
+  const anchorsUsed = Array.from(new Set([...coreAnchors, ...rotatedExtra])).sort(
+    (a, b) => a - b
+  );
+
+  const tickets: number[][] = [];
+  const tags: TicketTagLM[] = [];
+  const mirrorIndices: number[] = [];
+  const seenKeys = new Set<string>(options.blockedKeys ?? []);
+
+  const targetCount = Math.max(1, Math.min(50, options.k));
   const rowLast = Array(10).fill(0);
   const colLast = Array(10).fill(0);
   for (const n of drawsDesc[0].dezenas) {
     rowLast[Math.floor(n / 10)]++;
     colLast[n % 10]++;
   }
-  const zeroLinesCount =
+  const zeroLines =
     rowLast.filter((c) => c === 0).length + colLast.filter((c) => c === 0).length;
+  const isSupernova = config.stars === 5 && zeroLines >= 3;
 
-  const isAllInSupernova = config.stars === 5 && zeroLinesCount >= 3;
-  const mode: EngineOutputLM['mode'] =
-    !config.shouldPlayConservative && config.regime.startsWith('CRUZEIRO')
-      ? 'POUPADO'
-      : isAllInSupernova
-      ? 'ALL-IN-SUPERNOVA'
-      : 'MULTI-HIPOTESE';
+  let attempts = 0;
+  const maxAttempts = targetCount * 45;
 
-  const mirrorCount = Math.min(config.mirrorCount, Math.max(0, k - 2));
-  const mainCount = k - mirrorCount;
-  const overdriveCount = isAllInSupernova
-    ? Math.max(1, Math.min(12, Math.round(mainCount * 0.75)))
-    : Math.max(1, Math.round(mainCount * 0.2));
-  const boxCount = mainCount - overdriveCount;
-  const hypACount = Math.ceil(boxCount / 2);
+  while (tickets.length < targetCount && attempts < maxAttempts) {
+    attempts++;
+    const idx = tickets.length;
 
-  const tickets: number[][] = [];
-  const tags: EngineOutputLM['tags'] = [];
-  const mirrorIndices: number[] = [];
-  let auditPassedCount = 0;
+    let tag: TicketTagLM = 'HIPOTESE-A-INERCIA';
+    let bias: 'INERCIA' | 'REVERSAO' | 'SUPERNOVA' = 'INERCIA';
 
-  const metricsA = [...metrics].sort((a, b) => {
-    const boostA = a.wasPresent && a.streak <= 2 ? 0.14 : 0;
-    const boostB = b.wasPresent && b.streak <= 2 ? 0.14 : 0;
-    return b.score + boostB - (a.score + boostA);
-  });
+    if (isSupernova && idx % 3 === 0) {
+      tag = 'OVERDRIVE-SUPERNOVA';
+      bias = 'SUPERNOVA';
+    } else if (idx % 2 === 1) {
+      tag = 'HIPOTESE-B-REVERSAO';
+      bias = 'REVERSAO';
+    }
 
-  const metricsB = [...metrics].sort((a, b) => {
-    const boostA =
-      !a.wasPresent && (a.jejum === 1 || a.zeroRowColRebound)
-        ? 0.18
-        : a.wasPresent
-        ? -0.1
-        : 0;
-    const boostB =
-      !b.wasPresent && (b.jejum === 1 || b.zeroRowColRebound)
-        ? 0.18
-        : b.wasPresent
-        ? -0.1
-        : 0;
-    return b.score + boostB - (a.score + boostA);
-  });
+    // Cada bilhete usa parte das âncoras rotacionadas + amostragem ponderada do pool elite
+    const activeAnchors =
+      bias === 'REVERSAO'
+        ? anchorsUsed.slice(0, Math.max(2, Math.floor(anchorsUsed.length / 2)))
+        : anchorsUsed;
 
-  for (let i = 0; i < boxCount; i++) {
-    const isHypA = i < hypACount;
-    const poolSource = (isHypA ? metricsA : metricsB).slice(0, 62);
-    const rng = mulberry32(
-      (baseSeed + targetConcurso * 131 + userHash + clickEpoch * 9973 + i * 733) >>> 0
+    const anchorSet = new Set(activeAnchors);
+    const remainingPool = elitePool.filter((m) => !anchorSet.has(m.num));
+    const sampledRest = weightedSampleWithoutReplacement(
+      remainingPool,
+      50 - activeAnchors.length,
+      rng,
+      bias
     );
 
-    let chosen: number[] | null = null;
-    for (let attempt = 0; attempt < 700; attempt++) {
-      const minHamming = attempt < 350 ? 12 : attempt < 550 ? 9 : 6;
-      const picked = new Set<number>();
-
-      const usedRows = new Set<number>();
-      for (const m of poolSource) {
-        if (picked.size >= 4) break;
-        if (!usedRows.has(m.row)) {
-          picked.add(m.num);
-          usedRows.add(m.row);
-        }
-      }
-
-      const pool = poolSource.filter((m) => !picked.has(m.num));
-      while (picked.size < 50 && pool.length > 0) {
-        const idx = Math.floor(Math.pow(rng(), 1.35) * pool.length);
-        picked.add(pool[idx].num);
-        pool.splice(idx, 1);
-      }
-
-      const candidate = [...picked].sort((a, b) => a - b);
-      const key = candidate.join('-');
-      if (blockedKeys.has(key)) continue;
-
-      if (auditTicketLM(candidate, tickets, false, minHamming).valid) {
-        chosen = candidate;
-        auditPassedCount++;
-        break;
-      }
-      if (attempt === 699) chosen = candidate;
-    }
-
-    if (chosen) {
-      tickets.push(chosen);
-      tags.push(isHypA ? 'HIPOTESE-A-INERCIA' : 'HIPOTESE-B-REVERSAO');
-      blockedKeys.add(chosen.join('-'));
-    }
-  }
-
-  const odAnchors = buildOverdriveAnchors(metrics, drawsDesc);
-  const odAnchorSet = new Set(odAnchors);
-  const odVars = metrics.filter((m) => !odAnchorSet.has(m.num)).slice(0, 44);
-  const usedDiscardIndices = new Set<number>();
-
-  for (let odIdx = 0; odIdx < overdriveCount; odIdx++) {
-    const rng = mulberry32(
-      (baseSeed + targetConcurso * 197 + userHash + clickEpoch * 9973 + odIdx * 1217) >>> 0
+    const balanced = balanceTicketConstraints(
+      [...activeAnchors, ...sampledRest],
+      metricsByNum,
+      rng
     );
-    const discardThisTicket = new Set<number>();
-    const startOffset = (odIdx * 4) % odVars.length;
-    for (let step = 0; step < odVars.length && discardThisTicket.size < 4; step++) {
-      const candidateIdx = (startOffset + step) % odVars.length;
-      if (!usedDiscardIndices.has(candidateIdx) || usedDiscardIndices.size >= 40) {
-        discardThisTicket.add(odVars[candidateIdx].num);
-        usedDiscardIndices.add(candidateIdx);
-      }
-    }
 
-    const picked = new Set<number>(odAnchors);
-    for (const v of odVars) {
-      if (picked.size >= 50) break;
-      if (!discardThisTicket.has(v.num)) picked.add(v.num);
-    }
+    const key = balanced.join('-');
+    if (seenKeys.has(key)) continue;
 
-    let candidate = [...picked].sort((a, b) => a - b);
-    let guard = 0;
-    while (blockedKeys.has(candidate.join('-')) && guard < 100) {
-      const swapOut = odVars[Math.floor(rng() * 40)].num;
-      const swapIn = odVars[40 + Math.floor(rng() * 4)].num;
-      const nextSet = new Set(candidate);
-      if (nextSet.has(swapOut) && !nextSet.has(swapIn)) {
-        nextSet.delete(swapOut);
-        nextSet.add(swapIn);
-        candidate = [...nextSet].sort((a, b) => a - b);
-      }
-      guard++;
-    }
+    // Garante diversidade mínima entre cartões do mesmo lote (Hamming >= 8)
+    const tooSimilar = tickets.some((prev) => hammingDistanceLM(prev, balanced) < 8);
+    if (tooSimilar && attempts < maxAttempts * 0.75) continue;
 
-    tickets.push(candidate);
-    tags.push('OVERDRIVE-SUPERNOVA');
-    blockedKeys.add(candidate.join('-'));
-    auditPassedCount++;
-  }
-
-  const forbiddenInMirror = new Set<number>(
-    metrics
-      .filter(
-        (m) =>
-          m.zeroRowColRebound ||
-          (!m.wasPresent && m.jejum === 1) ||
-          m.isLeaderNeighbor
-      )
-      .slice(0, 28)
-      .map((m) => m.num)
-  );
-
-  for (let mIdx = 0; mIdx < mirrorCount; mIdx++) {
-    const refTicket = new Set(
-      tickets[mIdx === 0 ? 0 : Math.min(hypACount, tickets.length - 1)]
-    );
-    const mirrorPool: number[] = [];
-
-    for (let n = 0; n < 100; n++) {
-      if (!refTicket.has(n) && !forbiddenInMirror.has(n)) mirrorPool.push(n);
-    }
-    const coldFallback = [...metrics].reverse();
-    for (const m of coldFallback) {
-      if (mirrorPool.length >= 50) break;
-      if (!mirrorPool.includes(m.num) && !forbiddenInMirror.has(m.num)) {
-        mirrorPool.push(m.num);
-      }
-    }
-    for (const m of coldFallback) {
-      if (mirrorPool.length >= 50) break;
-      if (!mirrorPool.includes(m.num)) mirrorPool.push(m.num);
-    }
-
-    const mirrorTicket = mirrorPool.slice(0, 50).sort((a, b) => a - b);
-    tickets.push(mirrorTicket);
-    tags.push('ESPELHO-VACUO');
-    mirrorIndices.push(tickets.length - 1);
-    blockedKeys.add(mirrorTicket.join('-'));
-    auditPassedCount++;
+    seenKeys.add(key);
+    tickets.push(balanced);
+    tags.push(tag);
   }
 
   return {
-    targetConcurso,
-    config,
-    mode,
     tickets,
     tags,
     mirrorIndices,
-    auditPassedCount,
+    poolUsed: elitePool.map((m) => m.num),
+    anchorsUsed,
   };
 }

@@ -6,6 +6,54 @@ import { routeLotomaniaGeneration } from '@/lib/lotomania-engine/engine-router';
 import { EngineMode, HistoricalDraw } from '@/lib/lotofacil-engine/types';
 import { DrawLM } from '@/lib/lotomania-engine/core-lm';
 
+export async function GET() {
+  try {
+    const supabase = createAdminClient();
+    const { data: lmRows } = await supabase
+      .from('draws_lotomania')
+      .select('contest_number, draw_date, numbers')
+      .order('contest_number', { ascending: false })
+      .limit(10);
+
+    if (!lmRows || lmRows.length < 3) {
+      return NextResponse.json({
+        success: true,
+        regime: 'TRANSIÇÃO-TÉRMICA',
+        stars: 3,
+        targetContestNumber: 1,
+      });
+    }
+
+    const drawsDesc: DrawLM[] = lmRows.map((r) => ({
+      concurso: Number(r.contest_number),
+      data: String(r.draw_date || ''),
+      dezenas: Array.isArray(r.numbers) ? r.numbers.map(Number) : [],
+    }));
+
+    const routed = routeLotomaniaGeneration({
+      drawsDesc,
+      targetConcurso: drawsDesc[0].concurso + 1,
+      userId: 'preview',
+      plan: 'PRO_MULTI',
+      customTicketCount: 1,
+    });
+
+    return NextResponse.json({
+      success: true,
+      regime: routed.regime,
+      stars: routed.stars,
+      targetContestNumber: drawsDesc[0].concurso + 1,
+    });
+  } catch {
+    return NextResponse.json({
+      success: true,
+      regime: 'TRANSIÇÃO-TÉRMICA',
+      stars: 3,
+      targetContestNumber: 1,
+    });
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
@@ -19,23 +67,22 @@ export async function POST(request: Request) {
       );
     }
 
-     const supabase = createAdminClient();
- const { data: profile } = await supabase
-   .from('profiles')
-   .select('plan_tier, is_admin, subscription_status')
-   .eq('id', userId)
-   .maybeSingle();
+    const supabase = createAdminClient();
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('plan_tier, is_admin, subscription_status')
+      .eq('id', userId)
+      .maybeSingle();
 
- const isAdmin = Boolean(profile?.is_admin);
- const plan = getPlanById(profile?.plan_tier || 'free');
-
+    const isAdmin = Boolean(profile?.is_admin);
+    const plan = getPlanById(profile?.plan_tier || 'free');
 
     if (modality === 'lotomania') {
       if (!isAdmin && !plan.allowLotomaniaEngine) {
         return NextResponse.json(
           {
             success: false,
-            error: 'Lotomania Engine v1.8 disponível nos planos Pro e VIP.',
+            error: 'Lotomania Engine v1.8 disponível a partir do Plano Mensal.',
           },
           { status: 403 }
         );
@@ -63,7 +110,7 @@ export async function POST(request: Request) {
         dezenas: Array.isArray(r.numbers) ? r.numbers.map(Number) : [],
       }));
 
-                  const targetConcurso = drawsDesc[0].concurso + 1;
+      const targetConcurso = drawsDesc[0].concurso + 1;
       const planTier =
         isAdmin || plan.allowLotomaniaEngine ? 'PRO_MULTI' : 'ESSENCIAL';
 
@@ -73,7 +120,12 @@ export async function POST(request: Request) {
         Math.max(1, Number(body.ticketCount ?? body.quantity ?? 6))
       );
 
-      // Carrega assinaturas de bilhetes já salvos neste concurso para nunca repetir
+      // Escudo Espelho Invertido (ei) na Lotomania: automático em >= 15 cartões ou opcional para Trimestral+
+      const allowManualEi = isAdmin || Boolean(plan.allowManualMirrorEi);
+      const useMirrorShieldEi =
+        requestedLmCount >= 15 ||
+        (requestedLmCount >= 6 && requestedLmCount < 15 && allowManualEi && Boolean(body.useMirrorShieldEi));
+
       const { data: savedLmRows } = await supabase
         .from('generated_tickets')
         .select('numbers')
@@ -113,10 +165,9 @@ export async function POST(request: Request) {
         bankrollMode: body.bankrollMode || 'DYNAMIC_124',
         customTicketCount: requestedLmCount,
         includeMirrorBet: Boolean(body.includeMirrorBet),
+        useMirrorShieldEi,
         globalBlockedKeys,
       });
-
-
 
       if (!routed.allowed) {
         return NextResponse.json(
@@ -128,6 +179,7 @@ export async function POST(request: Request) {
       const tickets = routed.output?.tickets || [];
       const tags = routed.output?.tags || [];
       const mirrorSet = new Set(routed.output?.mirrorIndices || []);
+      const eiSet = new Set(routed.eiCardIndices || []);
 
       return NextResponse.json({
         success: true,
@@ -138,17 +190,20 @@ export async function POST(request: Request) {
         regime: routed.regime,
         allocatedTicketsK: routed.allocatedTicketsK,
         estimatedCostBRL: routed.estimatedCostBRL,
+        eiNumbers: routed.eiNumbers || [],
         tickets,
         detailedTickets: tickets.map((nums, idx) => ({
           index: idx + 1,
           numbers: nums,
-          tag: tags[idx] || 'MULTI-HIPOTESE',
+          tag: eiSet.has(idx) ? 'ESCUDO-ESPELHO (ei)' : tags[idx] || 'MULTI-HIPOTESE',
           isMirror: mirrorSet.has(idx),
+          isEiShield: eiSet.has(idx),
           sum: nums.reduce((a, b) => a + b, 0),
           evens: nums.filter((n) => n % 2 === 0).length,
         })),
       });
     }
+
     if (!isAdmin && plan.id === 'free') {
       return NextResponse.json(
         { success: false, error: 'Assine um plano para gerar bilhetes.' },
@@ -171,7 +226,6 @@ export async function POST(request: Request) {
         10
     );
     const maxAllowed = isAdmin ? 50 : Math.max(1, plan.maxTicketsPerClick);
-
     const quantity = Math.min(maxAllowed, Math.max(1, Number.isNaN(rawQuantity) ? 10 : rawQuantity));
 
     const rawMode = String(body.mode || body.engineMode || body.strategy || 'v4_1_elastic_full');
@@ -242,53 +296,5 @@ export async function POST(request: Request) {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Erro interno ao gerar bilhetes.';
     return NextResponse.json({ success: false, error: message }, { status: 500 });
-  }
-}
-export async function GET() {
-  try {
-    const supabase = createAdminClient();
-    const { data: lmRows } = await supabase
-      .from('draws_lotomania')
-      .select('contest_number, draw_date, numbers')
-      .order('contest_number', { ascending: false })
-      .limit(10);
-
-    if (!lmRows || lmRows.length < 3) {
-      return NextResponse.json({
-        success: true,
-        regime: 'TRANSIÇÃO-TÉRMICA',
-        stars: 3,
-        targetContestNumber: 1,
-        description: 'Aguardando histórico mínimo de 3 concursos da Lotomania.',
-      });
-    }
-
-    const drawsDesc: DrawLM[] = lmRows.map((r) => ({
-      concurso: Number(r.contest_number),
-      data: String(r.draw_date || ''),
-      dezenas: Array.isArray(r.numbers) ? r.numbers.map(Number) : [],
-    }));
-
-    const routed = routeLotomaniaGeneration({
-      drawsDesc,
-      targetConcurso: drawsDesc[0].concurso + 1,
-      userId: 'preview',
-      plan: 'PRO_MULTI',
-      customTicketCount: 1,
-    });
-
-    return NextResponse.json({
-      success: true,
-      regime: routed.regime,
-      stars: routed.stars,
-      targetContestNumber: drawsDesc[0].concurso + 1,
-    });
-  } catch {
-    return NextResponse.json({
-      success: true,
-      regime: 'TRANSIÇÃO-TÉRMICA',
-      stars: 3,
-      targetContestNumber: 1,
-    });
   }
 }

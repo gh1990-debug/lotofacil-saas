@@ -726,13 +726,45 @@ export default function LotoEngineApp() {
               </button>
             </div>
 
-            {selectedModality === 'lotomania' && userId && (
+                      {selectedModality === 'lotomania' && userId && (
               <LotomaniaPanel
                 userId={userId}
                 isProOrAdmin={Boolean(isAdmin || currentPlan?.allowLotomaniaEngine)}
                 onOpenPlanModal={() => setShowPlanModal(true)}
+                onSaveTicketsToLedger={async (lmTickets, lmContest) => {
+                  if (!canUseLedger) {
+                    setShowPlanModal(true);
+                    return;
+                  }
+                  const ticketsText = lmTickets.map((t) => t.map(pad2).join(' ')).join('\n');
+                  const tagTime = new Date().toLocaleTimeString('pt-BR', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  });
+                  const res = await fetch('/api/tickets/external', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      userId,
+                      targetContest: lmContest,
+                      strategyMode: `lotomania#Lote_${tagTime}`,
+                      ticketsText,
+                      matrixNumbers: [],
+                      cycleTargetContests: cycleGoalInput,
+                    }),
+                  });
+                  const data = await res.json();
+                  if (data.success) {
+                    await loadDashboard(userId);
+                    setTab('caixa');
+                  } else {
+                    alert(data.error || 'Erro ao salvar bilhetes da Lotomania no Livro-Caixa.');
+                  }
+                }}
               />
             )}
+
 
             {selectedModality === 'lotofacil' && (
               <>

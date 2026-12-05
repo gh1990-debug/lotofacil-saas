@@ -486,6 +486,7 @@ export default function LotoEngineApp() {
   const canDiversifyBolao = isAdmin || currentPlan.allowBolaoDiversify;
   const elasticUnlocked = isAdmin || currentPlan.allowElasticEngine;
   const sniperUnlocked = isAdmin || currentPlan.allowSniperEngine;
+  const manualMirrorUnlocked = isAdmin || currentPlan.allowManualMirrorEi;
   const maxPerClick = isAdmin ? 100 : Math.max(1, currentPlan.maxTicketsPerClick);
   const maxTicketSize = isAdmin ? 20 : currentPlan.maxTicketSize;
 
@@ -526,10 +527,10 @@ export default function LotoEngineApp() {
       ? 'Pure Supreme (Alta Recorrência)'
       : 'Laboratório Autoral';
 
-  const isMirrorOptionalRange = ticketCount >= 6 && ticketCount < 15;
+    const isMirrorOptionalRange = ticketCount >= 6 && ticketCount < 15;
   const isMirrorAutoRange = ticketCount >= 15;
   const mirrorActiveForBatch =
-    isMirrorAutoRange || (isMirrorOptionalRange && elasticUnlocked && useMirrorShield);
+    isMirrorAutoRange || (isMirrorOptionalRange && manualMirrorUnlocked && useMirrorShield);
   const mirrorRatioForPreview = mode === 'v4_1_elastic_full' ? 0.3 : 0.2;
   const mirrorProtectedCount = mirrorActiveForBatch
     ? Math.max(1, Math.floor(ticketCount * mirrorRatioForPreview))

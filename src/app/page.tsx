@@ -727,10 +727,11 @@ export default function LotoEngineApp() {
               </button>
             </div>
 
-                      {selectedModality === 'lotomania' && userId && (
+                                            {selectedModality === 'lotomania' && userId && (
               <LotomaniaPanel
                 userId={userId}
                 isProOrAdmin={Boolean(isAdmin || currentPlan?.allowLotomaniaEngine)}
+                maxTicketsPerClick={maxPerClick}
                 onOpenPlanModal={() => setShowPlanModal(true)}
                                 onSaveTicketsToLedger={async (lmTickets, lmContest) => {
                   if (!canUseLedger) {

@@ -424,7 +424,7 @@ export default function LotoEngineApp() {
         body: JSON.stringify({
           userId,
           targetContest: currentResult.analysis.targetContestNumber,
-          strategyMode: mode,
+          strategyMode: `${mode}#Lote_${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`,
           ticketsText,
           matrixNumbers: currentResult.analysis.matrix19 || [],
           cycleTargetContests: cycleGoalInput,

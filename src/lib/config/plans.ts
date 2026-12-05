@@ -30,6 +30,7 @@ export interface PlanConfig {
   allowLedgerAndCycle: boolean;
   allowBolaoDiversify: boolean;
   allowManualMirrorEi: boolean;
+  allowVipCommunity: boolean;
   initialSpotsMin: number;
   initialSpotsMax: number;
   perksSummary: string[];
@@ -37,10 +38,18 @@ export interface PlanConfig {
 }
 
 export const SUPPORT_CONTACTS = {
-  supportEmail: 'suporte@lotoengine.com.br',
-  salesEmail: 'contato@lotoengine.com.br',
+  supportEmail: 'lotoenginesupport@gmail.com',
+  salesEmail: 'lotoenginesupport@gmail.com',
   whatsappGroupUrl: 'https://whatsapp.com',
   whatsappInviteCode: '',
+};
+
+export const SOCIAL_LINKS = {
+  tiktok: 'https://tiktok.com',
+  instagram: 'https://instagram.com',
+  youtube: 'https://youtube.com',
+  kwai: 'https://kwai.com',
+  telegram: 'https://t.me',
 };
 
 export const TICKET_SIZE_METRICS: Record<
@@ -106,6 +115,7 @@ export const PLANS_LIST: PlanConfig[] = [
     allowLedgerAndCycle: false,
     allowBolaoDiversify: false,
     allowManualMirrorEi: false,
+    allowVipCommunity: false,
     initialSpotsMin: 99,
     initialSpotsMax: 99,
     perksSummary: [
@@ -139,6 +149,7 @@ export const PLANS_LIST: PlanConfig[] = [
     allowLedgerAndCycle: false,
     allowBolaoDiversify: false,
     allowManualMirrorEi: false,
+    allowVipCommunity: false,
     initialSpotsMin: 14,
     initialSpotsMax: 22,
     perksSummary: [
@@ -174,19 +185,20 @@ export const PLANS_LIST: PlanConfig[] = [
     allowLedgerAndCycle: true,
     allowBolaoDiversify: false,
     allowManualMirrorEi: false,
+    allowVipCommunity: false,
     initialSpotsMin: 10,
     initialSpotsMax: 16,
     perksSummary: [
       'Motor Elástico Full v5.9 + Pure Supreme + Repescagem Moldura',
       'Lotomania Jackpot v1.8 Liberada (Malha Fina 2×5 + Espelho)',
       'Cartões Lotofácil de 15 até 17 dezenas (até 15 por clique)',
-      'Escudo Espelho (ei) Automático em 15 cartões + Livro-Caixa',
+      'Escudo Espelho (ei) Automático em 15 cartões + Controle de Banca',
     ],
     features: [
       'Motor Elástico Full v5.9 + Pure Supreme + Repescagem Moldura',
       'Lotomania Jackpot v1.8 Liberada (Malha Fina 2×5 + Espelho)',
       'Cartões Lotofácil de 15 até 17 dezenas (até 15 por clique)',
-      'Escudo Espelho (ei) Automático em 15 cartões + Livro-Caixa',
+      'Escudo Espelho (ei) Automático em 15 cartões + Controle de Banca',
     ],
   },
   {
@@ -211,19 +223,20 @@ export const PLANS_LIST: PlanConfig[] = [
     allowLedgerAndCycle: true,
     allowBolaoDiversify: true,
     allowManualMirrorEi: true,
+    allowVipCommunity: true,
     initialSpotsMin: 7,
     initialSpotsMax: 13,
     perksSummary: [
       '🪞 Escudo Espelho Invertido (ei) Total (Opcional 6–14 + Auto ≥15)',
-      'Diversificação de Lotes Múltiplos (Bolão) + Extensão Chrome CAIXA',
+      'Diversificação de Lotes Múltiplos (Bolão) + Extensão Loterias Caixa',
       'Cartões Lotofácil de 15 até 18 dezenas (até 25 por clique)',
-      'Motor Elástico Full v5.9 + Lotomania Jackpot v1.8 + Livro-Caixa',
+      'Motor Elástico Full v5.9 + Lotomania Jackpot v1.8 + Grupo VIP',
     ],
     features: [
       '🪞 Escudo Espelho Invertido (ei) Total (Opcional 6–14 + Auto ≥15)',
-      'Diversificação de Lotes Múltiplos (Bolão) + Extensão Chrome CAIXA',
+      'Diversificação de Lotes Múltiplos (Bolão) + Extensão Loterias Caixa',
       'Cartões Lotofácil de 15 até 18 dezenas (até 25 por clique)',
-      'Motor Elástico Full v5.9 + Lotomania Jackpot v1.8 + Livro-Caixa',
+      'Motor Elástico Full v5.9 + Lotomania Jackpot v1.8 + Grupo VIP',
     ],
   },
   {
@@ -248,19 +261,20 @@ export const PLANS_LIST: PlanConfig[] = [
     allowLedgerAndCycle: true,
     allowBolaoDiversify: true,
     allowManualMirrorEi: true,
+    allowVipCommunity: true,
     initialSpotsMin: 5,
     initialSpotsMax: 9,
     perksSummary: [
       '🎯 Sniper15 v5.9-APEX (Extrator 19→15) + Escudo Espelho (ei) Total',
       '🟠 Lotomania Jackpot v1.8 Completa (Overdrive Supernova + Espelho 0 Pt)',
       'Cartões Lotofácil de 15 até 20 dezenas (até 25 por clique)',
-      'Extensão Chrome CAIXA + Diversificação de Bolão + Suporte VIP',
+      'Extensão Loterias Caixa + Diversificação de Bolão + Comunidade VIP',
     ],
     features: [
       '🎯 Sniper15 v5.9-APEX (Extrator 19→15) + Escudo Espelho (ei) Total',
       '🟠 Lotomania Jackpot v1.8 Completa (Overdrive Supernova + Espelho 0 Pt)',
       'Cartões Lotofácil de 15 até 20 dezenas (até 25 por clique)',
-      'Extensão Chrome CAIXA + Diversificação de Bolão + Suporte VIP',
+      'Extensão Loterias Caixa + Diversificação de Bolão + Comunidade VIP',
     ],
   },
 ];

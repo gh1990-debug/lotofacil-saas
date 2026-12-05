@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 export interface CaixaAutoFillModalProps {
   isOpen: boolean;
@@ -8,6 +8,10 @@ export interface CaixaAutoFillModalProps {
   tickets: number[][];
   modality: 'lotofacil' | 'lotomania';
 }
+
+const CAIXA_TARGET_URL = 'https://www.loteriasonline.caixa.gov.br/silce-web/#/home';
+const LEMUR_INTENT_URL =
+  'intent://www.loteriasonline.caixa.gov.br/silce-web/#/home#Intent;scheme=https;package=com.lemurbrowser.exts;end';
 
 const EXT_MANIFEST = JSON.stringify(
   {
@@ -17,10 +21,10 @@ const EXT_MANIFEST = JSON.stringify(
     description:
       'Preenche automaticamente bilhetes da Lotofácil e Lotomania no carrinho do Loterias Online CAIXA.',
     permissions: ['activeTab', 'scripting', 'clipboardRead'],
-    host_permissions: ['https://www.loteriasonline.caixa.gov.br/*'],
+    host_permissions: ['https://www.loteriasonline.caixa.gov.br/silce-web/#/home*'],
     action: {
       default_popup: 'popup.html',
-      default_title: 'LOTO ENGINE — Enviar para CAIXA',
+      default_title: 'LOTO ENGINE — Enviar Loterias Caixa',
     },
   },
   null,
@@ -45,9 +49,9 @@ const EXT_POPUP_HTML = `<!doctype html>
   </style>
 </head>
 <body>
-  <h1>🎯 LOTO ENGINE → CAIXA</h1>
-  <p>1. Abra a <strong>Lotofácil</strong> ou <strong>Lotomania</strong> no site Loterias Online CAIXA.<br />
-     2. Clique em <strong>Colar Jogos</strong> e depois em <strong>Enviar ao Carrinho</strong>.</p>
+  <h1>🎯 LOTO ENGINE → LOTERIAS CAIXA</h1>
+  <p>1. Entre na <strong>Lotofácil</strong> ou <strong>Lotomania</strong> no Loterias Online CAIXA.<br />
+     2. Toque em <strong>Colar Jogos</strong> e depois em <strong>Enviar ao Carrinho</strong>.</p>
   <textarea id="ticketsInput" placeholder="Cole aqui os bilhetes copiados (1 jogo por linha)..."></textarea>
   <div class="row">
     <button id="btnPaste" type="button">📋 Colar Jogos</button>
@@ -86,7 +90,7 @@ btnPaste.addEventListener('click', async () => {
     statusEl.textContent = '✅ ' + parsed.length + ' bilhete(s) válido(s) identificado(s)!';
   } catch {
     statusEl.style.color = '#fbbf24';
-    statusEl.textContent = '⚠️ Cole manualmente com Ctrl+V na caixa acima.';
+    statusEl.textContent = '⚠️ Cole manualmente na caixa acima.';
   }
 });
 
@@ -256,8 +260,16 @@ export function CaixaAutoFillModal({
   onClose,
   tickets,
 }: CaixaAutoFillModalProps) {
+  const [deviceTab, setDeviceTab] = useState<'mobile' | 'pc'>('mobile');
   const [copiedGames, setCopiedGames] = useState(false);
   const [downloadedZip, setDownloadedZip] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const isMobile = /android|iphone|ipad|ipod|mobile/i.test(window.navigator.userAgent);
+      setDeviceTab(isMobile ? 'mobile' : 'pc');
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -282,8 +294,6 @@ export function CaixaAutoFillModal({
     setTimeout(() => setDownloadedZip(false), 3000);
   };
 
-  const caixaUrl = 'https://www.loteriasonline.caixa.gov.br/silce-web/#/termos-de-uso';
-
   return (
     <div
       style={{
@@ -301,11 +311,11 @@ export function CaixaAutoFillModal({
         style={{
           width: '100%',
           maxWidth: '460px',
-          maxHeight: '88vh',
+          maxHeight: '90vh',
           overflowY: 'auto',
           borderRadius: '16px',
           backgroundColor: '#120d18',
-          border: '1px solid #6b21a8',
+          border: '1.5px solid #930089',
           padding: '16px',
           color: '#f3e8ff',
           boxShadow: '0 20px 50px rgba(0,0,0,0.85)',
@@ -321,11 +331,11 @@ export function CaixaAutoFillModal({
           }}
         >
           <div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: '#f0abfc' }}>
-              🚀 Enviar Jogos para Loterias CAIXA
+            <div style={{ fontSize: '15px', fontWeight: 900, color: '#f0abfc' }}>
+              🌐 Enviar Loterias Caixa
             </div>
             <div style={{ fontSize: '11px', color: '#a1a1aa', marginTop: '2px' }}>
-              Automação via Extensão Chrome ({tickets.length} bilhete{tickets.length > 1 ? 's' : ''})
+              Preenchimento automático ({tickets.length} bilhete{tickets.length > 1 ? 's' : ''})
             </div>
           </div>
           <button
@@ -346,104 +356,237 @@ export function CaixaAutoFillModal({
           </button>
         </div>
 
+        {/* ABAS: CELULAR | PC */}
         <div
           style={{
             marginTop: '12px',
-            backgroundColor: '#1d1129',
-            border: '1px solid #4c1d95',
-            borderRadius: '12px',
-            padding: '12px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px',
-            fontSize: '12px',
-            lineHeight: 1.45,
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '6px',
+            backgroundColor: '#09060d',
+            padding: '4px',
+            borderRadius: '10px',
+            border: '1px solid #3b1747',
           }}
         >
-          <strong style={{ color: '#f0abfc' }}>💻 Instalação Rápida no Computador (só 1 vez):</strong>
           <button
             type="button"
-            onClick={downloadExtensionZip}
+            onClick={() => setDeviceTab('mobile')}
             style={{
-              width: '100%',
-              padding: '10px',
+              padding: '8px',
               borderRadius: '8px',
-              border: '1px solid #f59e0b',
-              backgroundColor: '#78350f',
-              color: '#fde68a',
-              fontWeight: 800,
+              border: 'none',
               fontSize: '12px',
+              fontWeight: 800,
               cursor: 'pointer',
+              backgroundColor: deviceTab === 'mobile' ? '#930089' : 'transparent',
+              color: deviceTab === 'mobile' ? '#ffffff' : '#a1a1aa',
             }}
           >
-            {downloadedZip
-              ? '✅ Arquivo LotoEngine-Extensao-Caixa.zip Baixado!'
-              : '⬇️ 1. Baixar Extensão Chrome (.ZIP)'}
+            📱 Celular (Android / iOS)
           </button>
-          <div style={{ color: '#e4e4e7' }}>
-            <strong>2.</strong> Clique com o botão direito no arquivo baixado (<code style={{ color: '#fbbf24' }}>LotoEngine-Extensao-Caixa.zip</code>) e escolha <strong>Extrair Tudo</strong>. Depois abra <code style={{ color: '#fbbf24' }}>chrome://extensions</code> no Chrome, ative o <strong>Modo do Desenvolvedor</strong> (canto superior direito), clique em <strong>Carregar sem compactação</strong> e selecione a pasta extraída.
-          </div>
-
-          <div style={{ borderTop: '1px solid #3b1747', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <strong style={{ color: '#4ade80' }}>🎯 Enviar Seus Jogos Agora:</strong>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={copyGames}
-                style={{
-                  padding: '9px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  backgroundColor: '#16a34a',
-                  color: '#fff',
-                  fontWeight: 800,
-                  fontSize: '12px',
-                  cursor: 'pointer',
-                }}
-              >
-                {copiedGames ? '✅ Jogos Copiados!' : '📋 Copiar Jogos'}
-              </button>
-              <a
-                href={caixaUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '9px',
-                  borderRadius: '8px',
-                  border: '1px solid #0284c7',
-                  backgroundColor: '#0c4a6e',
-                  color: '#bae6fd',
-                  fontWeight: 800,
-                  fontSize: '12px',
-                  textDecoration: 'none',
-                }}
-              >
-                🌐 Abrir CAIXA ↗
-              </a>
-            </div>
-            <div>
-              Na tela do volante da CAIXA, clique no ícone da extensão <strong>LOTO ENGINE</strong> no topo direito do Chrome e aperte <strong>Colar Jogos → Enviar ao Carrinho</strong>.
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setDeviceTab('pc')}
+            style={{
+              padding: '8px',
+              borderRadius: '8px',
+              border: 'none',
+              fontSize: '12px',
+              fontWeight: 800,
+              cursor: 'pointer',
+              backgroundColor: deviceTab === 'pc' ? '#930089' : 'transparent',
+              color: deviceTab === 'pc' ? '#ffffff' : '#a1a1aa',
+            }}
+          >
+            💻 PC (Chrome / Edge)
+          </button>
         </div>
 
-        <div
-          style={{
-            marginTop: '10px',
-            backgroundColor: '#1a1224',
-            border: '1px solid #3b1747',
-            borderRadius: '10px',
-            padding: '10px',
-            fontSize: '11px',
-            color: '#cbd5e1',
-            lineHeight: 1.4,
-          }}
-        >
-          📱 <strong>Está no celular?</strong> Utilize o botão <strong style={{ color: '#fde68a' }}>🎯 Volante Rápido</strong> na barra anterior para visualizar a grade cartão por cartão e marcar no aplicativo Loterias Caixa sem se perder.
-        </div>
+        {deviceTab === 'mobile' ? (
+          <div
+            style={{
+              marginTop: '12px',
+              backgroundColor: '#1d1129',
+              border: '1px solid #4c1d95',
+              borderRadius: '12px',
+              padding: '12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+              fontSize: '12px',
+              lineHeight: 1.45,
+            }}
+          >
+            <strong style={{ color: '#f0abfc' }}>🤖 Android via Lemur Browser (100% Automático):</strong>
+            <button
+              type="button"
+              onClick={downloadExtensionZip}
+              style={{
+                width: '100%',
+                padding: '10px',
+                borderRadius: '8px',
+                border: '1px solid #f59e0b',
+                backgroundColor: '#78350f',
+                color: '#fde68a',
+                fontWeight: 800,
+                fontSize: '12px',
+                cursor: 'pointer',
+              }}
+            >
+              {downloadedZip
+                ? '✅ Arquivo LotoEngine-Extensao-Caixa.zip Baixado!'
+                : '⬇️ 1. Baixar Extensão (.ZIP)'}
+            </button>
+            <div style={{ color: '#e4e4e7', fontSize: '11.5px' }}>
+              <strong>2.</strong> Instale o app gratuito <strong>Lemur Browser</strong> na Play Store (só na 1ª vez).
+              <br />
+              <strong>3.</strong> Abra o Lemur Browser → toque no menu <strong>Extensões (🧩)</strong> → ative o <strong>Modo Desenvolvedor</strong> → toque em <strong>+ (from .zip/.crx)</strong> e selecione o arquivo <code style={{ color: '#fbbf24' }}>LotoEngine-Extensao-Caixa.zip</code>.
+            </div>
+
+            <div style={{ borderTop: '1px solid #3b1747', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <strong style={{ color: '#4ade80' }}>🎯 Enviar Seus Jogos Agora no Lemur:</strong>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={copyGames}
+                  style={{
+                    padding: '9px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    backgroundColor: '#16a34a',
+                    color: '#fff',
+                    fontWeight: 800,
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {copiedGames ? '✅ Jogos Copiados!' : '📋 Copiar Jogos'}
+                </button>
+                <a
+                  href={LEMUR_INTENT_URL}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '9px',
+                    borderRadius: '8px',
+                    border: '1px solid #0284c7',
+                    backgroundColor: '#0c4a6e',
+                    color: '#bae6fd',
+                    fontWeight: 800,
+                    fontSize: '11.5px',
+                    textDecoration: 'none',
+                    textAlign: 'center',
+                  }}
+                >
+                  🚀 Abrir no Lemur ↗
+                </a>
+              </div>
+              <div style={{ fontSize: '11px', color: '#cbd5e1' }}>
+                O botão acima abre <strong>diretamente no Lemur Browser</strong> (mesmo que outro navegador seja seu padrão). Na tela do volante, toque em <strong>Extensões → LOTO ENGINE → Colar Jogos → Enviar ao Carrinho</strong>.
+              </div>
+            </div>
+
+            <div
+              style={{
+                marginTop: '4px',
+                backgroundColor: '#120d18',
+                border: '1px solid #3b1747',
+                borderRadius: '8px',
+                padding: '9px',
+                fontSize: '11px',
+                color: '#cbd5e1',
+              }}
+            >
+              🍎 <strong>Está no iPhone / iPad (iOS)?</strong> A Apple não permite extensões em navegadores iOS. Use o botão <strong style={{ color: '#fde68a' }}>🎯 Volante Rápido</strong> na barra anterior para visualizar a grade cartão por cartão e marcar rápido no app Loterias Caixa.
+            </div>
+          </div>
+        ) : (
+          <div
+            style={{
+              marginTop: '12px',
+              backgroundColor: '#1d1129',
+              border: '1px solid #4c1d95',
+              borderRadius: '12px',
+              padding: '12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+              fontSize: '12px',
+              lineHeight: 1.45,
+            }}
+          >
+            <strong style={{ color: '#f0abfc' }}>💻 Instalação Rápida no PC (só 1 vez):</strong>
+            <button
+              type="button"
+              onClick={downloadExtensionZip}
+              style={{
+                width: '100%',
+                padding: '10px',
+                borderRadius: '8px',
+                border: '1px solid #f59e0b',
+                backgroundColor: '#78350f',
+                color: '#fde68a',
+                fontWeight: 800,
+                fontSize: '12px',
+                cursor: 'pointer',
+              }}
+            >
+              {downloadedZip
+                ? '✅ Arquivo LotoEngine-Extensao-Caixa.zip Baixado!'
+                : '⬇️ 1. Baixar Extensão Chrome (.ZIP)'}
+            </button>
+            <div style={{ color: '#e4e4e7' }}>
+              <strong>2.</strong> Clique com o botão direito no arquivo baixado (<code style={{ color: '#fbbf24' }}>LotoEngine-Extensao-Caixa.zip</code>) e escolha <strong>Extrair Tudo</strong>. Depois abra <code style={{ color: '#fbbf24' }}>chrome://extensions</code> no Chrome, ative o <strong>Modo do Desenvolvedor</strong> (canto superior direito), clique em <strong>Carregar sem compactação</strong> e selecione a pasta extraída.
+            </div>
+
+            <div style={{ borderTop: '1px solid #3b1747', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <strong style={{ color: '#4ade80' }}>🎯 Enviar Seus Jogos Agora no PC:</strong>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={copyGames}
+                  style={{
+                    padding: '9px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    backgroundColor: '#16a34a',
+                    color: '#fff',
+                    fontWeight: 800,
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {copiedGames ? '✅ Jogos Copiados!' : '📋 Copiar Jogos'}
+                </button>
+                <a
+                  href={CAIXA_TARGET_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '9px',
+                    borderRadius: '8px',
+                    border: '1px solid #0284c7',
+                    backgroundColor: '#0c4a6e',
+                    color: '#bae6fd',
+                    fontWeight: 800,
+                    fontSize: '12px',
+                    textDecoration: 'none',
+                  }}
+                >
+                  🌐 Loterias Caixa ↗
+                </a>
+              </div>
+              <div>
+                Na tela do volante da CAIXA, clique no ícone da extensão <strong>LOTO ENGINE</strong> no topo direito do Chrome e aperte <strong>Colar Jogos → Enviar ao Carrinho</strong>.
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

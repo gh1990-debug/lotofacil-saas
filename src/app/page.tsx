@@ -118,6 +118,7 @@ export default function LotoEngineApp() {
   const [copiedMsg, setCopiedMsg] = useState('');
   const [showSupport, setShowSupport] = useState(false);
   const [showIdeasBox, setShowIdeasBox] = useState(false);
+
   const [ideaText, setIdeaText] = useState('');
   const [showMirrorInfo, setShowMirrorInfo] = useState(false);
   const [showPlanModal, setShowPlanModal] = useState(false);
@@ -610,13 +611,28 @@ export default function LotoEngineApp() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          <button type="button" onClick={() => { setShowSupport(!showSupport); setShowIdeasBox(false); }} style={{ background: 'none', border: '1px solid #3b1747', borderRadius: '0.4rem', padding: '0.24rem 0.45rem', color: '#d8b4fe', fontSize: '0.68rem', cursor: 'pointer' }}>
+                  <button
+            type="button"
+            onClick={() => { setShowSupport(!showSupport); setShowIdeasBox(false); }}
+            style={{ background: 'none', border: '1px solid #3b1747', borderRadius: '0.4rem', padding: '0.24rem 0.45rem', color: '#581c87', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
+          >
             💬 Suporte
           </button>
-          <button type="button" onClick={() => { setShowIdeasBox(!showIdeasBox); setShowSupport(false); }} style={{ background: 'none', border: '1px solid #3b1747', borderRadius: '0.4rem', padding: '0.24rem 0.45rem', color: '#d8b4fe', fontSize: '0.68rem', cursor: 'pointer' }}>
+          <button
+            type="button"
+            onClick={() => { setShowIdeasBox(!showIdeasBox); setShowSupport(false); }}
+            style={{ background: 'none', border: '1px solid #3b1747', borderRadius: '0.4rem', padding: '0.24rem 0.45rem', color: '#92400e', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer' }}
+          >
             💡 Ideias
+          </button>
+          <button
+            type="button"
+            onClick={() => { setWaModalOpen(true); setShowSupport(false); setShowIdeasBox(false); }}
+            style={{ backgroundColor: '#f0fdf4', border: '1px solid #16a34a', borderRadius: '0.4rem', padding: '0.24rem 0.48rem', color: '#15803d', fontSize: '0.68rem', fontWeight: 800, cursor: 'pointer' }}
+          >
             🌐 Comunidade
           </button>
+
           <button type="button" onClick={() => setShowPlanModal(true)} style={{ border: '1px solid #e879f9', borderRadius: '999px', padding: '0.24rem 0.55rem', backgroundColor: isAdmin ? '#930089' : isFreePlan ? '#b45309' : '#1e1b4b', color: '#fff', fontSize: '0.66rem', fontWeight: 800, cursor: 'pointer' }}>
             {isAdmin ? '👑 ADM PRO' : isFreePlan ? '🆓 GRÁTIS • UPGRADE' : `⚙️ ${currentPlan.name.replace('Plano ', '').toUpperCase()}`}
           </button>

@@ -63,7 +63,7 @@ export async function POST(request: Request) {
         dezenas: Array.isArray(r.numbers) ? r.numbers.map(Number) : [],
       }));
 
-            const targetConcurso = drawsDesc[0].concurso + 1;
+                  const targetConcurso = drawsDesc[0].concurso + 1;
       const planTier =
         isAdmin || plan.allowLotomaniaEngine ? 'PRO_MULTI' : 'ESSENCIAL';
 
@@ -73,16 +73,49 @@ export async function POST(request: Request) {
         Math.max(1, Number(body.ticketCount ?? body.quantity ?? 6))
       );
 
+      // Carrega assinaturas de bilhetes já salvos neste concurso para nunca repetir
+      const { data: savedLmRows } = await supabase
+        .from('generated_tickets')
+        .select('numbers')
+        .eq('user_id', userId)
+        .eq('target_contest', targetConcurso);
+
+      const globalBlockedKeys = new Set<string>();
+      for (const row of savedLmRows || []) {
+        if (Array.isArray(row.numbers) && row.numbers.length === 50) {
+          const sig = [...row.numbers]
+            .map(Number)
+            .sort((a, b) => a - b)
+            .join('-');
+          globalBlockedKeys.add(sig);
+        }
+      }
+
+      const modeSalt =
+        body.bankrollMode === 'CONSERVATIVE_5STAR'
+          ? 7919
+          : body.bankrollMode === 'FIXED_10'
+          ? 4217
+          : 1009;
+      const dynamicEpoch =
+        ((Date.now() % 100000000) +
+          Math.floor(Math.random() * 999999) +
+          Number(body.variationSeed || body.clickEpoch || 1) * 131 +
+          modeSalt) >>>
+        0;
+
       const routed = routeLotomaniaGeneration({
         drawsDesc,
         targetConcurso,
         userId,
         plan: planTier,
-        clickEpoch: Number(body.variationSeed || body.clickEpoch || 0),
+        clickEpoch: dynamicEpoch,
         bankrollMode: body.bankrollMode || 'DYNAMIC_124',
         customTicketCount: requestedLmCount,
         includeMirrorBet: Boolean(body.includeMirrorBet),
+        globalBlockedKeys,
       });
+
 
 
       if (!routed.allowed) {

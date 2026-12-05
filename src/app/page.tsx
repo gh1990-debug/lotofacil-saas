@@ -615,6 +615,7 @@ export default function LotoEngineApp() {
           </button>
           <button type="button" onClick={() => { setShowIdeasBox(!showIdeasBox); setShowSupport(false); }} style={{ background: 'none', border: '1px solid #3b1747', borderRadius: '0.4rem', padding: '0.24rem 0.45rem', color: '#d8b4fe', fontSize: '0.68rem', cursor: 'pointer' }}>
             💡 Ideias
+            🌐 Comunidade
           </button>
           <button type="button" onClick={() => setShowPlanModal(true)} style={{ border: '1px solid #e879f9', borderRadius: '999px', padding: '0.24rem 0.55rem', backgroundColor: isAdmin ? '#930089' : isFreePlan ? '#b45309' : '#1e1b4b', color: '#fff', fontSize: '0.66rem', fontWeight: 800, cursor: 'pointer' }}>
             {isAdmin ? '👑 ADM PRO' : isFreePlan ? '🆓 GRÁTIS • UPGRADE' : `⚙️ ${currentPlan.name.replace('Plano ', '').toUpperCase()}`}

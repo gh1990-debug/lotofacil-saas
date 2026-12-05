@@ -9,6 +9,7 @@ interface LotomaniaDetailedTicket {
   numbers: number[];
   tag: string;
   isMirror: boolean;
+  isEiShield?: boolean;
   sum: number;
   evens: number;
 }
@@ -16,6 +17,7 @@ interface LotomaniaDetailedTicket {
 interface LotomaniaPanelProps {
   userId: string;
   isProOrAdmin: boolean;
+  manualMirrorUnlocked?: boolean;
   maxTicketsPerClick?: number;
   onOpenPlanModal: () => void;
   onSaveTicketsToLedger?: (tickets: number[][], targetContest: number) => Promise<string | void>;
@@ -72,6 +74,7 @@ function getScenarioStyle(rawRegime: string): {
 export function LotomaniaPanel({
   userId,
   isProOrAdmin,
+  manualMirrorUnlocked = false,
   maxTicketsPerClick = 25,
   onOpenPlanModal,
   onSaveTicketsToLedger,
@@ -80,6 +83,7 @@ export function LotomaniaPanel({
   const [ticketCount, setTicketCount] = useState<number>(6);
   const [ticketCountText, setTicketCountText] = useState<string>('6');
   const [includeMirrorBet, setIncludeMirrorBet] = useState<boolean>(false);
+  const [useMirrorShieldEi, setUseMirrorShieldEi] = useState<boolean>(false);
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -90,6 +94,7 @@ export function LotomaniaPanel({
   const [regime, setRegime] = useState<string>('TRANSIÇÃO-TÉRMICA');
   const [recommendation, setRecommendation] = useState<string>('JOGAR_AGORA');
   const [estimatedCost, setEstimatedCost] = useState<number>(0);
+  const [eiNumbers, setEiNumbers] = useState<number[]>([]);
   const [tickets, setTickets] = useState<number[][]>([]);
   const [detailedTickets, setDetailedTickets] = useState<LotomaniaDetailedTicket[]>([]);
 
@@ -100,6 +105,11 @@ export function LotomaniaPanel({
   const [savedFeedback, setSavedFeedback] = useState('');
 
   const safeMax = Math.max(1, maxTicketsPerClick);
+  const isEiOptionalRange = ticketCount >= 6 && ticketCount < 15;
+  const isEiAutoRange = ticketCount >= 15;
+  const eiActiveForBatch =
+    isEiAutoRange || (isEiOptionalRange && manualMirrorUnlocked && useMirrorShieldEi);
+  const eiProtectedCount = eiActiveForBatch ? Math.max(1, Math.floor(ticketCount * 0.25)) : 0;
 
   useEffect(() => {
     fetch('/api/engine/generate', { cache: 'no-store' })
@@ -123,6 +133,10 @@ export function LotomaniaPanel({
     setTicketCount(validCount);
     setTicketCountText(String(validCount));
 
+    const sendEi =
+      validCount >= 15 ||
+      (validCount >= 6 && validCount < 15 && manualMirrorUnlocked && useMirrorShieldEi);
+
     setLoading(true);
     setErrorMsg('');
     setSavedFeedback('');
@@ -139,6 +153,7 @@ export function LotomaniaPanel({
           bankrollMode,
           ticketCount: validCount,
           includeMirrorBet,
+          useMirrorShieldEi: sendEi,
           variationSeed: nextEpoch,
         }),
       });
@@ -151,6 +166,7 @@ export function LotomaniaPanel({
       setRegime(String(data.regime || 'TRANSIÇÃO-TÉRMICA'));
       setRecommendation(String(data.recommendation || 'JOGAR_AGORA'));
       setEstimatedCost(Number(data.estimatedCostBRL || 0));
+      setEiNumbers(Array.isArray(data.eiNumbers) ? data.eiNumbers : []);
       setTickets(data.tickets || []);
       setDetailedTickets(data.detailedTickets || []);
     } catch (err: unknown) {
@@ -159,7 +175,6 @@ export function LotomaniaPanel({
       setLoading(false);
     }
   }
-
   function handleCopyAll() {
     if (tickets.length === 0) return;
     const text = tickets
@@ -209,9 +224,9 @@ export function LotomaniaPanel({
 
   const scenarioInfo = getScenarioStyle(regime);
   const previewTotalCards = includeMirrorBet ? ticketCount * 2 : ticketCount;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-      {/* JANELA PRINCIPAL LOTOMANIA COM CENÁRIO EM TEMPO REAL NO TÍTULO */}
       <div
         style={{
           padding: '0.95rem',
@@ -241,7 +256,6 @@ export function LotomaniaPanel({
           </span>
         </div>
 
-        {/* TÍTULO PRINCIPAL COM O CENÁRIO ATUAL DO SISTEMA */}
         <div
           style={{
             padding: '0.55rem 0.7rem',
@@ -260,8 +274,6 @@ export function LotomaniaPanel({
             {scenarioInfo.desc}
           </span>
         </div>
-
-        {/* SELETOR DE ESTRATÉGIA */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
           <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#9a3412' }}>
             ⚙️ Estratégia & Gestão de Banca:
@@ -291,7 +303,6 @@ export function LotomaniaPanel({
           </select>
         </div>
 
-        {/* QUANTIDADE DE BILHETES + CAIXINHA "APOSTA ESPELHO" LADO A LADO */}
         <div
           style={{
             display: 'grid',
@@ -372,6 +383,60 @@ export function LotomaniaPanel({
             />
           </label>
         </div>
+        {isEiOptionalRange && (
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '0.55rem 0.65rem',
+              borderRadius: '0.55rem',
+              backgroundColor: eiActiveForBatch ? '#e0f2fe' : '#ffffff',
+              border: eiActiveForBatch ? '1.5px solid #0284c7' : '1px solid #fdba74',
+              fontSize: '0.74rem',
+              cursor: manualMirrorUnlocked ? 'pointer' : 'not-allowed',
+            }}
+          >
+            <div>
+              <strong style={{ color: '#0369a1', display: 'block' }}>
+                {manualMirrorUnlocked
+                  ? '🛡️ Ativar Escudo Espelho Invertido (ei) neste lote'
+                  : '🔒 Escudo Espelho Invertido (ei) — Trimestral+'}
+              </strong>
+              <span style={{ color: '#431407', fontSize: '0.67rem' }}>
+                Opcional de 6 a 14 bilhetes (blinda {Math.max(1, Math.floor(ticketCount * 0.25))} cartão(ões) finais contra zebras; automático em ≥ 15).
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={manualMirrorUnlocked && useMirrorShieldEi}
+              onChange={(e) => {
+                if (!manualMirrorUnlocked) {
+                  onOpenPlanModal();
+                  return;
+                }
+                setUseMirrorShieldEi(e.target.checked);
+              }}
+              style={{ width: '1.15rem', height: '1.15rem', accentColor: '#0284c7', flexShrink: 0, marginLeft: '0.5rem' }}
+            />
+          </label>
+        )}
+
+        {isEiAutoRange && (
+          <div
+            style={{
+              padding: '0.55rem 0.65rem',
+              borderRadius: '0.55rem',
+              backgroundColor: '#e0f2fe',
+              border: '1px solid #38bdf8',
+              fontSize: '0.72rem',
+              color: '#0369a1',
+              fontWeight: 800,
+            }}
+          >
+            🛡️ Escudo Espelho Invertido (ei): ATIVO AUTOMÁTICO ({eiProtectedCount} cartões blindados)
+          </div>
+        )}
 
         <button
           type="button"
@@ -404,7 +469,6 @@ export function LotomaniaPanel({
         )}
       </div>
 
-      {/* RESUMO DA ENTRADA & BARRA DE EXPORTAÇÃO / MARCAÇÃO */}
       {tickets.length > 0 && (
         <div
           style={{
@@ -434,6 +498,12 @@ export function LotomaniaPanel({
               {recommendation === 'POUPAR_BANCA' ? '⚠️ Cautela de Banca' : '✅ Cenário Favorável'}
             </span>
           </div>
+
+          {eiNumbers.length > 0 && detailedTickets.some((c) => c.isEiShield) && (
+            <div style={{ fontSize: '0.72rem', color: '#0369a1', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '0.45rem', padding: '0.35rem 0.55rem', fontWeight: 700 }}>
+              🛡️ <strong>Termo (ei) ativo:</strong> {eiNumbers.map(pad2).join(' - ')}
+            </div>
+          )}
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
             <button
@@ -543,15 +613,18 @@ export function LotomaniaPanel({
         </div>
       )}
 
-      {/* CARTÕES GERADOS NA PALETA OFICIAL CLARA DA LOTOMANIA (ALTO CONTRASTE) */}
       {detailedTickets.map((card) => (
         <div
           key={card.index}
           style={{
             padding: '0.85rem',
             borderRadius: '0.85rem',
-            backgroundColor: card.isMirror ? '#eff6ff' : '#fff7ed',
-            border: card.isMirror ? '2px solid #2563eb' : '1.5px solid #fb923c',
+            backgroundColor: card.isMirror ? '#eff6ff' : card.isEiShield ? '#f0f9ff' : '#fff7ed',
+            border: card.isMirror
+              ? '2px solid #2563eb'
+              : card.isEiShield
+              ? '2px solid #0284c7'
+              : '1.5px solid #fb923c',
             display: 'flex',
             flexDirection: 'column',
             gap: '0.55rem',
@@ -559,14 +632,24 @@ export function LotomaniaPanel({
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: '0.9rem', color: card.isMirror ? '#1d4ed8' : '#c2410c', fontWeight: 900 }}>
-              {card.isMirror ? `🪞 Cartão ${pad2(card.index)} • APOSTA ESPELHO` : `🟠 Cartão ${pad2(card.index)}`}
+            <strong
+              style={{
+                fontSize: '0.9rem',
+                color: card.isMirror ? '#1d4ed8' : card.isEiShield ? '#0369a1' : '#c2410c',
+                fontWeight: 900,
+              }}
+            >
+              {card.isMirror
+                ? `🪞 Cartão ${pad2(card.index)} • APOSTA ESPELHO`
+                : card.isEiShield
+                ? `🛡️ Cartão ${pad2(card.index)} • ESCUDO (ei)`
+                : `🟠 Cartão ${pad2(card.index)}`}
             </strong>
             <span
               style={{
                 padding: '0.18rem 0.55rem',
                 borderRadius: '999px',
-                backgroundColor: card.isMirror ? '#1d4ed8' : '#ea580c',
+                backgroundColor: card.isMirror ? '#1d4ed8' : card.isEiShield ? '#0284c7' : '#ea580c',
                 color: '#ffffff',
                 fontSize: '0.66rem',
                 fontWeight: 900,
@@ -591,8 +674,12 @@ export function LotomaniaPanel({
                   padding: '0.26rem 0',
                   borderRadius: '0.35rem',
                   backgroundColor: '#ffffff',
-                  border: card.isMirror ? '1px solid #93c5fd' : '1px solid #fdba74',
-                  color: card.isMirror ? '#1e3a8a' : '#9a3412',
+                  border: card.isMirror
+                    ? '1px solid #93c5fd'
+                    : card.isEiShield
+                    ? '1px solid #7dd3fc'
+                    : '1px solid #fdba74',
+                  color: card.isMirror ? '#1e3a8a' : card.isEiShield ? '#075985' : '#9a3412',
                   fontSize: '0.74rem',
                   fontWeight: 900,
                   fontFamily: 'monospace',
@@ -620,7 +707,7 @@ export function LotomaniaPanel({
           contestNumber={targetContest}
           tickets={tickets}
           mirrorIndices={detailedTickets
-            .map((c, idx) => (c.isMirror ? idx : -1))
+            .map((c, idx) => (c.isMirror || c.isEiShield ? idx : -1))
             .filter((idx) => idx >= 0)}
         />
       )}

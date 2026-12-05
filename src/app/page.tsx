@@ -92,6 +92,7 @@ export default function LotoEngineApp() {
 
   const [draws, setDraws] = useState<Array<{ contest_number: number; numbers: number[]; even_count: number; odd_count: number; frame_count: number; sum_total: number }>>([]);
   const [drawnNumbersMap, setDrawnNumbersMap] = useState<Record<number, number[]>>({});
+  const [lotomaniaDrawnMap, setLotomaniaDrawnMap] = useState<Record<number, number[]>>({});
   const [matrixByContest, setMatrixByContest] = useState<Record<number, number[]>>({});
   const [auditReports, setAuditReports] = useState<ContestAuditReport[]>([]);
   const [auditSummary, setAuditSummary] = useState<AuditPerformanceSummary | null>(null);

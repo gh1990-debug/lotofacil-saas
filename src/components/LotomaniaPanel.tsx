@@ -18,6 +18,7 @@ interface LotomaniaPanelProps {
   userId: string;
   isProOrAdmin: boolean;
   manualMirrorUnlocked?: boolean;
+  bolaoUnlocked?: boolean;
   maxTicketsPerClick?: number;
   onOpenPlanModal: () => void;
   onSaveTicketsToLedger?: (tickets: number[][], targetContest: number) => Promise<string | void>;
@@ -75,6 +76,7 @@ export function LotomaniaPanel({
   userId,
   isProOrAdmin,
   manualMirrorUnlocked = false,
+  bolaoUnlocked = false,
   maxTicketsPerClick = 25,
   onOpenPlanModal,
   onSaveTicketsToLedger,
@@ -84,6 +86,7 @@ export function LotomaniaPanel({
   const [ticketCountText, setTicketCountText] = useState<string>('6');
   const [includeMirrorBet, setIncludeMirrorBet] = useState<boolean>(false);
   const [useMirrorShieldEi, setUseMirrorShieldEi] = useState<boolean>(false);
+  const [diversifyBolao, setDiversifyBolao] = useState<boolean>(false);
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -97,7 +100,6 @@ export function LotomaniaPanel({
   const [eiNumbers, setEiNumbers] = useState<number[]>([]);
   const [tickets, setTickets] = useState<number[][]>([]);
   const [detailedTickets, setDetailedTickets] = useState<LotomaniaDetailedTicket[]>([]);
-
   const [copiedAll, setCopiedAll] = useState(false);
   const [showFastVolante, setShowFastVolante] = useState(false);
   const [showCaixaModal, setShowCaixaModal] = useState(false);
@@ -154,6 +156,7 @@ export function LotomaniaPanel({
           ticketCount: validCount,
           includeMirrorBet,
           useMirrorShieldEi: sendEi,
+          diversifyBolao: bolaoUnlocked && diversifyBolao,
           variationSeed: nextEpoch,
         }),
       });
@@ -175,6 +178,7 @@ export function LotomaniaPanel({
       setLoading(false);
     }
   }
+
   function handleCopyAll() {
     if (tickets.length === 0) return;
     const text = tickets
@@ -219,9 +223,9 @@ export function LotomaniaPanel({
     const msg = encodeURIComponent(
       `🟠 *LOTOMANIA ENGINE v1.8* • Concurso #${targetContest}\nCenário: ${regime}\n\n${lines}`
     );
-    window.open(`https://wa.me{msg}`, '_blank');
+    const waShareUrl = ['https://wa.me', '?text=', msg].join('');
+    window.open(waShareUrl, '_blank');
   }
-
   const scenarioInfo = getScenarioStyle(regime);
   const previewTotalCards = includeMirrorBet ? ticketCount * 2 : ticketCount;
 
@@ -274,6 +278,7 @@ export function LotomaniaPanel({
             {scenarioInfo.desc}
           </span>
         </div>
+
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
           <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#9a3412' }}>
             ⚙️ Estratégia & Gestão de Banca:
@@ -383,6 +388,7 @@ export function LotomaniaPanel({
             />
           </label>
         </div>
+
         {isEiOptionalRange && (
           <label
             style={{
@@ -438,6 +444,41 @@ export function LotomaniaPanel({
           </div>
         )}
 
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '0.52rem 0.65rem',
+            borderRadius: '0.55rem',
+            backgroundColor: bolaoUnlocked && diversifyBolao ? '#fef3c7' : '#ffffff',
+            border: bolaoUnlocked && diversifyBolao ? '1.5px solid #f59e0b' : '1px solid #fdba74',
+            fontSize: '0.73rem',
+            cursor: bolaoUnlocked ? 'pointer' : 'not-allowed',
+          }}
+        >
+          <div>
+            <strong style={{ color: '#9a3412', display: 'block' }}>
+              {bolaoUnlocked ? '🤝 Diversificar Lote (Bolão)' : '🔒 Diversificar Lote (Bolão) — Trimestral+'}
+            </strong>
+            <span style={{ color: '#431407', fontSize: '0.66rem' }}>
+              Abre a Malha Fina para 78 dezenas e reduz sobreposição para múltiplos grupos.
+            </span>
+          </div>
+          <input
+            type="checkbox"
+            checked={bolaoUnlocked && diversifyBolao}
+            onChange={(e) => {
+              if (!bolaoUnlocked) {
+                onOpenPlanModal();
+                return;
+              }
+              setDiversifyBolao(e.target.checked);
+            }}
+            style={{ width: '1.15rem', height: '1.15rem', accentColor: '#ea580c', flexShrink: 0, marginLeft: '0.5rem' }}
+          />
+        </label>
+
         <button
           type="button"
           disabled={loading}
@@ -468,7 +509,6 @@ export function LotomaniaPanel({
           </div>
         )}
       </div>
-
       {tickets.length > 0 && (
         <div
           style={{
@@ -521,7 +561,6 @@ export function LotomaniaPanel({
               }}
             >
               🌐 Enviar Loterias Caixa
-
             </button>
 
             <button
@@ -554,7 +593,7 @@ export function LotomaniaPanel({
                   const msg = await onSaveTicketsToLedger(tickets, targetContest);
                   if (msg) setSavedFeedback(msg);
                 } catch (err: unknown) {
-                  setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar no Livro-Caixa.');
+                  setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar no Controle de Banca.');
                 } finally {
                   setSavingLedger(false);
                 }
@@ -572,7 +611,6 @@ export function LotomaniaPanel({
               }}
             >
               {savingLedger ? 'Salvando...' : '💾 Salvar em Banca'}
-
             </button>
           )}
 

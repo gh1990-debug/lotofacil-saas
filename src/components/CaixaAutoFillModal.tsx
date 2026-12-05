@@ -17,7 +17,7 @@ const EXT_MANIFEST = JSON.stringify(
     description:
       'Preenche automaticamente bilhetes da Lotofácil e Lotomania no carrinho do Loterias Online CAIXA.',
     permissions: ['activeTab', 'scripting', 'clipboardRead'],
-    host_permissions: ['https://caixa.gov.br*'],
+    host_permissions: ['https://www.loteriasonline.caixa.gov.br/silce-web/#/termos-de-uso*'],
     action: {
       default_popup: 'popup.html',
       default_title: 'LOTO ENGINE — Enviar para CAIXA',

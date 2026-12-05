@@ -120,12 +120,14 @@ export async function POST(request: Request) {
         Math.max(1, Number(body.ticketCount ?? body.quantity ?? 6))
       );
 
-      // Escudo Espelho Invertido (ei) na Lotomania: automático em >= 15 cartões ou opcional para Trimestral+
       const allowManualEi = isAdmin || Boolean(plan.allowManualMirrorEi);
       const useMirrorShieldEi =
         requestedLmCount >= 15 ||
         (requestedLmCount >= 6 && requestedLmCount < 15 && allowManualEi && Boolean(body.useMirrorShieldEi));
 
+      const diversifyBolaoLm = Boolean(
+        (isAdmin || plan.allowBolaoDiversify) && body.diversifyBolao
+      );
       const { data: savedLmRows } = await supabase
         .from('generated_tickets')
         .select('numbers')
@@ -166,6 +168,7 @@ export async function POST(request: Request) {
         customTicketCount: requestedLmCount,
         includeMirrorBet: Boolean(body.includeMirrorBet),
         useMirrorShieldEi,
+        diversifyBolao: diversifyBolaoLm,
         globalBlockedKeys,
       });
 
@@ -261,7 +264,7 @@ export async function POST(request: Request) {
       userId,
       variationSeed: Number(body.variationSeed || body.seed || Date.now()),
       useEi: body.useEi !== undefined ? Boolean(body.useEi) : true,
-      diversifyBolao: Boolean(body.diversifyBolao),
+      diversifyBolao: Boolean((isAdmin || plan.allowBolaoDiversify) && body.diversifyBolao),
       batchNumber: Number(body.batchNumber || 1),
       isProPlan: Boolean(isAdmin || plan.id !== 'free'),
       customOptions: body.customOptions,
@@ -283,7 +286,7 @@ export async function POST(request: Request) {
         leaders: result.leaders || [],
         satellites: result.satellites || [],
         batchNumber: Number(body.batchNumber || 1),
-        diversifyBolao: Boolean(body.diversifyBolao),
+        diversifyBolao: Boolean((isAdmin || plan.allowBolaoDiversify) && body.diversifyBolao),
         mirrorShieldActive: (result.mirrorCardIndices?.length || 0) > 0,
         mirrorCardIndices: result.mirrorCardIndices || [],
         exhaustedBlocked: result.exhaustedBlocked || [],

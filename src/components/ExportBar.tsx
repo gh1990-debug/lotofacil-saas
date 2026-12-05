@@ -276,7 +276,8 @@ export function ExportBar({
             cursor: 'pointer',
           }}
         >
-          🚀 Enviar CAIXA
+          🌐 Enviar Loterias Caixa
+
         </button>
 
         <button
@@ -313,7 +314,8 @@ export function ExportBar({
           cursor: savingSelected ? 'not-allowed' : 'pointer',
         }}
       >
-        {savingSelected ? 'Salvando...' : '💾 Salvar no Caixa'}
+        {savingSelected ? 'Salvando...' : '💾 Salvar em Banca'}
+
       </button>
 
       <div

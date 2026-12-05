@@ -275,7 +275,6 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
               {showAllPlans ? 'Ver 3 principais' : 'Ver todos os planos'}
             </button>
           </div>
-
           {visiblePlans.map((plan) => {
             const isSelected = selectedPlan === plan.id;
             const isTrimestralPro = plan.id === 'quarterly_pro';
@@ -289,22 +288,20 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
                 style={{
                   padding: '1rem',
                   borderRadius: '0.95rem',
-                  backgroundColor: isTrimestralPro
-                    ? '#1b0e26'
-                    : isSelected
-                    ? '#1d1129'
-                    : '#120d18',
+                  background: isTrimestralPro
+                    ? 'linear-gradient(145deg, #1b0e26 0%, #2a123d 100%)'
+                    : '#ffffff',
                   border: isTrimestralPro
                     ? '2px solid #f59e0b'
                     : isMonthly
-                    ? '1.5px solid #c084fc'
+                    ? '2px solid #930089'
                     : isSelected
-                    ? '1.5px solid #c084fc'
-                    : '1px solid #3b1747',
+                    ? '2px solid #930089'
+                    : '1.5px solid #d8b4fe',
                   boxShadow: isTrimestralPro
-                    ? '0 6px 24px rgba(245, 158, 11, 0.22)'
+                    ? '0 6px 24px rgba(245, 158, 11, 0.25)'
                     : isMonthly
-                    ? '0 4px 16px rgba(192, 132, 252, 0.14)'
+                    ? '0 4px 16px rgba(147, 0, 137, 0.14)'
                     : 'none',
                   cursor: 'pointer',
                   position: 'relative',
@@ -371,34 +368,69 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
                         </span>
                       </div>
                     ) : (
-                      <strong style={{ display: 'block', fontSize: '1rem', color: '#f3e8ff', fontWeight: 900 }}>
+                      <strong style={{ display: 'block', fontSize: '1.02rem', color: '#581c87', fontWeight: 900 }}>
                         {plan.name}
                       </strong>
                     )}
-                    <span style={{ display: 'block', fontSize: '0.74rem', color: '#cbd5e1', fontWeight: 700, marginTop: '0.28rem' }}>
+                    <span
+                      style={{
+                        display: 'block',
+                        fontSize: '0.75rem',
+                        color: isTrimestralPro ? '#fde68a' : '#3f3f46',
+                        fontWeight: 800,
+                        marginTop: '0.28rem',
+                      }}
+                    >
                       ⏱️ {plan.periodLabel}
                     </span>
                   </div>
-
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <span style={{ fontSize: '0.72rem', color: '#94a3b8', textDecoration: 'line-through', marginRight: '0.4rem' }}>
+                    <span style={{ fontSize: '0.72rem', color: isTrimestralPro ? '#cbd5e1' : '#71717a', textDecoration: 'line-through', marginRight: '0.4rem' }}>
                       {formatBRL(plan.originalPrice)}
                     </span>
-                    <span style={{ fontSize: '0.66rem', fontWeight: 800, backgroundColor: '#14532d', color: '#86efac', padding: '0.15rem 0.4rem', borderRadius: '0.3rem' }}>
+                    <span style={{ fontSize: '0.66rem', fontWeight: 800, backgroundColor: '#dcfce7', color: '#15803d', padding: '0.15rem 0.4rem', borderRadius: '0.3rem' }}>
                       {plan.discountBadge}
                     </span>
-                    <div style={{ fontSize: '1.22rem', fontWeight: 900, color: isTrimestralPro ? '#fbbf24' : '#f0abfc', marginTop: '0.12rem' }}>
+                    <div style={{ fontSize: '1.22rem', fontWeight: 900, color: isTrimestralPro ? '#fbbf24' : '#6b21a8', marginTop: '0.12rem' }}>
                       {formatBRL(plan.price)}
                     </div>
-                    <span style={{ fontSize: '0.67rem', color: '#cbd5e1' }}>{plan.monthlyEquivalent}</span>
+                    <span style={{ fontSize: '0.68rem', color: isTrimestralPro ? '#e2e8f0' : '#3f3f46', fontWeight: 700 }}>
+                      {plan.monthlyEquivalent}
+                    </span>
                   </div>
                 </div>
 
-                <div style={{ marginTop: '0.65rem', paddingTop: '0.55rem', borderTop: '1px solid #2e1538', fontSize: '0.75rem', color: '#e4e4e7', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                <div
+                  style={{
+                    marginTop: '0.65rem',
+                    paddingTop: '0.55rem',
+                    borderTop: isTrimestralPro ? '1px solid #581c87' : '1px solid #e9d5ff',
+                    fontSize: '0.76rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.28rem',
+                  }}
+                >
                   {plan.perksSummary.map((perk, i) => (
-                    <span key={i}>✅ {perk}</span>
+                    <span
+                      key={i}
+                      style={{
+                        color: isTrimestralPro ? '#fef3c7' : '#18181b',
+                        fontWeight: 700,
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      ✅ {perk}
+                    </span>
                   ))}
-                  <span style={{ color: '#fbbf24', fontSize: '0.72rem', marginTop: '0.2rem' }}>
+                  <span
+                    style={{
+                      color: isTrimestralPro ? '#fbbf24' : '#b45309',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      marginTop: '0.2rem',
+                    }}
+                  >
                     ⏳ Restam apenas <strong>{spotsLeft} vagas</strong> nesta condição promocional
                   </span>
                 </div>

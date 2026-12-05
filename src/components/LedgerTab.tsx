@@ -132,6 +132,8 @@ export function LedgerTab({
   const [goalText, setGoalText] = useState(String(cycleGoalInput));
   const [goalSavedFeedback, setGoalSavedFeedback] = useState(false);
   const [showSavesModal, setShowSavesModal] = useState(false);
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const LEDGER_PAGE_SIZE = 10;
 
   useEffect(() => {
     setGoalText(String(cycleGoalInput));
@@ -186,25 +188,40 @@ export function LedgerTab({
 
   const groupedMap = new Map<
     string,
-    { groupKey: string; contestNum: number; isLotomania: boolean; tickets: TicketItem[] }
+    { groupKey: string; contestNum: number; isLotomania: boolean; latestCreatedAt: string; tickets: TicketItem[] }
   >();
   for (const t of recentTickets) {
     const isLm = String(t.mode || '').includes('lotomania') || t.numbers.length === 50;
     const gKey = `${t.target_contest}::${isLm ? 'LM' : 'LF'}`;
+    const tDate = String(t.created_at || '');
     const existing = groupedMap.get(gKey);
     if (existing) {
       existing.tickets.push(t);
+      if (tDate > existing.latestCreatedAt) existing.latestCreatedAt = tDate;
     } else {
       groupedMap.set(gKey, {
         groupKey: gKey,
         contestNum: t.target_contest,
         isLotomania: isLm,
+        latestCreatedAt: tDate,
         tickets: [t],
       });
     }
   }
-  const contestGroups = Array.from(groupedMap.values()).sort(
-    (a, b) => b.contestNum - a.contestNum
+
+  // Ordena pelo salvamento mais recente no topo (independente de Lotofácil ou Lotomania)
+  const contestGroups = Array.from(groupedMap.values()).sort((a, b) => {
+    if (a.latestCreatedAt && b.latestCreatedAt && a.latestCreatedAt !== b.latestCreatedAt) {
+      return b.latestCreatedAt.localeCompare(a.latestCreatedAt);
+    }
+    return b.contestNum - a.contestNum;
+  });
+
+  const totalLedgerPages = Math.max(1, Math.ceil(contestGroups.length / LEDGER_PAGE_SIZE));
+  const safeLedgerPage = Math.min(ledgerPage, totalLedgerPages);
+  const paginatedContestGroups = contestGroups.slice(
+    (safeLedgerPage - 1) * LEDGER_PAGE_SIZE,
+    safeLedgerPage * LEDGER_PAGE_SIZE
   );
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
@@ -422,18 +439,24 @@ export function LedgerTab({
           </button>
         )}
       </div>
-
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-        <h3 style={{ fontSize: '0.92rem', margin: 0, color: '#f0abfc' }}>
-          🗂️ Jogos Agrupados por Concurso ({contestGroups.length})
-        </h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+          <h3 style={{ fontSize: '0.92rem', margin: 0, color: '#f0abfc' }}>
+            🗂️ Jogos Agrupados por Concurso ({contestGroups.length})
+          </h3>
+          {totalLedgerPages > 1 && (
+            <span style={{ fontSize: '0.7rem', color: '#a1a1aa', fontWeight: 700 }}>
+              Pág. {safeLedgerPage} de {totalLedgerPages}
+            </span>
+          )}
+        </div>
 
         {contestGroups.length === 0 ? (
           <div style={{ padding: '1rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem', color: '#d4d4d8', textAlign: 'center' }}>
             Nenhum bilhete salvo ainda. Gere seus jogos na aba <strong>Gerador</strong> (Lotofácil ou Lotomania) e clique em <strong>Salvar no Caixa</strong>.
           </div>
         ) : (
-          contestGroups.map(({ groupKey, contestNum, isLotomania, tickets: ticketsInContest }) => {
+          paginatedContestGroups.map(({ groupKey, contestNum, isLotomania, tickets: ticketsInContest }) => {
             const isOpen = expandedContestKey === groupKey;
             const drawn = isLotomania ? lotomaniaDrawnMap[contestNum] : drawnNumbersMap[contestNum];
             const drawnSet = drawn ? new Set(drawn) : null;
@@ -447,7 +470,6 @@ export function LedgerTab({
               0
             );
 
-            // Separa cada clique/lote pelo horário (minuto) + modo + matriz
             const subGroupsMap = new Map<
               string,
               { idKey: string; modeKey: string; timeTag: string; matrix: number[]; tickets: TicketItem[] }
@@ -775,6 +797,32 @@ export function LedgerTab({
               </div>
             );
           })
+        )}
+
+        {totalLedgerPages > 1 && (
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.3rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
+            {Array.from({ length: totalLedgerPages }, (_, idx) => idx + 1).map((pg) => (
+              <button
+                key={pg}
+                type="button"
+                onClick={() => setLedgerPage(pg)}
+                style={{
+                  minWidth: '1.65rem',
+                  height: '1.65rem',
+                  padding: '0 0.35rem',
+                  borderRadius: '0.35rem',
+                  border: safeLedgerPage === pg ? '1.5px solid #e879f9' : '1px solid #3b1747',
+                  backgroundColor: safeLedgerPage === pg ? '#930089' : '#120d18',
+                  color: safeLedgerPage === pg ? '#ffffff' : '#d8b4fe',
+                  fontSize: '0.7rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                {pg}
+              </button>
+            ))}
+          </div>
         )}
       </div>
     </div>

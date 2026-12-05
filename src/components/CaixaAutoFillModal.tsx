@@ -17,7 +17,7 @@ const EXT_MANIFEST = JSON.stringify(
     description:
       'Preenche automaticamente bilhetes da Lotofácil e Lotomania no carrinho do Loterias Online CAIXA.',
     permissions: ['activeTab', 'scripting', 'clipboardRead'],
-    host_permissions: ['https://www.loteriasonline.caixa.gov.br/silce-web/#/termos-de-uso*'],
+    host_permissions: ['https://www.loteriasonline.caixa.gov.br/*'],
     action: {
       default_popup: 'popup.html',
       default_title: 'LOTO ENGINE — Enviar para CAIXA',
@@ -57,6 +57,7 @@ const EXT_POPUP_HTML = `<!doctype html>
   <script src="popup.js"></script>
 </body>
 </html>`;
+
 const EXT_POPUP_JS = `const textarea = document.getElementById('ticketsInput');
 const statusEl = document.getElementById('status');
 const btnPaste = document.getElementById('btnPaste');
@@ -122,7 +123,6 @@ btnSend.addEventListener('click', async () => {
     btnSend.disabled = false;
   }
 });`;
-
 const EXT_CONTENT_JS = `(function () {
   if (window.__lotoEngineInjected) return;
   window.__lotoEngineInjected = true;
@@ -250,11 +250,11 @@ function createExtensionZipBlob(): Blob {
     { type: 'application/zip' }
   );
 }
+
 export function CaixaAutoFillModal({
   isOpen,
   onClose,
   tickets,
-  modality,
 }: CaixaAutoFillModalProps) {
   const [copiedGames, setCopiedGames] = useState(false);
   const [downloadedZip, setDownloadedZip] = useState(false);
@@ -282,10 +282,7 @@ export function CaixaAutoFillModal({
     setTimeout(() => setDownloadedZip(false), 3000);
   };
 
-  const caixaUrl =
-    modality === 'lotomania'
-      ? 'https://caixa.gov.br'
-      : 'https://caixa.gov.br';
+  const caixaUrl = 'https://caixa.gov.br';
 
   return (
     <div

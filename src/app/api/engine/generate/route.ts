@@ -19,15 +19,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const supabase = createAdminClient();
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('plan_id, is_admin, plan_expires_at')
-      .eq('id', userId)
-      .maybeSingle();
+     const supabase = createAdminClient();
+ const { data: profile } = await supabase
+   .from('profiles')
+   .select('plan_tier, is_admin, subscription_status')
+   .eq('id', userId)
+   .maybeSingle();
 
-    const isAdmin = Boolean(profile?.is_admin);
-    const plan = getPlanById(profile?.plan_id);
+ const isAdmin = Boolean(profile?.is_admin);
+ const plan = getPlanById(profile?.plan_tier || 'free');
+
 
     if (modality === 'lotomania') {
       if (!isAdmin && !plan.allowLotomaniaEngine) {

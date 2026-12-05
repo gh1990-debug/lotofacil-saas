@@ -242,83 +242,79 @@ export function ExportBar({
     `);
     printWin.document.close();
   }
-  return (
+    return (
     <div
       style={{
-        padding: '0.8rem',
-        borderRadius: '0.75rem',
+        padding: '0.85rem',
+        borderRadius: '0.85rem',
         backgroundColor: '#120d18',
-        border: '1px solid #3b1747',
+        border: '1.5px solid #930089',
         display: 'flex',
         flexDirection: 'column',
         gap: '0.55rem',
       }}
     >
-      <div
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem' }}>
+        <strong style={{ fontSize: '0.84rem', color: '#f0abfc' }}>
+          📤 Exportar / Marcar ({tickets.length} bilhete{tickets.length > 1 ? 's' : ''} • {formatBRL(estimatedTotal)})
+        </strong>
+      </div>
+
+      {/* MESMA GRADE LARGA E ALINHADA DA LOTOMANIA */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+        <button
+          type="button"
+          onClick={() => setCaixaOpen(true)}
+          style={{
+            padding: '0.6rem 0.65rem',
+            borderRadius: '0.55rem',
+            border: '1px solid #38bdf8',
+            backgroundColor: '#0f172a',
+            color: '#38bdf8',
+            fontSize: '0.78rem',
+            fontWeight: 800,
+            cursor: 'pointer',
+          }}
+        >
+          🚀 Enviar CAIXA
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setVolanteOpen(true)}
+          style={{
+            padding: '0.6rem 0.65rem',
+            borderRadius: '0.55rem',
+            border: '1px solid #f59e0b',
+            backgroundColor: '#78350f',
+            color: '#fde68a',
+            fontSize: '0.78rem',
+            fontWeight: 800,
+            cursor: 'pointer',
+          }}
+        >
+          🎯 Volante Rápido
+        </button>
+      </div>
+
+      <button
+        type="button"
+        disabled={savingSelected}
+        onClick={onSaveSelected}
         style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '0.4rem',
-          fontSize: '0.74rem',
+          width: '100%',
+          padding: '0.65rem',
+          borderRadius: '0.55rem',
+          border: 'none',
+          backgroundColor: '#16a34a',
+          color: '#ffffff',
+          fontSize: '0.82rem',
+          fontWeight: 900,
+          cursor: savingSelected ? 'not-allowed' : 'pointer',
         }}
       >
-        <strong style={{ color: '#f0abfc' }}>
-          📤 Exportar / Marcar ({tickets.length} bilhete{tickets.length > 1 ? 's' : ''})
-        </strong>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-          <button
-            type="button"
-            onClick={() => setCaixaOpen(true)}
-            style={{
-              padding: '0.32rem 0.6rem',
-              borderRadius: '0.45rem',
-              border: '1px solid #38bdf8',
-              backgroundColor: '#0c4a6e',
-              color: '#bae6fd',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-            }}
-          >
-            🚀 Enviar CAIXA
-          </button>
-          <button
-            type="button"
-            onClick={() => setVolanteOpen(true)}
-            style={{
-              padding: '0.32rem 0.6rem',
-              borderRadius: '0.45rem',
-              border: '1px solid #f59e0b',
-              backgroundColor: '#78350f',
-              color: '#fde68a',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-            }}
-          >
-            🎯 Volante Rápido
-          </button>
-          <button
-            type="button"
-            disabled={savingSelected}
-            onClick={onSaveSelected}
-            style={{
-              padding: '0.32rem 0.6rem',
-              borderRadius: '0.45rem',
-              border: 'none',
-              backgroundColor: '#16a34a',
-              color: '#fff',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-            }}
-          >
-            {savingSelected ? 'Salvando...' : '💾 Salvar no Caixa'}
-          </button>
-        </div>
-      </div>
+        {savingSelected ? 'Salvando...' : '💾 Salvar no Caixa'}
+      </button>
 
       <div
         style={{
@@ -331,7 +327,7 @@ export function ExportBar({
           type="button"
           onClick={handleCopyClean}
           style={{
-            padding: '0.5rem 0.25rem',
+            padding: '0.5rem 0.2rem',
             borderRadius: '0.45rem',
             border: '1px solid #3b1747',
             backgroundColor: '#1d1129',
@@ -347,7 +343,7 @@ export function ExportBar({
           type="button"
           onClick={handleWhatsAppShare}
           style={{
-            padding: '0.5rem 0.25rem',
+            padding: '0.5rem 0.2rem',
             borderRadius: '0.45rem',
             border: '1px solid #15803d',
             backgroundColor: '#14532d',
@@ -363,7 +359,7 @@ export function ExportBar({
           type="button"
           onClick={handleDownloadTxt}
           style={{
-            padding: '0.5rem 0.25rem',
+            padding: '0.5rem 0.2rem',
             borderRadius: '0.45rem',
             border: '1px solid #3b1747',
             backgroundColor: '#1d1129',
@@ -379,7 +375,7 @@ export function ExportBar({
           type="button"
           onClick={handlePrintPdf}
           style={{
-            padding: '0.5rem 0.25rem',
+            padding: '0.5rem 0.2rem',
             borderRadius: '0.45rem',
             border: '1px solid #3b1747',
             backgroundColor: '#1d1129',
@@ -395,7 +391,7 @@ export function ExportBar({
           type="button"
           onClick={handleDownloadCsv}
           style={{
-            padding: '0.5rem 0.25rem',
+            padding: '0.5rem 0.2rem',
             borderRadius: '0.45rem',
             border: '1px solid #3b1747',
             backgroundColor: '#1d1129',
@@ -410,7 +406,7 @@ export function ExportBar({
       </div>
 
       {statusToast && (
-        <div style={{ fontSize: '0.74rem', color: '#4ade80', textAlign: 'center' }}>
+        <div style={{ fontSize: '0.74rem', color: '#4ade80', textAlign: 'center', fontWeight: 700 }}>
           {statusToast}
         </div>
       )}
@@ -434,3 +430,4 @@ export function ExportBar({
     </div>
   );
 }
+

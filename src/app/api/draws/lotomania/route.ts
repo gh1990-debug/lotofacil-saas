@@ -1,6 +1,67 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
+async function settleLotomaniaTicketsForContest(
+  supabase: ReturnType<typeof createAdminClient>,
+  contestNumber: number,
+  drawnNumbers: number[]
+): Promise<number> {
+  const { data: pendingTickets } = await supabase
+    .from('generated_tickets')
+    .select('id, cycle_id, numbers')
+    .eq('target_contest', contestNumber);
+
+  const lmTickets = (pendingTickets || []).filter(
+    (t) => Array.isArray(t.numbers) && t.numbers.length === 50
+  );
+
+  if (lmTickets.length === 0) return 0;
+
+  const drawnSet = new Set(drawnNumbers);
+  const affectedCycles = new Set<string>();
+
+  for (const t of lmTickets) {
+    const hits = (t.numbers as number[]).filter((n) => drawnSet.has(Number(n))).length;
+    await supabase
+      .from('generated_tickets')
+      .update({
+        is_checked: true,
+        hits,
+        prize_won: 0,
+      })
+      .eq('id', t.id);
+
+    if (t.cycle_id) affectedCycles.add(String(t.cycle_id));
+  }
+
+  for (const cycleId of affectedCycles) {
+    const { data: cycleTickets } = await supabase
+      .from('generated_tickets')
+      .select('target_contest, cost, bet_cost, prize_won')
+      .eq('cycle_id', cycleId);
+
+    let syncedInvested = 0;
+    let syncedWon = 0;
+    const distinctContests = new Set<number>();
+    for (const ct of cycleTickets || []) {
+      syncedInvested += Number(ct.cost ?? ct.bet_cost ?? 0);
+      syncedWon += Number(ct.prize_won ?? 0);
+      if (ct.target_contest) distinctContests.add(Number(ct.target_contest));
+    }
+
+    await supabase
+      .from('user_cycles')
+      .update({
+        contests_played: distinctContests.size,
+        total_invested: Number(syncedInvested.toFixed(2)),
+        total_won: Number(syncedWon.toFixed(2)),
+      })
+      .eq('id', cycleId);
+  }
+
+  return lmTickets.length;
+}
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -67,9 +128,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: error.message }, { status: 400 });
     }
 
+    let totalSettledTickets = 0;
+    for (const r of records) {
+      totalSettledTickets += await settleLotomaniaTicketsForContest(
+        supabase,
+        r.contest_number,
+        r.numbers
+      );
+    }
+
     return NextResponse.json({
       success: true,
       syncedContests: records.map((r: { contest_number: number }) => r.contest_number),
+      totalSettledTickets,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Erro ao gravar Lotomania.';

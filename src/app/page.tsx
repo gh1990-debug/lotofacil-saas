@@ -1235,6 +1235,7 @@ export default function LotoEngineApp() {
             closedCycles={closedCycles}
             recentTickets={recentTickets}
             drawnNumbersMap={drawnNumbersMap}
+            lotomaniaDrawnMap={lotomaniaDrawnMap}
             matrixByContest={matrixByContest}
             cycleGoalInput={cycleGoalInput}
             setCycleGoalInput={setCycleGoalInput}

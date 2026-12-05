@@ -235,6 +235,7 @@ export default function LotoEngineApp() {
         setPaywallEnabled(Boolean(data.settings?.paywall_enabled));
         setDraws(data.draws || []);
         setDrawnNumbersMap(data.drawnNumbersMap || {});
+        setLotomaniaDrawnMap(data.lotomaniaDrawnMap || {});
         setMatrixByContest(data.matrixByContest || {});
         setAuditReports(data.auditReports || []);
         setAuditSummary(data.auditSummary || null);

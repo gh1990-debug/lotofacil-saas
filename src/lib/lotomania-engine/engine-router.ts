@@ -10,6 +10,8 @@ export interface RouterRequestLM {
   plan: PlanTierLM;
   clickEpoch?: number;
   bankrollMode?: 'DYNAMIC_124' | 'FIXED_10' | 'CONSERVATIVE_5STAR';
+  customTicketCount?: number;
+  includeMirrorBet?: boolean;
   globalBlockedKeys?: Set<string>;
 }
 
@@ -24,6 +26,15 @@ export interface RouterResponseLM {
   output?: EngineOutputLM;
 }
 
+function buildComplementTicket(baseTicket: number[]): number[] {
+  const used = new Set(baseTicket);
+  const mirror: number[] = [];
+  for (let n = 0; n < 100; n++) {
+    if (!used.has(n)) mirror.push(n);
+  }
+  return mirror;
+}
+
 export function routeLotomaniaGeneration(
   req: RouterRequestLM
 ): RouterResponseLM {
@@ -34,7 +45,7 @@ export function routeLotomaniaGeneration(
     return {
       allowed: false,
       reason:
-        'Lotomania Engine v1.8 Jackpot disponível nos planos Semestral e Anual.',
+        'Lotomania Engine v1.8 Jackpot disponível a partir do Plano Mensal.',
       recommendation: config.shouldPlayConservative
         ? 'JOGAR_AGORA'
         : 'POUPAR_BANCA',
@@ -45,64 +56,65 @@ export function routeLotomaniaGeneration(
     };
   }
 
-  if (!config.shouldPlayConservative && req.plan !== 'BOLAO_PRO') {
-    return {
-      allowed: true,
-      recommendation: 'POUPAR_BANCA',
-      stars: config.stars,
-      regime: config.regime,
-      allocatedTicketsK: 0,
-      estimatedCostBRL: 0,
-    };
-  }
+  const recommendation: 'JOGAR_AGORA' | 'POUPAR_BANCA' =
+    bankrollMode === 'CONSERVATIVE_5STAR' && config.stars < 5
+      ? 'POUPAR_BANCA'
+      : config.shouldPlayConservative
+      ? 'JOGAR_AGORA'
+      : 'POUPAR_BANCA';
 
-  if (bankrollMode === 'CONSERVATIVE_5STAR' && config.stars < 5) {
-    return {
-      allowed: true,
-      recommendation: 'POUPAR_BANCA',
-      stars: config.stars,
-      regime: config.regime,
-      allocatedTicketsK: 0,
-      estimatedCostBRL: 0,
-    };
-  }
-
-  const rowLast = Array(10).fill(0);
-  const colLast = Array(10).fill(0);
-  for (const n of req.drawsDesc[0].dezenas) {
-    rowLast[Math.floor(n / 10)]++;
-    colLast[n % 10]++;
-  }
-  const zeroLines =
-    rowLast.filter((c) => c === 0).length + colLast.filter((c) => c === 0).length;
-  const isSupernova = config.stars === 5 && zeroLines >= 3;
-
-  let k = 10;
-  if (req.plan === 'BOLAO_PRO') {
-    k = 50;
-  } else if (bankrollMode === 'DYNAMIC_124') {
-    if (isSupernova) k = 16;
-    else if (config.stars === 5) k = 12;
-    else if (config.stars === 4) k = 10;
-    else k = 4;
-  }
-
+  const baseRequested = Math.max(1, Math.min(50, Number(req.customTicketCount || 6)));
   const poolKeys = req.globalBlockedKeys ?? new Set<string>();
-  const output = generateLotomaniaTickets(req.drawsDesc, req.targetConcurso, {
-    k,
+
+  const rawOutput = generateLotomaniaTickets(req.drawsDesc, req.targetConcurso, {
+    k: baseRequested,
     baseSeed: 20261208,
     userId: req.userId,
     clickEpoch: req.clickEpoch ?? 0,
     blockedKeys: poolKeys,
   });
 
+  if (!req.includeMirrorBet) {
+    return {
+      allowed: true,
+      recommendation,
+      stars: config.stars,
+      regime: config.regime,
+      allocatedTicketsK: rawOutput.tickets.length,
+      estimatedCostBRL: rawOutput.tickets.length * 3.0,
+      output: rawOutput,
+    };
+  }
+
+  // Modo Aposta Espelho (Canhoto CAIXA): para cada cartão principal, gera o complementar exato das 50 dezenas ausentes
+  const pairedTickets: number[][] = [];
+  const pairedTags: string[] = [];
+  const mirrorIndices: number[] = [];
+
+  rawOutput.tickets.forEach((baseCard, idx) => {
+    const baseTag = rawOutput.tags[idx] || 'MULTI-HIPOTESE';
+    pairedTickets.push(baseCard);
+    pairedTags.push(baseTag);
+
+    const mirrorCard = buildComplementTicket(baseCard);
+    const mirrorIdx = pairedTickets.length;
+    pairedTickets.push(mirrorCard);
+    pairedTags.push(`ESPELHO DO CARTÃO ${String(pairedTickets.length - 1).padStart(2, '0')}`);
+    mirrorIndices.push(mirrorIdx);
+  });
+
   return {
     allowed: true,
-    recommendation: 'JOGAR_AGORA',
+    recommendation,
     stars: config.stars,
     regime: config.regime,
-    allocatedTicketsK: output.tickets.length,
-    estimatedCostBRL: output.tickets.length * 3.0,
-    output,
+    allocatedTicketsK: pairedTickets.length,
+    estimatedCostBRL: pairedTickets.length * 3.0,
+    output: {
+      ...rawOutput,
+      tickets: pairedTickets,
+      tags: pairedTags,
+      mirrorIndices,
+    },
   };
 }

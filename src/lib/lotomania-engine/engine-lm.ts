@@ -17,6 +17,7 @@ export interface EngineOptionsLM {
   baseSeed: number;
   userId: string;
   clickEpoch: number;
+  diversifyBolao?: boolean;
   blockedKeys?: Set<string>;
 }
 
@@ -41,11 +42,12 @@ function weightedSampleWithoutReplacement(
   candidates: NumberMetricLM[],
   count: number,
   rng: () => number,
-  hypothesisBias: 'INERCIA' | 'REVERSAO' | 'SUPERNOVA'
+  hypothesisBias: 'INERCIA' | 'REVERSAO' | 'SUPERNOVA',
+  diversifyBolao = false
 ): number[] {
   const pool = candidates.map((m, idx) => {
-    // Peso base fortemente ancorado no ranking estatístico (força preservada)
-    const rankWeight = Math.max(0.15, 1.35 - idx * 0.015);
+    const slope = diversifyBolao ? 0.008 : 0.015;
+    const rankWeight = Math.max(0.2, 1.35 - idx * slope);
     let biasMult = 1.0;
 
     if (hypothesisBias === 'INERCIA') {
@@ -55,7 +57,6 @@ function weightedSampleWithoutReplacement(
       if (m.zeroRowColRebound || (!m.wasPresent && m.jejum >= 1)) biasMult = 1.38;
       else if (m.streak >= 2) biasMult = 0.72;
     } else {
-      // SUPERNOVA: concentração máxima nos setores 2x5 e linhas/colunas zeradas
       if (m.zeroRowColRebound || m.leaderImmune) biasMult = 1.45;
     }
 
@@ -94,7 +95,6 @@ function balanceTicketConstraints(
 ): number[] {
   const set = new Set(selected);
 
-  // Garante distribuição saudável de pares/ímpares (entre 21 e 29 pares)
   let evens = [...set].filter((n) => n % 2 === 0).length;
   let guard = 0;
 
@@ -147,8 +147,8 @@ export function generateLotomaniaTickets(
   const metricsByNum = new Map<number, NumberMetricLM>(
     rankedMetrics.map((m) => [m.num, m])
   );
+  const diversifyBolao = Boolean(options.diversifyBolao);
 
-  // Semente combinada por usuário, concurso alvo e clique (rotação ativa garantida)
   const combinedSeed =
     (options.baseSeed ^
       hashStringSeed(`${options.userId}:${targetConcurso}`) ^
@@ -156,19 +156,24 @@ export function generateLotomaniaTickets(
     0;
   const rng = mulberry32(combinedSeed);
 
-  // Pool Elite da Malha Fina 2x5 (Top 64..70 dezenas ranqueadas pelo motor)
-  const elitePoolSize = Math.min(74, Math.max(62, config.matrixSize));
+  // Pool Elite da Malha Fina 2x5 (expande para 78 dezenas no modo Bolão Diversificado)
+  const elitePoolSize = diversifyBolao
+    ? 78
+    : Math.min(74, Math.max(62, config.matrixSize));
   const elitePool = rankedMetrics.slice(0, elitePoolSize);
 
-  // Rotação ativa das âncoras: mantém o núcleo forte e alterna 2 âncoras de borda a cada clique
-  const coreAnchorsCount = Math.max(2, config.anchorCount - 2);
+  const effectiveAnchorCount = diversifyBolao
+    ? Math.min(3, config.anchorCount)
+    : config.anchorCount;
+  const coreAnchorsCount = Math.max(2, effectiveAnchorCount - 2);
   const coreAnchors = elitePool.slice(0, coreAnchorsCount).map((m) => m.num);
-  const rotatingCandidates = elitePool.slice(coreAnchorsCount, coreAnchorsCount + 10);
+  const rotatingCandidates = elitePool.slice(coreAnchorsCount, coreAnchorsCount + 12);
   const rotatedExtra = weightedSampleWithoutReplacement(
     rotatingCandidates,
-    Math.max(0, config.anchorCount - coreAnchorsCount),
+    Math.max(0, effectiveAnchorCount - coreAnchorsCount),
     rng,
-    'INERCIA'
+    'INERCIA',
+    diversifyBolao
   );
   const anchorsUsed = Array.from(new Set([...coreAnchors, ...rotatedExtra])).sort(
     (a, b) => a - b
@@ -190,8 +195,9 @@ export function generateLotomaniaTickets(
     rowLast.filter((c) => c === 0).length + colLast.filter((c) => c === 0).length;
   const isSupernova = config.stars === 5 && zeroLines >= 3;
 
+  const minHamming = diversifyBolao ? 11 : 8;
   let attempts = 0;
-  const maxAttempts = targetCount * 45;
+  const maxAttempts = targetCount * 50;
 
   while (tickets.length < targetCount && attempts < maxAttempts) {
     attempts++;
@@ -208,9 +214,8 @@ export function generateLotomaniaTickets(
       bias = 'REVERSAO';
     }
 
-    // Cada bilhete usa parte das âncoras rotacionadas + amostragem ponderada do pool elite
     const activeAnchors =
-      bias === 'REVERSAO'
+      diversifyBolao || bias === 'REVERSAO'
         ? anchorsUsed.slice(0, Math.max(2, Math.floor(anchorsUsed.length / 2)))
         : anchorsUsed;
 
@@ -220,7 +225,8 @@ export function generateLotomaniaTickets(
       remainingPool,
       50 - activeAnchors.length,
       rng,
-      bias
+      bias,
+      diversifyBolao
     );
 
     const balanced = balanceTicketConstraints(
@@ -232,8 +238,7 @@ export function generateLotomaniaTickets(
     const key = balanced.join('-');
     if (seenKeys.has(key)) continue;
 
-    // Garante diversidade mínima entre cartões do mesmo lote (Hamming >= 8)
-    const tooSimilar = tickets.some((prev) => hammingDistanceLM(prev, balanced) < 8);
+    const tooSimilar = tickets.some((prev) => hammingDistanceLM(prev, balanced) < minHamming);
     if (tooSimilar && attempts < maxAttempts * 0.75) continue;
 
     seenKeys.add(key);

@@ -12,6 +12,7 @@ interface TicketItem {
   is_checked: boolean;
   hits: number | null;
   prize_won: number;
+  created_at?: string;
 }
 
 export interface CycleSummary {
@@ -50,79 +51,62 @@ function pad2(n: number): string {
 function getModeDisplay(
   rawMode?: string,
   sampleTicketSize?: number
-): { badge: string; loteriaTag: string; isLotomania: boolean; color: string; bg: string; batchLabel: string } {
+): { badge: string; loteriaTag: string; isLotomania: boolean; color: string; bg: string } {
   const full = String(rawMode || '');
-  const [baseMode, batchSuffix] = full.split('#');
-  const batchLabel = batchSuffix ? ` • ${batchSuffix.replace(/_/g, ' ')}` : '';
+  const [baseMode] = full.split('#');
   const isLotomania = baseMode.includes('lotomania') || (sampleTicketSize || 15) === 50;
 
   if (isLotomania) {
     return {
-      badge: `🟠 Lotomania v1.8${batchLabel}`,
+      badge: '🟠 Lotomania v1.8',
       loteriaTag: 'LOTOMANIA',
       isLotomania: true,
       color: '#fed7aa',
       bg: '#7c2d12',
-      batchLabel,
     };
   }
   if (baseMode === 'sniper_15') {
     return {
-      badge: `🎯 Sniper15${batchLabel}`,
+      badge: '🎯 Sniper15',
       loteriaTag: 'LOTOFÁCIL',
       isLotomania: false,
       color: '#fbbf24',
       bg: '#451a03',
-      batchLabel,
     };
   }
   if (baseMode === 'v4_1_elastic_full') {
     return {
-      badge: `⚡ Motor 4.1 Elástico${batchLabel}`,
+      badge: '⚡ Motor 4.1 Elástico',
       loteriaTag: 'LOTOFÁCIL',
       isLotomania: false,
       color: '#f0abfc',
       bg: '#3b0764',
-      batchLabel,
     };
   }
   if (baseMode === 'v4_1_pure') {
     return {
-      badge: `🎯 Motor 4.1 Puro${batchLabel}`,
+      badge: '🎯 Motor 4.1 Puro',
       loteriaTag: 'LOTOFÁCIL',
       isLotomania: false,
       color: '#c084fc',
       bg: '#2e1065',
-      batchLabel,
     };
   }
   if (baseMode === 'custom_lab') {
     return {
-      badge: `🧪 Lab Autoral${batchLabel}`,
+      badge: '🧪 Lab Autoral',
       loteriaTag: 'LOTOFÁCIL',
       isLotomania: false,
       color: '#38bdf8',
       bg: '#0c4a6e',
-      batchLabel,
-    };
-  }
-  if (baseMode.includes('externo') || baseMode === 'external') {
-    return {
-      badge: `📝 Bilhete Externo${batchLabel}`,
-      loteriaTag: 'LOTOFÁCIL',
-      isLotomania: false,
-      color: '#86efac',
-      bg: '#14532d',
-      batchLabel,
     };
   }
   return {
-    badge: `🎟️ Lote Salvo${batchLabel}`,
+    badge: '🎟️ Lote Salvo',
     loteriaTag: 'LOTOFÁCIL',
     isLotomania: false,
     color: '#e4e4e7',
     bg: '#27272a',
-    batchLabel,
   };
 }
 
@@ -152,6 +136,7 @@ export function LedgerTab({
   useEffect(() => {
     setGoalText(String(cycleGoalInput));
   }, [cycleGoalInput]);
+
   if (!canUseLedger) {
     return (
       <div
@@ -199,7 +184,6 @@ export function LedgerTab({
   const contestsPlayed = Number(activeCycle?.contests_played || 0);
   const targetContests = Number(activeCycle?.target_contests || cycleGoalInput || 24);
 
-  // Separa os grupos principais por Concurso + Modalidade (para não misturar Lotofácil #3007 com Lotomania #3007)
   const groupedMap = new Map<
     string,
     { groupKey: string; contestNum: number; isLotomania: boolean; tickets: TicketItem[] }
@@ -222,7 +206,6 @@ export function LedgerTab({
   const contestGroups = Array.from(groupedMap.values()).sort(
     (a, b) => b.contestNum - a.contestNum
   );
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
       <div
@@ -439,6 +422,7 @@ export function LedgerTab({
           </button>
         )}
       </div>
+
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
         <h3 style={{ fontSize: '0.92rem', margin: 0, color: '#f0abfc' }}>
           🗂️ Jogos Agrupados por Concurso ({contestGroups.length})
@@ -463,10 +447,10 @@ export function LedgerTab({
               0
             );
 
-            // Agrupa por (modeKey + assinatura da matriz) para NUNCA misturar cliques/lotes diferentes
+            // Separa cada clique/lote pelo horário (minuto) + modo + matriz
             const subGroupsMap = new Map<
               string,
-              { idKey: string; modeKey: string; matrix: number[]; tickets: TicketItem[] }
+              { idKey: string; modeKey: string; timeTag: string; matrix: number[]; tickets: TicketItem[] }
             >();
             for (const t of ticketsInContest) {
               const modeKey = t.mode || 'custom_lab';
@@ -476,8 +460,12 @@ export function LedgerTab({
                   : !isLotomania
                   ? matrixByContest[contestNum] || []
                   : [];
+              const batchMinute = t.created_at ? String(t.created_at).slice(0, 16) : 'lote_unico';
+              const timeTag = t.created_at
+                ? new Date(t.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+                : '';
               const matSig = savedMat.length > 0 ? savedMat.join('-') : 'no_mat';
-              const subKey = `${groupKey}::${modeKey}::${matSig}`;
+              const subKey = `${groupKey}::${modeKey}::${batchMinute}::${matSig}`;
               const existing = subGroupsMap.get(subKey);
               if (existing) {
                 existing.tickets.push(t);
@@ -485,6 +473,7 @@ export function LedgerTab({
                 subGroupsMap.set(subKey, {
                   idKey: subKey,
                   modeKey,
+                  timeTag,
                   matrix: savedMat,
                   tickets: [t],
                 });
@@ -585,7 +574,6 @@ export function LedgerTab({
                     </button>
                   </div>
                 </div>
-
                 {isOpen && (
                   <div style={{ padding: '0 0.85rem 0.85rem 0.85rem', borderTop: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem', paddingTop: '0.75rem' }}>
                     {drawn && (
@@ -661,7 +649,7 @@ export function LedgerTab({
                                     fontWeight: 800,
                                   }}
                                 >
-                                  Grupo #{sgIdx + 1} • {modeInfo.badge} • {sg.tickets.length} jogo(s)
+                                  Grupo #{sgIdx + 1} • {modeInfo.badge} {sg.timeTag ? `(${sg.timeTag})` : ''} • {sg.tickets.length} jogo(s)
                                 </span>
                                 {matHits !== null && (
                                   <span style={{ backgroundColor: '#dcfce7', border: '1px solid #86efac', color: '#15803d', padding: '0.12rem 0.45rem', borderRadius: '999px', fontSize: '0.65rem', fontWeight: 800 }}>

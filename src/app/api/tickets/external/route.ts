@@ -11,6 +11,13 @@ export async function POST(request: Request) {
     const ticketsText: string = body.ticketsText || '';
     const isLotomania = strategyMode.toLowerCase().includes('lotomania');
 
+    const cleanBaseMode = String(strategyMode.split('#')[0] || 'custom_lab');
+    const safeEnumMode = ['v4_1_elastic_full', 'v4_1_pure', 'custom_lab', 'sniper_15'].includes(
+      cleanBaseMode
+    )
+      ? cleanBaseMode
+      : 'custom_lab';
+
     const matrixNumbers: number[] = Array.isArray(body.matrixNumbers)
       ? Array.from(
           new Set<number>(
@@ -255,7 +262,7 @@ export async function POST(request: Request) {
         user_id: userId,
         cycle_id: activeCycle!.id,
         target_contest: targetContest,
-        mode: strategyMode,
+        mode: safeEnumMode,
         numbers: nums,
         fixed_numbers: matrixNumbers,
         bet_cost: cost,

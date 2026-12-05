@@ -26,13 +26,6 @@ export interface SupremeRouterOutput extends LotoEngineOutput {
   adaptiveInfo: AdaptiveLayerResult;
 }
 
-/**
- * Extratores Cirúrgicos de Prêmio Máximo (v5.8/v5.9-APEX: 19 -> 15)
- * Constrói até 3 cartões determinísticos de alta concentração de teto:
- * 1) Apex Core (Cabeça Pura cortando as 2 últimas Presentes e 2 últimas Ausentes)
- * 2) Anti-Líder Cansado (Expulsa streak >= 3 da cabeça e puxa reservas)
- * 3) Quebra-Sequência 5x5 (Fura o elo central de quadras/quinas na cabeça)
- */
 function buildApexExplosionTickets(
   metricsDesc: NumberMetrics[],
   np: number,
@@ -60,7 +53,6 @@ function buildApexExplosionTickets(
     ...absentSorted.slice(Math.max(0, effNa - 2), effNa),
   ].sort((a, b) => b.score - a.score);
 
-  // Apex 2: Anti-Líder Cansado (expulsa streak >= 3)
   const tiredInApex1 = new Set(
     m19.filter((m) => apex1.includes(m.num) && m.streak >= 3).map((m) => m.num)
   );
@@ -82,7 +74,6 @@ function buildApexExplosionTickets(
   }
   const apex2 = [...apex2Set].slice(0, 15).sort((a, b) => a - b);
 
-  // Apex 3: Quebra-Sequência 5x5 + Cruz Central
   const apex3Set = new Set(apex1);
   for (let i = 0; i <= apex1.length - 4; i++) {
     if (
@@ -125,7 +116,6 @@ export function generateSupremeTickets(
     avgRep2: regimeInfo.avgRep2,
   });
 
-  // Ajusta regime para CAÇA-TRANSIÇÃO se detectado na borda 9.5
   if (adaptiveInfo.isTransition95 && regimeInfo.regime === 'CAÇA') {
     regimeInfo.regime = 'CAÇA-TRANSIÇÃO';
     regimeInfo.targetPresentInMatrix = 12;
@@ -149,9 +139,8 @@ export function generateSupremeTickets(
     isPostZeroEconomic,
   };
 
-  // Aplica redução econômica pós-final zero se o usuário pediu o lote padrão (12)
-  const rawK = Math.max(1, Math.min(100, Number(req.ticketCount || 10)));
-  const k = isPostZeroEconomic && rawK === 12 ? 6 : rawK;
+  // Respeita sempre a quantidade exata k solicitada pelo usuário
+  const k = Math.max(1, Math.min(100, Number(req.ticketCount || 10)));
 
   const useEi = req.useEi ?? k >= 8;
   const diversifyBolao = Boolean(req.diversifyBolao);
@@ -173,7 +162,6 @@ export function generateSupremeTickets(
   const frontierSeed = isBacktest ? undefined : userSeed;
   let bestOutput: SupremeRouterOutput | null = null;
   const maxRetries = 8;
-
   for (let retry = 0; retry < maxRetries; retry++) {
     const attemptSeed = (userSeed + retry * 7919) >>> 0;
 
@@ -356,7 +344,7 @@ export function generateSupremeTickets(
     }
   }
 
-  // --- CAMADA FINAL v5.9-APEX: Injeta Extratores 19->15 e Repescagem Moldura #20/#21 ---
+  // --- CAMADA FINAL v5.9-APEX: Injeta Extratores 19->15 e Repescagem Moldura #20/#21 SEM ultrapassar k ---
   if (bestOutput && bestOutput.tickets.length >= 6 && !diversifyBolao) {
     const finalTickets = bestOutput.tickets.map((t) => [...t]);
     const apexTickets = buildApexExplosionTickets(
@@ -378,7 +366,7 @@ export function generateSupremeTickets(
       }
     }
 
-    // Repescagem de Moldura #20/#21 (+2 cartões no modo Pro quando não está em corte pós-zero)
+    // Repescagem de Moldura #20/#21 substituindo slots disponíveis sem aumentar o total k
     if (req.isProPlan && !isPostZeroEconomic) {
       const border20_21 = adaptiveInfo.adjustedMetricsDesc
         .slice(19, 23)
@@ -392,6 +380,9 @@ export function generateSupremeTickets(
           .filter((n) => !BORDER_LF.has(n))
           .slice(-border20_21.length);
 
+        const protectedSet = new Set(bestOutput.mirrorCardIndices || []);
+        let replaceCursor = finalTickets.length - 1;
+
         for (let r = 0; r < border20_21.length; r++) {
           const nextSet = new Set(baseSeedTicket);
           nextSet.delete(mioloSwap[r]);
@@ -400,8 +391,15 @@ export function generateSupremeTickets(
             const repTicket = [...nextSet].sort((a, b) => a - b);
             const rKey = repTicket.join('-');
             if (!existingKeys.has(rKey) && !blockedSet.has(rKey)) {
-              finalTickets.push(repTicket);
-              existingKeys.add(rKey);
+              while (replaceCursor > 0 && protectedSet.has(replaceCursor)) {
+                replaceCursor--;
+              }
+              if (replaceCursor > 0) {
+                existingKeys.delete(finalTickets[replaceCursor].join('-'));
+                finalTickets[replaceCursor] = repTicket;
+                existingKeys.add(rKey);
+                replaceCursor--;
+              }
             }
           }
         }
@@ -410,7 +408,7 @@ export function generateSupremeTickets(
 
     bestOutput = {
       ...bestOutput,
-      tickets: finalTickets,
+      tickets: finalTickets.slice(0, k),
       appliedBlocks: [
         ...bestOutput.appliedBlocks,
         'v5.9-APEX Extrator (19->15)',

@@ -423,7 +423,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
                       ✅ {perk}
                     </span>
                   ))}
-                  <span
+                                  <span
                     style={{
                       color: isTrimestralPro ? '#fbbf24' : '#b45309',
                       fontSize: '0.72rem',
@@ -431,8 +431,9 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
                       marginTop: '0.2rem',
                     }}
                   >
-                    ⏳ Restam apenas <strong>{spotsLeft} vagas</strong> nesta condição promocional
+                    ⏳ Condição promocional de lançamento • <strong>Por tempo limitado</strong>
                   </span>
+
                 </div>
               </div>
             );

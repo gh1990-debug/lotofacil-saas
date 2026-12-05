@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { LegalModal } from '@/components/LegalModal';
 import { InstallAppBanner } from '@/components/InstallAppBanner';
-import { WhatsappGroupModal } from '@/components/WhatsappGroupModal';
 import {
   formatBRL,
   PAID_SUBSCRIPTION_PLANS,
@@ -26,7 +25,6 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
   const [paymentMethod, setPaymentMethod] = useState<'card_recurring' | 'pix'>('pix');
   const [showAllPlans, setShowAllPlans] = useState(false);
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy' | 'responsible' | null>(null);
-  const [waModalOpen, setWaModalOpen] = useState(false);
 
   const [fullName, setFullName] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
@@ -36,6 +34,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
   const [feedback, setFeedback] = useState<{ type: 'err' | 'ok'; text: string } | null>(null);
 
   const [spotsMap, setSpotsMap] = useState<Record<string, number>>({});
+
   useEffect(() => {
     try {
       const savedRaw = localStorage.getItem(SPOTS_STORAGE_KEY);
@@ -152,23 +151,33 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
     ? PAID_SUBSCRIPTION_PLANS
     : PAID_SUBSCRIPTION_PLANS.filter((p) => p.featuredInTop3);
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', padding: '1.5rem 1rem 3rem 1rem', backgroundImage: 'radial-gradient(circle at top, #360940 0%, #07050a 55%)' }}>
-      <InstallAppBanner />
-      <WhatsappGroupModal isOpen={waModalOpen} onClose={() => setWaModalOpen(false)} />
+    <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', padding: '0 0 3rem 0', backgroundImage: 'radial-gradient(circle at top, #360940 0%, #07050a 55%)' }}>
+      <style>{`
+        @keyframes lotoProExplosive {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.045); }
+        }
+        @keyframes lotoMonthlySoft {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.018); }
+        }
+      `}</style>
+
+      <InstallAppBanner triggerKey="auth_screen" />
       <LegalModal
         isOpen={legalTab !== null}
         initialTab={legalTab || 'terms'}
         onClose={() => setLegalTab(null)}
       />
 
-      <div style={{ maxWidth: '480px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-        <div style={{ textAlign: 'center', paddingTop: '0.5rem' }}>
+      <div style={{ maxWidth: '480px', margin: '0 auto', padding: '1.25rem 1rem 0 1rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+        <div style={{ textAlign: 'center', paddingTop: '0.35rem' }}>
           <div style={{ display: 'inline-block' }}>
             <h1 style={{ fontSize: '1.75rem', fontWeight: 900, letterSpacing: '0.07em', margin: 0, background: 'linear-gradient(90deg, #f0abfc, #a855f7, #930089)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
               LOTO ENGINE
             </h1>
             <span style={{ display: 'block', textAlign: 'right', fontSize: '0.62rem', color: '#c084fc', fontWeight: 700, marginTop: '-3px' }}>
-              v4.5 FINAL
+              v5.9 SUPREME
             </span>
           </div>
           <p style={{ fontSize: '0.8rem', color: '#a1a1aa', margin: '0.35rem 0 0 0' }}>
@@ -258,48 +267,19 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
             )}
           </div>
         </div>
-        {SUPPORT_CONTACTS.whatsappInviteCode && (
-          <button
-            type="button"
-            onClick={() => setWaModalOpen(true)}
-            style={{
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '0.85rem 1rem',
-              borderRadius: '0.85rem',
-              backgroundColor: '#f0fdf4',
-              border: '1.5px solid #16a34a',
-              color: '#14532d',
-              cursor: 'pointer',
-              textAlign: 'left',
-            }}
-          >
-            <div>
-              <strong style={{ display: 'block', fontSize: '0.84rem', color: '#15803d' }}>
-                📲 Comunidade Oficial LOTO ENGINE
-              </strong>
-              <span style={{ fontSize: '0.72rem', color: '#166534' }}>
-                Entre no grupo do WhatsApp para alertas de acumulados e novidades
-              </span>
-            </div>
-            <span style={{ backgroundColor: '#16a34a', color: '#fff', padding: '0.35rem 0.65rem', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 800, flexShrink: 0 }}>
-              Entrar →
-            </span>
-          </button>
-        )}
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h2 style={{ fontSize: '0.95rem', margin: 0, color: '#f0abfc' }}>💎 Planos de Acesso Oficial</h2>
-            <button type="button" onClick={() => setShowAllPlans(!showAllPlans)} style={{ background: 'none', border: '1px solid #3b1747', borderRadius: '999px', padding: '0.25rem 0.65rem', color: '#d8b4fe', fontSize: '0.72rem', cursor: 'pointer' }}>
+            <h2 style={{ fontSize: '0.95rem', margin: 0, color: '#f0abfc', fontWeight: 900 }}>💎 Planos de Acesso Oficial</h2>
+            <button type="button" onClick={() => setShowAllPlans(!showAllPlans)} style={{ background: 'none', border: '1px solid #3b1747', borderRadius: '999px', padding: '0.25rem 0.65rem', color: '#d8b4fe', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
               {showAllPlans ? 'Ver 3 principais' : 'Ver todos os planos'}
             </button>
           </div>
 
           {visiblePlans.map((plan) => {
             const isSelected = selectedPlan === plan.id;
+            const isTrimestralPro = plan.id === 'quarterly_pro';
+            const isMonthly = plan.id === 'monthly';
             const spotsLeft = spotsMap[plan.id] ?? plan.initialSpotsMin;
 
             return (
@@ -308,39 +288,113 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
                 onClick={() => { setSelectedPlan(plan.id); setAuthTab('register'); }}
                 style={{
                   padding: '1rem',
-                  borderRadius: '0.9rem',
-                  backgroundColor: isSelected ? '#1d1129' : '#120d18',
-                  border: plan.highlightBadge || isSelected ? '1.5px solid #c084fc' : '1px solid #2e1538',
+                  borderRadius: '0.95rem',
+                  backgroundColor: isTrimestralPro
+                    ? '#1b0e26'
+                    : isSelected
+                    ? '#1d1129'
+                    : '#120d18',
+                  border: isTrimestralPro
+                    ? '2px solid #f59e0b'
+                    : isMonthly
+                    ? '1.5px solid #c084fc'
+                    : isSelected
+                    ? '1.5px solid #c084fc'
+                    : '1px solid #3b1747',
+                  boxShadow: isTrimestralPro
+                    ? '0 6px 24px rgba(245, 158, 11, 0.22)'
+                    : isMonthly
+                    ? '0 4px 16px rgba(192, 132, 252, 0.14)'
+                    : 'none',
                   cursor: 'pointer',
                   position: 'relative',
                 }}
               >
                 {plan.highlightBadge && (
-                  <span style={{ position: 'absolute', top: '-10px', right: '12px', backgroundColor: '#930089', color: '#fff', fontSize: '0.65rem', fontWeight: 800, padding: '0.2rem 0.6rem', borderRadius: '999px' }}>
+                  <span
+                    style={{
+                      position: 'absolute',
+                      top: '-11px',
+                      right: '12px',
+                      backgroundColor: isTrimestralPro ? '#d97706' : '#930089',
+                      color: '#ffffff',
+                      fontSize: '0.64rem',
+                      fontWeight: 900,
+                      padding: '0.2rem 0.65rem',
+                      borderRadius: '999px',
+                      border: isTrimestralPro ? '1px solid #fde047' : 'none',
+                    }}
+                  >
                     {plan.highlightBadge}
                   </span>
                 )}
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
                   <div>
-                    <strong style={{ fontSize: '0.98rem', color: '#fff' }}>{plan.name}</strong>
-                    <span style={{ display: 'block', fontSize: '0.72rem', color: '#a1a1aa' }}>{plan.periodLabel}</span>
+                    {isTrimestralPro ? (
+                      <div
+                        style={{
+                          display: 'inline-block',
+                          padding: '0.32rem 0.7rem',
+                          borderRadius: '0.6rem',
+                          background: 'linear-gradient(135deg, #f59e0b 0%, #b45309 50%, #7e22ce 100%)',
+                          border: '1.5px solid #fde047',
+                          boxShadow: '0 0 14px rgba(250, 204, 21, 0.35)',
+                          animation: 'lotoProExplosive 2.2s ease-in-out infinite',
+                          transformOrigin: 'left center',
+                        }}
+                      >
+                        <strong style={{ display: 'block', fontSize: '0.96rem', color: '#ffffff', fontWeight: 900, letterSpacing: '0.02em' }}>
+                          👑 {plan.name.toUpperCase()}
+                        </strong>
+                        <span style={{ display: 'block', fontSize: '0.64rem', color: '#fef08a', fontWeight: 900 }}>
+                          💥 SNIPER15 + SUPERNOVA LIBERADOS
+                        </span>
+                      </div>
+                    ) : isMonthly ? (
+                      <div
+                        style={{
+                          display: 'inline-block',
+                          padding: '0.28rem 0.62rem',
+                          borderRadius: '0.55rem',
+                          background: 'linear-gradient(135deg, #581c87 0%, #930089 100%)',
+                          border: '1px solid #e879f9',
+                          animation: 'lotoMonthlySoft 3.2s ease-in-out infinite',
+                          transformOrigin: 'left center',
+                        }}
+                      >
+                        <strong style={{ display: 'block', fontSize: '0.94rem', color: '#ffffff', fontWeight: 900 }}>
+                          🔥 {plan.name}
+                        </strong>
+                        <span style={{ display: 'block', fontSize: '0.63rem', color: '#f5d0fe', fontWeight: 800 }}>
+                          ⚡ Elástico Full + 🟠 Lotomania
+                        </span>
+                      </div>
+                    ) : (
+                      <strong style={{ display: 'block', fontSize: '1rem', color: '#f3e8ff', fontWeight: 900 }}>
+                        {plan.name}
+                      </strong>
+                    )}
+                    <span style={{ display: 'block', fontSize: '0.74rem', color: '#cbd5e1', fontWeight: 700, marginTop: '0.28rem' }}>
+                      ⏱️ {plan.periodLabel}
+                    </span>
                   </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <span style={{ fontSize: '0.72rem', color: '#71717a', textDecoration: 'line-through', marginRight: '0.4rem' }}>
+
+                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <span style={{ fontSize: '0.72rem', color: '#94a3b8', textDecoration: 'line-through', marginRight: '0.4rem' }}>
                       {formatBRL(plan.originalPrice)}
                     </span>
-                    <span style={{ fontSize: '0.68rem', fontWeight: 800, backgroundColor: '#14532d', color: '#86efac', padding: '0.15rem 0.4rem', borderRadius: '0.3rem' }}>
+                    <span style={{ fontSize: '0.66rem', fontWeight: 800, backgroundColor: '#14532d', color: '#86efac', padding: '0.15rem 0.4rem', borderRadius: '0.3rem' }}>
                       {plan.discountBadge}
                     </span>
-                    <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#f0abfc', marginTop: '0.1rem' }}>
+                    <div style={{ fontSize: '1.22rem', fontWeight: 900, color: isTrimestralPro ? '#fbbf24' : '#f0abfc', marginTop: '0.12rem' }}>
                       {formatBRL(plan.price)}
                     </div>
-                    <span style={{ fontSize: '0.68rem', color: '#a1a1aa' }}>{plan.monthlyEquivalent}</span>
+                    <span style={{ fontSize: '0.67rem', color: '#cbd5e1' }}>{plan.monthlyEquivalent}</span>
                   </div>
                 </div>
 
-                <div style={{ marginTop: '0.65rem', paddingTop: '0.55rem', borderTop: '1px solid #271530', fontSize: '0.75rem', color: '#e4e4e7', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                <div style={{ marginTop: '0.65rem', paddingTop: '0.55rem', borderTop: '1px solid #2e1538', fontSize: '0.75rem', color: '#e4e4e7', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                   {plan.perksSummary.map((perk, i) => (
                     <span key={i}>✅ {perk}</span>
                   ))}
@@ -356,8 +410,8 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
         <footer style={{ textAlign: 'center', fontSize: '0.72rem', color: '#a1a1aa', paddingTop: '0.75rem', borderTop: '1px solid #2e1538', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           <div>
             Dúvidas antes de assinar? Fale com nosso time:{' '}
-            <a href={`mailto:${SUPPORT_CONTACTS.salesEmail}?subject=Duvida%20LOTO%20ENGINE`} style={{ color: '#e879f9', fontWeight: 700, textDecoration: 'none' }}>
-              {SUPPORT_CONTACTS.salesEmail}
+            <a href={`mailto:${SUPPORT_CONTACTS.supportEmail}?subject=Duvida%20LOTO%20ENGINE`} style={{ color: '#e879f9', fontWeight: 700, textDecoration: 'none' }}>
+              {SUPPORT_CONTACTS.supportEmail}
             </a>
           </div>
           <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>

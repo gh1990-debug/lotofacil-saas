@@ -13,6 +13,7 @@ export interface RouterRequestLM {
   customTicketCount?: number;
   includeMirrorBet?: boolean;
   useMirrorShieldEi?: boolean;
+  diversifyBolao?: boolean;
   globalBlockedKeys?: Set<string>;
 }
 
@@ -102,10 +103,10 @@ export function routeLotomaniaGeneration(
     baseSeed: 20261208,
     userId: req.userId,
     clickEpoch: req.clickEpoch ?? 0,
+    diversifyBolao: Boolean(req.diversifyBolao),
     blockedKeys: poolKeys,
   });
 
-  // Escudo Espelho Invertido (ei) — Benefício por assinatura: injeta as 3 melhores dezenas da borda de exclusão nos cartões finais
   const rankedMetrics = computeMetricsLM(req.drawsDesc, config);
   const poolSet = new Set(rawOutput.poolUsed);
   const eiBorderNumbers = rankedMetrics

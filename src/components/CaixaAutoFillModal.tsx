@@ -282,7 +282,7 @@ export function CaixaAutoFillModal({
     setTimeout(() => setDownloadedZip(false), 3000);
   };
 
-  const caixaUrl = 'https://caixa.gov.br';
+  const caixaUrl = 'https://www.loteriasonline.caixa.gov.br/silce-web/#/termos-de-uso';
 
   return (
     <div

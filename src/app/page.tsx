@@ -642,39 +642,158 @@ export default function LotoEngineApp() {
         </div>
       </header>
       <main style={{ padding: '1rem', maxWidth: '520px', margin: '0 auto' }}>
-               {showSupport && (
-          <div style={{ marginBottom: '0.9rem', padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#1d1129', border: '1px solid #930089', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-            <strong style={{ color: '#f0abfc', display: 'block' }}>💬 Suporte Oficial LOTO ENGINE</strong>
-            <span style={{ color: '#e4e4e7' }}>
-              Dúvidas sobre assinatura, planos ou conferência? Fale com nossa equipe pelo e-mail oficial:
-            </span>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#09060d', padding: '0.5rem 0.65rem', borderRadius: '0.45rem' }}>
-              <span style={{ color: '#e879f9', fontWeight: 700, fontSize: '0.76rem' }}>{SUPPORT_CONTACTS.supportEmail}</span>
-              <button type="button" onClick={() => { navigator.clipboard.writeText(SUPPORT_CONTACTS.supportEmail); setCopiedMsg('✅ E-mail copiado!'); setTimeout(() => setCopiedMsg(''), 3000); }} style={{ padding: '0.25rem 0.5rem', borderRadius: '0.35rem', border: 'none', backgroundColor: '#930089', color: '#fff', fontSize: '0.7rem', cursor: 'pointer' }}>
-                Copiar
-              </button>
+                    {showSupport && (
+          <div
+            onClick={() => setShowSupport(false)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 9999,
+              backgroundColor: 'rgba(5, 3, 10, 0.85)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '1rem',
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: '100%',
+                maxWidth: '420px',
+                padding: '1.15rem',
+                borderRadius: '1rem',
+                backgroundColor: '#120d18',
+                border: '1.5px solid #930089',
+                boxShadow: '0 20px 50px rgba(0,0,0,0.85)',
+                fontSize: '0.82rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.75rem',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #3b1747', paddingBottom: '0.6rem' }}>
+                <strong style={{ color: '#f0abfc', fontSize: '0.96rem' }}>💬 Suporte Oficial LOTO ENGINE</strong>
+                <button
+                  type="button"
+                  onClick={() => setShowSupport(false)}
+                  style={{ backgroundColor: '#271738', color: '#e9d5ff', border: '1px solid #581c87', borderRadius: '0.45rem', padding: '0.3rem 0.6rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                >
+                  ✕ Fechar
+                </button>
+              </div>
+              <span style={{ color: '#e4e4e7', lineHeight: 1.45 }}>
+                Dúvidas sobre assinatura, planos ou conferência? Fale com nossa equipe pelo e-mail oficial:
+              </span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#09060d', padding: '0.6rem 0.75rem', borderRadius: '0.5rem', border: '1px solid #3b1747' }}>
+                <span style={{ color: '#e879f9', fontWeight: 700, fontSize: '0.78rem' }}>{SUPPORT_CONTACTS.supportEmail}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(SUPPORT_CONTACTS.supportEmail);
+                    setCopiedMsg('✅ E-mail copiado!');
+                    setTimeout(() => setCopiedMsg(''), 3000);
+                  }}
+                  style={{ padding: '0.32rem 0.65rem', borderRadius: '0.4rem', border: 'none', backgroundColor: '#930089', color: '#fff', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                >
+                  Copiar
+                </button>
+              </div>
+              <a
+                href={`mailto:${SUPPORT_CONTACTS.supportEmail}?subject=Suporte%20LOTO%20ENGINE`}
+                style={{
+                  display: 'block',
+                  textAlign: 'center',
+                  padding: '0.65rem',
+                  borderRadius: '0.55rem',
+                  background: 'linear-gradient(90deg, #930089, #7e22ce)',
+                  color: '#ffffff',
+                  fontSize: '0.8rem',
+                  fontWeight: 800,
+                  textDecoration: 'none',
+                }}
+              >
+                ✉️ Abrir Aplicativo de E-mail
+              </a>
             </div>
           </div>
         )}
 
 
-        {showIdeasBox && (
-          <div style={{ marginBottom: '0.9rem', padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#1d1129', border: '1px solid #930089', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <strong style={{ color: '#f0abfc' }}>💡 Enviar Ideia, Dica ou Sugestão</strong>
-            <span style={{ fontSize: '0.74rem', color: '#d4d4d8' }}>
-              Sua sugestão ajuda a evoluir o LOTO ENGINE. Escreva abaixo e envie direto para nossa equipe:
-            </span>
-            <textarea
-              rows={3}
-              placeholder="Escreva sua sugestão, dúvida ou ideia de melhoria..."
-              value={ideaText}
-              onChange={(e) => setIdeaText(e.target.value)}
-              style={{ width: '100%', padding: '0.55rem', borderRadius: '0.45rem', border: '1px solid #930089', fontSize: '0.8rem', boxSizing: 'border-box' }}
-            />
-            <div style={{ display: 'flex', gap: '0.4rem' }}>
+
+            {showIdeasBox && (
+          <div
+            onClick={() => setShowIdeasBox(false)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 9999,
+              backgroundColor: 'rgba(5, 3, 10, 0.85)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '1rem',
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: '100%',
+                maxWidth: '420px',
+                padding: '1.15rem',
+                borderRadius: '1rem',
+                backgroundColor: '#120d18',
+                border: '1.5px solid #f59e0b',
+                boxShadow: '0 20px 50px rgba(0,0,0,0.85)',
+                fontSize: '0.82rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.75rem',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #3b1747', paddingBottom: '0.6rem' }}>
+                <strong style={{ color: '#fbbf24', fontSize: '0.96rem' }}>💡 Enviar Ideia, Dica ou Sugestão</strong>
+                <button
+                  type="button"
+                  onClick={() => setShowIdeasBox(false)}
+                  style={{ backgroundColor: '#271738', color: '#e9d5ff', border: '1px solid #581c87', borderRadius: '0.45rem', padding: '0.3rem 0.6rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                >
+                  ✕ Fechar
+                </button>
+              </div>
+              <span style={{ color: '#e4e4e7', lineHeight: 1.45 }}>
+                Sua sugestão ajuda a evoluir o LOTO ENGINE. Escreva abaixo e envie direto para nossa equipe:
+              </span>
+              <textarea
+                rows={4}
+                value={ideaText}
+                onChange={(e) => setIdeaText(e.target.value)}
+                placeholder="Escreva sua sugestão, dúvida ou ideia de melhoria..."
+                style={{
+                  width: '100%',
+                  padding: '0.65rem',
+                  borderRadius: '0.55rem',
+                  border: '1px solid #581c87',
+                  backgroundColor: '#09060d',
+                  color: '#ffffff',
+                  fontSize: '0.8rem',
+                  boxSizing: 'border-box',
+                }}
+              />
               <a
-                href={`mailto:${SUPPORT_CONTACTS.supportEmail}?subject=${encodeURIComponent('[LOTO ENGINE] Ideia / Sugestão')}&body=${encodeURIComponent(ideaText)}`}
-                style={{ flex: 1, textAlign: 'center', padding: '0.55rem', borderRadius: '0.45rem', backgroundColor: '#930089', color: '#fff', fontWeight: 800, fontSize: '0.76rem', textDecoration: 'none' }}
+                href={`mailto:${SUPPORT_CONTACTS.supportEmail}?subject=${encodeURIComponent('Sugestão LOTO ENGINE')}&body=${encodeURIComponent(ideaText)}`}
+                onClick={() => setShowIdeasBox(false)}
+                style={{
+                  display: 'block',
+                  textAlign: 'center',
+                  padding: '0.68rem',
+                  borderRadius: '0.55rem',
+                  background: 'linear-gradient(90deg, #930089, #7e22ce)',
+                  color: '#ffffff',
+                  fontSize: '0.8rem',
+                  fontWeight: 800,
+                  textDecoration: 'none',
+                }}
               >
                 ✉️ Enviar para {SUPPORT_CONTACTS.supportEmail}
               </a>

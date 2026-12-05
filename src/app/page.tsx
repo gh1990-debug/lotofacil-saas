@@ -1037,15 +1037,16 @@ export default function LotoEngineApp() {
                 <input type="text" inputMode="numeric" disabled={isFreePlan} value={ticketCountText} onChange={(e) => { const digits = e.target.value.replace(/\D/g, ''); setTicketCountText(digits); if (digits !== '') setTicketCount(Math.max(1, Math.min(maxPerClick, Number(digits)))); }} onBlur={() => { const valid = Math.max(1, Math.min(maxPerClick, Number(ticketCountText) || 1)); setTicketCount(valid); setTicketCountText(String(valid)); }} style={{ width: '3.8rem', padding: '0.32rem', borderRadius: '0.4rem', border: '1.5px solid #930089', backgroundColor: '#ffffff', color: '#581c87', textAlign: 'center', fontSize: '0.86rem', fontWeight: 800 }} />
               </div>
 
-              {isMirrorOptionalRange && (
-                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.55rem 0.65rem', borderRadius: '0.5rem', backgroundColor: mirrorActiveForBatch ? '#e0f2fe' : '#faf5ff', border: mirrorActiveForBatch ? '1.5px solid #38bdf8' : '1px solid #d8b4fe', fontSize: '0.74rem', cursor: elasticUnlocked ? 'pointer' : 'not-allowed' }}>
+                          {isMirrorOptionalRange && (
+                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.55rem 0.65rem', borderRadius: '0.5rem', backgroundColor: mirrorActiveForBatch ? '#e0f2fe' : '#faf5ff', border: mirrorActiveForBatch ? '1.5px solid #38bdf8' : '1px solid #d8b4fe', fontSize: '0.74rem', cursor: manualMirrorUnlocked ? 'pointer' : 'not-allowed' }}>
                   <div>
-                    <strong style={{ color: '#0369a1', display: 'block' }}>{elasticUnlocked ? '🪞 Ativar Escudo Espelho Invertido (ei) neste lote' : '🔒 Escudo Espelho Invertido (ei) — Semestral+'}</strong>
+                    <strong style={{ color: '#0369a1', display: 'block' }}>{manualMirrorUnlocked ? '🪞 Ativar Escudo Espelho Invertido (ei) neste lote' : '🔒 Escudo Espelho Invertido (ei) — Trimestral+'}</strong>
                     <span style={{ color: '#3f3f46', fontSize: '0.68rem' }}>Opcional de 6 a 14 bilhetes (protege {Math.max(1, Math.floor(ticketCount * mirrorRatioForPreview))} cartão(ões) finais; automático em ≥ 15).</span>
                   </div>
-                  <input type="checkbox" checked={elasticUnlocked && useMirrorShield} onChange={(e) => { if (!elasticUnlocked) { setShowPlanModal(true); return; } setUseMirrorShield(e.target.checked); }} style={{ width: '1.15rem', height: '1.15rem', accentColor: '#0284c7', flexShrink: 0, marginLeft: '0.5rem' }} />
+                  <input type="checkbox" checked={manualMirrorUnlocked && useMirrorShield} onChange={(e) => { if (!manualMirrorUnlocked) { setShowPlanModal(true); return; } setUseMirrorShield(e.target.checked); }} style={{ width: '1.15rem', height: '1.15rem', accentColor: '#0284c7', flexShrink: 0, marginLeft: '0.5rem' }} />
                 </label>
               )}
+
 
               {isMirrorAutoRange && (
                 <div style={{ padding: '0.55rem 0.65rem', borderRadius: '0.5rem', backgroundColor: '#e0f2fe', border: '1px solid #38bdf8', fontSize: '0.72rem' }}>

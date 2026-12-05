@@ -520,7 +520,8 @@ export function LotomaniaPanel({
                 cursor: 'pointer',
               }}
             >
-              🚀 Enviar CAIXA
+              🌐 Enviar Loterias Caixa
+
             </button>
 
             <button
@@ -570,7 +571,8 @@ export function LotomaniaPanel({
                 cursor: savingLedger ? 'not-allowed' : 'pointer',
               }}
             >
-              {savingLedger ? 'Salvando...' : '💾 Salvar no Caixa'}
+              {savingLedger ? 'Salvando...' : '💾 Salvar em Banca'}
+
             </button>
           )}
 

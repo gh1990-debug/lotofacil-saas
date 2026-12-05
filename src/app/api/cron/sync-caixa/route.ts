@@ -7,6 +7,16 @@ interface CaixaDrawPayload {
   listaDezenas?: string[];
 }
 
+const FRAME_SET = new Set([1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25]);
+
+function computeLotofacilStats(numbers: number[]) {
+  const even_count = numbers.filter((n) => n % 2 === 0).length;
+  const odd_count = numbers.length - even_count;
+  const frame_count = numbers.filter((n) => FRAME_SET.has(n)).length;
+  const sum_total = numbers.reduce((acc, n) => acc + n, 0);
+  return { even_count, odd_count, frame_count, sum_total };
+}
+
 async function fetchCaixaLatest(modality: 'lotofacil' | 'lotomania'): Promise<CaixaDrawPayload | null> {
   const url = `https://caixa.gov.br{modality}`;
   const res = await fetch(url, {
@@ -113,11 +123,13 @@ export async function GET(request: Request) {
     if (lfData?.numero && Array.isArray(lfData.listaDezenas) && lfData.listaDezenas.length === 15) {
       const contestNum = Number(lfData.numero);
       const numbers = lfData.listaDezenas.map(Number).sort((a, b) => a - b);
+      const stats = computeLotofacilStats(numbers);
       const { error } = await supabase.from('draws').upsert(
         {
           contest_number: contestNum,
           draw_date: lfData.dataApuracao || null,
           numbers,
+          ...stats,
         },
         { onConflict: 'contest_number' }
       );
@@ -185,12 +197,14 @@ export async function POST(request: Request) {
 
       const prize14 = Number(item.prize_14_value || 0);
       const prize15 = Number(item.prize_15_value || 0);
+      const stats = computeLotofacilStats(numbers);
 
       const { error } = await supabase.from('draws').upsert(
         {
           contest_number: contestNum,
           draw_date: item.draw_date || new Date().toISOString().slice(0, 10),
           numbers,
+          ...stats,
           prize_14_value: prize14,
           prize_15_value: prize15,
         },

@@ -1,4 +1,4 @@
-import { classifyRegimeLM, DrawLM } from './core-lm';
+import { classifyRegimeLM, computeMetricsLM, DrawLM } from './core-lm';
 import { EngineOutputLM, generateLotomaniaTickets } from './engine-lm';
 
 export type PlanTierLM = 'FREE' | 'ESSENCIAL' | 'PRO_MULTI' | 'BOLAO_PRO';
@@ -12,6 +12,7 @@ export interface RouterRequestLM {
   bankrollMode?: 'DYNAMIC_124' | 'FIXED_10' | 'CONSERVATIVE_5STAR';
   customTicketCount?: number;
   includeMirrorBet?: boolean;
+  useMirrorShieldEi?: boolean;
   globalBlockedKeys?: Set<string>;
 }
 
@@ -23,6 +24,8 @@ export interface RouterResponseLM {
   regime: string;
   allocatedTicketsK: number;
   estimatedCostBRL: number;
+  eiNumbers?: number[];
+  eiCardIndices?: number[];
   output?: EngineOutputLM;
 }
 
@@ -102,26 +105,74 @@ export function routeLotomaniaGeneration(
     blockedKeys: poolKeys,
   });
 
+  // Escudo Espelho Invertido (ei) — Benefício por assinatura: injeta as 3 melhores dezenas da borda de exclusão nos cartões finais
+  const rankedMetrics = computeMetricsLM(req.drawsDesc, config);
+  const poolSet = new Set(rawOutput.poolUsed);
+  const eiBorderNumbers = rankedMetrics
+    .filter((m) => !poolSet.has(m.num))
+    .slice(0, 4)
+    .map((m) => m.num)
+    .sort((a, b) => a - b);
+
+  const scoreByNum = new Map<number, number>(rankedMetrics.map((m) => [m.num, m.score]));
+  const workingTickets = rawOutput.tickets.map((t) => [...t]);
+  const eiCardIndices: number[] = [];
+
+  if (req.useMirrorShieldEi && workingTickets.length >= 1 && eiBorderNumbers.length > 0) {
+    const shieldCount = Math.max(1, Math.floor(workingTickets.length * 0.25));
+    const startIdx = workingTickets.length - shieldCount;
+    for (let idx = startIdx; idx < workingTickets.length; idx++) {
+      const cardSet = new Set(workingTickets[idx]);
+      const weakestInCard = [...cardSet]
+        .sort((a, b) => (scoreByNum.get(a) ?? 0) - (scoreByNum.get(b) ?? 0))
+        .slice(0, eiBorderNumbers.length);
+
+      let injected = 0;
+      for (const eiNum of eiBorderNumbers) {
+        if (!cardSet.has(eiNum) && injected < weakestInCard.length) {
+          cardSet.delete(weakestInCard[injected]);
+          cardSet.add(eiNum);
+          injected++;
+        }
+      }
+      if (cardSet.size === 50 && injected > 0) {
+        workingTickets[idx] = [...cardSet].sort((a, b) => a - b);
+        eiCardIndices.push(idx);
+      }
+    }
+  }
+
+  const protectedOutput: EngineOutputLM = {
+    ...rawOutput,
+    tickets: workingTickets,
+  };
+
   if (!req.includeMirrorBet) {
     return {
       allowed: true,
       recommendation,
       stars: publicStars,
       regime: publicRegime,
-      allocatedTicketsK: rawOutput.tickets.length,
-      estimatedCostBRL: rawOutput.tickets.length * 3.0,
-      output: rawOutput,
+      allocatedTicketsK: protectedOutput.tickets.length,
+      estimatedCostBRL: protectedOutput.tickets.length * 3.0,
+      eiNumbers: eiBorderNumbers,
+      eiCardIndices,
+      output: protectedOutput,
     };
   }
 
   const pairedTickets: number[][] = [];
   const pairedTags: EngineOutputLM['tags'] = [];
   const mirrorIndices: number[] = [];
+  const mappedEiIndices: number[] = [];
+  const eiSet = new Set(eiCardIndices);
 
-  rawOutput.tickets.forEach((baseCard, idx) => {
-    const baseTag = rawOutput.tags[idx] || 'HIPOTESE-A-INERCIA';
+  protectedOutput.tickets.forEach((baseCard, idx) => {
+    const baseTag = protectedOutput.tags[idx] || 'HIPOTESE-A-INERCIA';
+    const currentPos = pairedTickets.length;
     pairedTickets.push(baseCard);
     pairedTags.push(baseTag);
+    if (eiSet.has(idx)) mappedEiIndices.push(currentPos);
 
     const mirrorCard = buildComplementTicket(baseCard);
     const mirrorIdx = pairedTickets.length;
@@ -137,8 +188,10 @@ export function routeLotomaniaGeneration(
     regime: publicRegime,
     allocatedTicketsK: pairedTickets.length,
     estimatedCostBRL: pairedTickets.length * 3.0,
+    eiNumbers: eiBorderNumbers,
+    eiCardIndices: mappedEiIndices,
     output: {
-      ...rawOutput,
+      ...protectedOutput,
       tickets: pairedTickets,
       tags: pairedTags,
       mirrorIndices,

@@ -63,9 +63,15 @@ export async function POST(request: Request) {
         dezenas: Array.isArray(r.numbers) ? r.numbers.map(Number) : [],
       }));
 
-      const targetConcurso = drawsDesc[0].concurso + 1;
+            const targetConcurso = drawsDesc[0].concurso + 1;
       const planTier =
         isAdmin || plan.allowLotomaniaEngine ? 'PRO_MULTI' : 'ESSENCIAL';
+
+      const maxLmAllowed = isAdmin ? 50 : Math.max(1, plan.maxTicketsPerClick || 15);
+      const requestedLmCount = Math.min(
+        maxLmAllowed,
+        Math.max(1, Number(body.ticketCount ?? body.quantity ?? 6))
+      );
 
       const routed = routeLotomaniaGeneration({
         drawsDesc,
@@ -74,7 +80,10 @@ export async function POST(request: Request) {
         plan: planTier,
         clickEpoch: Number(body.variationSeed || body.clickEpoch || 0),
         bankrollMode: body.bankrollMode || 'DYNAMIC_124',
+        customTicketCount: requestedLmCount,
+        includeMirrorBet: Boolean(body.includeMirrorBet),
       });
+
 
       if (!routed.allowed) {
         return NextResponse.json(

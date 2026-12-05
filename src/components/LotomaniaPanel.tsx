@@ -529,25 +529,27 @@ export function LotomaniaPanel({
       ))}
 
       {/* MODAIS DE VOLANTE RÁPIDO E EXTENSÃO CAIXA */}
-      {showFastVolante && (
-        <FastVolanteModal
-          isOpen={showFastVolante}
-          onClose={() => setShowFastVolante(false)}
-          modality="lotomania"
-          tickets={tickets}
-          targetContest={targetContest}
-        />
-      )}
+   {showFastVolante && (
+     <FastVolanteModal
+       isOpen={showFastVolante}
+       onClose={() => setShowFastVolante(false)}
+       modality="lotomania"
+       contestNumber={targetContest}
+       tickets={tickets}
+       mirrorIndices={detailedTickets
+         .map((c, idx) => (c.isMirror ? idx : -1))
+         .filter((idx) => idx >= 0)}
+     />
+   )}
 
-      {showCaixaModal && (
-        <CaixaAutoFillModal
-          isOpen={showCaixaModal}
-          onClose={() => setShowCaixaModal(false)}
-          modality="lotomania"
-          tickets={tickets}
-          targetContest={targetContest}
-        />
-      )}
-    </div>
-  );
+   {showCaixaModal && (
+     <CaixaAutoFillModal
+       isOpen={showCaixaModal}
+       onClose={() => setShowCaixaModal(false)}
+       modality="lotomania"
+       tickets={tickets}
+     />
+   )}
+ </div>
+);
 }

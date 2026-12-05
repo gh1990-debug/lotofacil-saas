@@ -75,11 +75,8 @@ export function routeLotomaniaGeneration(
   if (req.plan === 'FREE' || req.plan === 'ESSENCIAL') {
     return {
       allowed: false,
-      reason:
-        'Lotomania Engine v1.8 Jackpot disponível a partir do Plano Mensal.',
-      recommendation: config.shouldPlayConservative
-        ? 'JOGAR_AGORA'
-        : 'POUPAR_BANCA',
+      reason: 'Lotomania Engine v1.8 Jackpot disponível a partir do Plano Mensal.',
+      recommendation: config.shouldPlayConservative ? 'JOGAR_AGORA' : 'POUPAR_BANCA',
       stars: publicStars,
       regime: publicRegime,
       allocatedTicketsK: 0,
@@ -118,18 +115,18 @@ export function routeLotomaniaGeneration(
   }
 
   const pairedTickets: number[][] = [];
-  const pairedTags: string[] = [];
+  const pairedTags: EngineOutputLM['tags'] = [];
   const mirrorIndices: number[] = [];
 
   rawOutput.tickets.forEach((baseCard, idx) => {
-    const baseTag = rawOutput.tags[idx] || 'MULTI-HIPOTESE';
+    const baseTag = rawOutput.tags[idx] || 'HIPOTESE-A-INERCIA';
     pairedTickets.push(baseCard);
     pairedTags.push(baseTag);
 
     const mirrorCard = buildComplementTicket(baseCard);
     const mirrorIdx = pairedTickets.length;
     pairedTickets.push(mirrorCard);
-    pairedTags.push(`ESPELHO DO CARTÃO ${String(pairedTickets.length - 1).padStart(2, '0')}`);
+    pairedTags.push('ESPELHO-VACUO');
     mirrorIndices.push(mirrorIdx);
   });
 

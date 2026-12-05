@@ -18,7 +18,7 @@ interface LotomaniaPanelProps {
   isProOrAdmin: boolean;
   maxTicketsPerClick?: number;
   onOpenPlanModal: () => void;
-  onSaveTicketsToLedger?: (tickets: number[][], targetContest: number) => Promise<void>;
+  onSaveTicketsToLedger?: (tickets: number[][], targetContest: number) => Promise<string | void>;
 }
 
 function pad2(n: number): string {
@@ -97,6 +97,7 @@ export function LotomaniaPanel({
   const [showFastVolante, setShowFastVolante] = useState(false);
   const [showCaixaModal, setShowCaixaModal] = useState(false);
   const [savingLedger, setSavingLedger] = useState(false);
+  const [savedFeedback, setSavedFeedback] = useState('');
 
   const safeMax = Math.max(1, maxTicketsPerClick);
 
@@ -124,6 +125,7 @@ export function LotomaniaPanel({
 
     setLoading(true);
     setErrorMsg('');
+    setSavedFeedback('');
     try {
       const nextEpoch = clickEpoch + 1;
       setClickEpoch(nextEpoch);
@@ -433,19 +435,17 @@ export function LotomaniaPanel({
             </span>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
             <button
               type="button"
               onClick={() => setShowCaixaModal(true)}
               style={{
-                flex: 1,
-                minWidth: '130px',
-                padding: '0.55rem 0.65rem',
-                borderRadius: '0.5rem',
+                padding: '0.6rem 0.65rem',
+                borderRadius: '0.55rem',
                 border: 'none',
                 backgroundColor: '#0f172a',
                 color: '#38bdf8',
-                fontSize: '0.76rem',
+                fontSize: '0.78rem',
                 fontWeight: 800,
                 cursor: 'pointer',
               }}
@@ -457,50 +457,58 @@ export function LotomaniaPanel({
               type="button"
               onClick={() => setShowFastVolante(true)}
               style={{
-                flex: 1,
-                minWidth: '130px',
-                padding: '0.55rem 0.65rem',
-                borderRadius: '0.5rem',
+                padding: '0.6rem 0.65rem',
+                borderRadius: '0.55rem',
                 border: 'none',
                 backgroundColor: '#c2410c',
                 color: '#ffffff',
-                fontSize: '0.76rem',
+                fontSize: '0.78rem',
                 fontWeight: 800,
                 cursor: 'pointer',
               }}
             >
               🎯 Volante Rápido
             </button>
-
-            {onSaveTicketsToLedger && (
-              <button
-                type="button"
-                disabled={savingLedger}
-                onClick={async () => {
-                  setSavingLedger(true);
-                  try {
-                    await onSaveTicketsToLedger(tickets, targetContest);
-                  } finally {
-                    setSavingLedger(false);
-                  }
-                }}
-                style={{
-                  flex: 1,
-                  minWidth: '130px',
-                  padding: '0.55rem 0.65rem',
-                  borderRadius: '0.5rem',
-                  border: 'none',
-                  backgroundColor: '#16a34a',
-                  color: '#ffffff',
-                  fontSize: '0.76rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                {savingLedger ? 'Salvando...' : '💾 Salvar no Caixa'}
-              </button>
-            )}
           </div>
+
+          {onSaveTicketsToLedger && (
+            <button
+              type="button"
+              disabled={savingLedger}
+              onClick={async () => {
+                setSavingLedger(true);
+                setSavedFeedback('');
+                setErrorMsg('');
+                try {
+                  const msg = await onSaveTicketsToLedger(tickets, targetContest);
+                  if (msg) setSavedFeedback(msg);
+                } catch (err: unknown) {
+                  setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar no Livro-Caixa.');
+                } finally {
+                  setSavingLedger(false);
+                }
+              }}
+              style={{
+                width: '100%',
+                padding: '0.65rem',
+                borderRadius: '0.55rem',
+                border: 'none',
+                backgroundColor: '#16a34a',
+                color: '#ffffff',
+                fontSize: '0.82rem',
+                fontWeight: 900,
+                cursor: savingLedger ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {savingLedger ? 'Salvando...' : '💾 Salvar no Caixa'}
+            </button>
+          )}
+
+          {savedFeedback && (
+            <div style={{ textAlign: 'center', fontSize: '0.8rem', color: '#15803d', fontWeight: 800, padding: '0.2rem 0' }}>
+              {savedFeedback}
+            </div>
+          )}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.35rem' }}>
             <button

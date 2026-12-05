@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FastVolanteModal } from './FastVolanteModal';
 import { CaixaAutoFillModal } from './CaixaAutoFillModal';
 
@@ -16,6 +16,7 @@ interface LotomaniaDetailedTicket {
 interface LotomaniaPanelProps {
   userId: string;
   isProOrAdmin: boolean;
+  maxTicketsPerClick?: number;
   onOpenPlanModal: () => void;
   onSaveTicketsToLedger?: (tickets: number[][], targetContest: number) => Promise<void>;
 }
@@ -24,7 +25,7 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-function formatRegimeLabel(rawRegime: string): {
+function getScenarioStyle(rawRegime: string): {
   title: string;
   desc: string;
   bg: string;
@@ -34,8 +35,8 @@ function formatRegimeLabel(rawRegime: string): {
   const r = String(rawRegime || '').toUpperCase();
   if (r.includes('SUPERNOVA')) {
     return {
-      title: '🔥 CENÁRIO: SUPERNOVA-JACKPOT (5★)',
-      desc: 'Máxima convergência térmica detectada! Cenário ideal para ataque completo (12 a 16 cartões) + Espelho Vácuo.',
+      title: '🔥 SUPERNOVA-JACKPOT',
+      desc: 'Máxima convergência térmica detectada! Cenário ideal para ataque completo com Aposta Espelho.',
       bg: '#fff7ed',
       border: '#ea580c',
       color: '#9a3412',
@@ -43,25 +44,25 @@ function formatRegimeLabel(rawRegime: string): {
   }
   if (r.includes('CLUSTER')) {
     return {
-      title: '⚡ CENÁRIO: CLUSTER-CONCENTRADO (4★)',
-      desc: 'Forte agrupamento na Malha Fina 2×5. Cenário recomendado para entrada agressiva com Multi-Hipótese.',
+      title: '⚡ CLUSTER-CONCENTRADO',
+      desc: 'Forte agrupamento na Malha Fina 2×5. Cenário recomendado para entrada agressiva.',
       bg: '#fefce8',
       border: '#eab308',
       color: '#854d0e',
     };
   }
-  if (r.includes('TRANSICAO')) {
+  if (r.includes('TRANSI')) {
     return {
-      title: '⚖️ CENÁRIO: TRANSIÇÃO-TÉRMICA (3★)',
-      desc: 'Ciclo em mudança de padrão. Entrada moderada recomendada com foco em equilíbrio par/ímpar.',
+      title: '⚖️ TRANSIÇÃO-TÉRMICA',
+      desc: 'Ciclo em mudança de padrão. Entrada moderada recomendada com gestão equilibrada.',
       bg: '#eff6ff',
       border: '#3b82f6',
       color: '#1e40af',
     };
   }
   return {
-    title: '🛡️ CENÁRIO: ALTA-VOLATILIDADE / DEFESA (1–2★)',
-    desc: 'Dispersão elevada no volante. No modo Dinâmico 1-2-4 o motor reduz a exposição para proteger sua banca.',
+    title: '🛡️ ALTA-VOLATILIDADE',
+    desc: 'Dispersão elevada no volante. Recomendado cautela ou defesa com Aposta Espelho.',
     bg: '#fef2f2',
     border: '#ef4444',
     color: '#991b1b',
@@ -71,18 +72,23 @@ function formatRegimeLabel(rawRegime: string): {
 export function LotomaniaPanel({
   userId,
   isProOrAdmin,
+  maxTicketsPerClick = 25,
   onOpenPlanModal,
   onSaveTicketsToLedger,
 }: LotomaniaPanelProps) {
-  const [bankrollMode, setBankrollMode] = useState<'DYNAMIC_124' | 'FLAT_CONSERVATIVE' | 'ALL_IN_SUPERNOVA'>('DYNAMIC_124');
+  const [bankrollMode, setBankrollMode] = useState<'DYNAMIC_124' | 'FIXED_10' | 'CONSERVATIVE_5STAR'>('DYNAMIC_124');
+  const [ticketCount, setTicketCount] = useState<number>(6);
+  const [ticketCountText, setTicketCountText] = useState<string>('6');
+  const [includeMirrorBet, setIncludeMirrorBet] = useState<boolean>(false);
+
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [clickEpoch, setClickEpoch] = useState(0);
 
   const [targetContest, setTargetContest] = useState<number>(0);
-  const [stars, setStars] = useState<number>(0);
-  const [regime, setRegime] = useState<string>('');
-  const [recommendation, setRecommendation] = useState<string>('');
+  const [stars, setStars] = useState<number>(3);
+  const [regime, setRegime] = useState<string>('TRANSIÇÃO-TÉRMICA');
+  const [recommendation, setRecommendation] = useState<string>('JOGAR_AGORA');
   const [estimatedCost, setEstimatedCost] = useState<number>(0);
   const [tickets, setTickets] = useState<number[][]>([]);
   const [detailedTickets, setDetailedTickets] = useState<LotomaniaDetailedTicket[]>([]);
@@ -92,11 +98,30 @@ export function LotomaniaPanel({
   const [showCaixaModal, setShowCaixaModal] = useState(false);
   const [savingLedger, setSavingLedger] = useState(false);
 
+  const safeMax = Math.max(1, maxTicketsPerClick);
+
+  useEffect(() => {
+    fetch('/api/engine/generate', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.regime) {
+          setRegime(String(d.regime));
+          setStars(Number(d.stars || 3));
+          if (d.targetContestNumber) setTargetContest(Number(d.targetContestNumber));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   async function handleGenerateLotomania() {
     if (!isProOrAdmin) {
       onOpenPlanModal();
       return;
     }
+    const validCount = Math.max(1, Math.min(safeMax, Number(ticketCountText) || ticketCount || 1));
+    setTicketCount(validCount);
+    setTicketCountText(String(validCount));
+
     setLoading(true);
     setErrorMsg('');
     try {
@@ -110,6 +135,8 @@ export function LotomaniaPanel({
           userId,
           modality: 'lotomania',
           bankrollMode,
+          ticketCount: validCount,
+          includeMirrorBet,
           variationSeed: nextEpoch,
         }),
       });
@@ -119,8 +146,8 @@ export function LotomaniaPanel({
       }
       setTargetContest(Number(data.targetContestNumber || 0));
       setStars(Number(data.stars || 3));
-      setRegime(String(data.regime || 'CLUSTER-CONCENTRADO'));
-      setRecommendation(String(data.recommendation || 'PLAY'));
+      setRegime(String(data.regime || 'TRANSIÇÃO-TÉRMICA'));
+      setRecommendation(String(data.recommendation || 'JOGAR_AGORA'));
       setEstimatedCost(Number(data.estimatedCostBRL || 0));
       setTickets(data.tickets || []);
       setDetailedTickets(data.detailedTickets || []);
@@ -173,16 +200,16 @@ export function LotomaniaPanel({
       .map((t, i) => `*Cartão ${pad2(i + 1)}:* ${t.map(pad2).join(' ')}`)
       .join('\n');
     const msg = encodeURIComponent(
-      `🟠 *LOTOMANIA ENGINE v1.8* • Concurso #${targetContest}\n${regime}\n\n${lines}`
+      `🟠 *LOTOMANIA ENGINE v1.8* • Concurso #${targetContest}\nCenário: ${regime}\n\n${lines}`
     );
     window.open(`https://wa.me{msg}`, '_blank');
   }
 
-  const regimeBadge = regime ? formatRegimeLabel(regime) : null;
-
+  const scenarioInfo = getScenarioStyle(regime);
+  const previewTotalCards = includeMirrorBet ? ticketCount * 2 : ticketCount;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-      {/* PAINEL DE CONTROLE LOTOMANIA */}
+      {/* JANELA PRINCIPAL LOTOMANIA COM CENÁRIO EM TEMPO REAL NO TÍTULO */}
       <div
         style={{
           padding: '0.95rem',
@@ -205,36 +232,48 @@ export function LotomaniaPanel({
               fontWeight: 900,
             }}
           >
-            LOTOMANIA ENGINE V1.8 JACKPOT
+            LOTOMANIA ENGINE V1.8 • {'⭐'.repeat(Math.max(1, Math.min(5, stars)))}
           </span>
           <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#c2410c' }}>
-            50 dezenas / cartão
+            {targetContest > 0 ? `Alvo #${targetContest} • ` : ''}50 dez. / cartão
           </span>
         </div>
 
-        <strong style={{ fontSize: '1.05rem', color: '#ea580c' }}>
-          Malha Fina 2×5 + Espelho Vácuo
-        </strong>
+        {/* TÍTULO PRINCIPAL COM O CENÁRIO ATUAL DO SISTEMA */}
+        <div
+          style={{
+            padding: '0.55rem 0.7rem',
+            borderRadius: '0.6rem',
+            backgroundColor: scenarioInfo.bg,
+            border: `1.5px solid ${scenarioInfo.border}`,
+          }}
+        >
+          <span style={{ display: 'block', fontSize: '0.64rem', fontWeight: 800, color: '#7c2d12', letterSpacing: '0.04em' }}>
+            CENÁRIO ATUANTE NO SISTEMA:
+          </span>
+          <strong style={{ display: 'block', fontSize: '1.05rem', color: scenarioInfo.color, fontWeight: 900, marginTop: '0.1rem' }}>
+            {scenarioInfo.title}
+          </strong>
+          <span style={{ display: 'block', fontSize: '0.74rem', color: '#431407', marginTop: '0.2rem', lineHeight: 1.4 }}>
+            {scenarioInfo.desc}
+          </span>
+        </div>
 
-        <p style={{ margin: 0, fontSize: '0.78rem', color: '#431407', lineHeight: 1.45 }}>
-          Motor auditado com <strong>Multi-Hipótese</strong> (Inércia + Reversão),{' '}
-          <strong>Overdrive C(44,40)</strong> e proteção de <strong>Espelho 0 Ponto</strong>.
-        </p>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+        {/* SELETOR DE ESTRATÉGIA */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
           <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#9a3412' }}>
-            ⚙️ Gestão de Banca & Escalonamento:
+            ⚙️ Estratégia & Gestão de Banca:
           </label>
           <select
             value={bankrollMode}
             onChange={(e) =>
               setBankrollMode(
-                e.target.value as 'DYNAMIC_124' | 'FLAT_CONSERVATIVE' | 'ALL_IN_SUPERNOVA'
+                e.target.value as 'DYNAMIC_124' | 'FIXED_10' | 'CONSERVATIVE_5STAR'
               )
             }
             style={{
               width: '100%',
-              padding: '0.65rem 0.75rem',
+              padding: '0.6rem 0.75rem',
               borderRadius: '0.6rem',
               border: '1.5px solid #ea580c',
               backgroundColor: '#ffffff',
@@ -244,10 +283,92 @@ export function LotomaniaPanel({
               cursor: 'pointer',
             }}
           >
-            <option value="DYNAMIC_124">⚡ Escalonamento Dinâmico 1-2-4 (Recomendado)</option>
-            <option value="FLAT_CONSERVATIVE">🛡️ Conservador Fixo (Banca Protegida)</option>
-            <option value="ALL_IN_SUPERNOVA">🔥 Overdrive Supernova (Ataque Máximo)</option>
+            <option value="DYNAMIC_124">⚡ Escalonamento Dinâmico 1-2-4</option>
+            <option value="FIXED_10">🛡️ Conservador Fixo (Banca Protegida)</option>
+            <option value="CONSERVATIVE_5STAR">🔥 Somente Cenário Forte (4★–5★)</option>
           </select>
+        </div>
+
+        {/* QUANTIDADE DE BILHETES + CAIXINHA "APOSTA ESPELHO" LADO A LADO */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1.25fr',
+            gap: '0.55rem',
+            alignItems: 'center',
+            padding: '0.6rem 0.7rem',
+            borderRadius: '0.65rem',
+            backgroundColor: '#ffffff',
+            border: '1.5px solid #fdba74',
+          }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+            <label style={{ fontSize: '0.7rem', fontWeight: 800, color: '#9a3412' }}>
+              Bilhetes (Máx {safeMax}):
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={ticketCountText}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, '');
+                setTicketCountText(digits);
+                if (digits !== '') {
+                  setTicketCount(Math.max(1, Math.min(safeMax, Number(digits))));
+                }
+              }}
+              onBlur={() => {
+                const valid = Math.max(1, Math.min(safeMax, Number(ticketCountText) || 1));
+                setTicketCount(valid);
+                setTicketCountText(String(valid));
+              }}
+              style={{
+                width: '100%',
+                padding: '0.42rem',
+                borderRadius: '0.45rem',
+                border: '1.5px solid #ea580c',
+                backgroundColor: '#fff7ed',
+                color: '#7c2d12',
+                textAlign: 'center',
+                fontSize: '0.92rem',
+                fontWeight: 900,
+                boxSizing: 'border-box',
+              }}
+            />
+          </div>
+
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.45rem',
+              padding: '0.5rem 0.6rem',
+              borderRadius: '0.55rem',
+              backgroundColor: includeMirrorBet ? '#dbeafe' : '#f8fafc',
+              border: includeMirrorBet ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+              cursor: 'pointer',
+              height: '100%',
+              boxSizing: 'border-box',
+            }}
+          >
+            <div>
+              <strong style={{ display: 'block', fontSize: '0.76rem', color: includeMirrorBet ? '#1d4ed8' : '#334155', fontWeight: 900 }}>
+                🪞 Aposta Espelho
+              </strong>
+              <span style={{ display: 'block', fontSize: '0.64rem', color: '#475569', lineHeight: 1.25 }}>
+                {includeMirrorBet
+                  ? `Ativo (${ticketCount} + ${ticketCount} = ${previewTotalCards} cartões)`
+                  : 'Gera +1 cartão com as 50 dez. ausentes'}
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={includeMirrorBet}
+              onChange={(e) => setIncludeMirrorBet(e.target.checked)}
+              style={{ width: '1.15rem', height: '1.15rem', accentColor: '#2563eb', flexShrink: 0 }}
+            />
+          </label>
         </div>
 
         <button
@@ -268,9 +389,9 @@ export function LotomaniaPanel({
           }}
         >
           {loading
-            ? '⚙️ Processando Malha Fina 2×5...'
+            ? '⚙️ Gerando Bilhetes Lotomania...'
             : isProOrAdmin
-            ? '🔥 Gerar Jogos Lotomania v1.8'
+            ? `🔥 Gerar ${previewTotalCards} Bilhete(s) Lotomania`
             : '🔒 Liberar Lotomania v1.8 (Plano Mensal+)'}
         </button>
 
@@ -281,66 +402,7 @@ export function LotomaniaPanel({
         )}
       </div>
 
-      {/* CARD DE CENÁRIO / REGIME DETECTADO (BEM VISÍVEL) */}
-      {tickets.length > 0 && regimeBadge && (
-        <div
-          style={{
-            padding: '0.9rem',
-            borderRadius: '0.85rem',
-            backgroundColor: regimeBadge.bg,
-            border: `2px solid ${regimeBadge.border}`,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.45rem',
-            textAlign: 'center',
-          }}
-        >
-          <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#7c2d12', letterSpacing: '0.04em' }}>
-            CONCURSO ALVO #{targetContest} • INVESTIMENTO ESTIMADO: R$ {estimatedCost.toFixed(2).replace('.', ',')}
-          </span>
-
-          <div
-            style={{
-              padding: '0.4rem 0.65rem',
-              borderRadius: '0.5rem',
-              backgroundColor: '#ffffff',
-              border: `1.5px solid ${regimeBadge.border}`,
-              color: regimeBadge.color,
-              fontSize: '0.88rem',
-              fontWeight: 900,
-            }}
-          >
-            {regimeBadge.title}
-          </div>
-
-          <div style={{ fontSize: '1.15rem', letterSpacing: '0.15rem' }}>
-            {'⭐'.repeat(Math.max(1, Math.min(5, stars)))}
-          </div>
-
-          <span style={{ fontSize: '0.76rem', color: '#431407', fontWeight: 600, lineHeight: 1.4 }}>
-            {regimeBadge.desc}
-          </span>
-
-          <div
-            style={{
-              alignSelf: 'center',
-              marginTop: '0.15rem',
-              padding: '0.35rem 0.85rem',
-              borderRadius: '0.5rem',
-              backgroundColor: recommendation === 'SKIP' ? '#991b1b' : '#14532d',
-              color: '#ffffff',
-              fontSize: '0.78rem',
-              fontWeight: 900,
-            }}
-          >
-            {recommendation === 'SKIP'
-              ? `⚠️ CAUTELA RECOMENDADA (${tickets.length} jogos de defesa)`
-              : `✅ ENTRADA AUTORIZADA (${tickets.length} jogos)`}
-          </div>
-        </div>
-      )}
-
-      {/* BARRA DE EXPORTAÇÃO / MARCAÇÃO */}
+      {/* RESUMO DA ENTRADA & BARRA DE EXPORTAÇÃO / MARCAÇÃO */}
       {tickets.length > 0 && (
         <div
           style={{
@@ -353,9 +415,23 @@ export function LotomaniaPanel({
             gap: '0.55rem',
           }}
         >
-          <strong style={{ fontSize: '0.84rem', color: '#c2410c' }}>
-            📥 Exportar / Marcar ({tickets.length} bilhetes)
-          </strong>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem' }}>
+            <strong style={{ fontSize: '0.84rem', color: '#c2410c' }}>
+              📥 Exportar / Marcar ({tickets.length} bilhetes • R$ {estimatedCost.toFixed(2).replace('.', ',')})
+            </strong>
+            <span
+              style={{
+                padding: '0.16rem 0.5rem',
+                borderRadius: '999px',
+                backgroundColor: recommendation === 'POUPAR_BANCA' ? '#fef3c7' : '#dcfce7',
+                color: recommendation === 'POUPAR_BANCA' ? '#92400e' : '#15803d',
+                fontSize: '0.68rem',
+                fontWeight: 800,
+              }}
+            >
+              {recommendation === 'POUPAR_BANCA' ? '⚠️ Cautela de Banca' : '✅ Cenário Favorável'}
+            </span>
+          </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
             <button
@@ -458,6 +534,7 @@ export function LotomaniaPanel({
           </div>
         </div>
       )}
+
       {/* CARTÕES GERADOS NA PALETA OFICIAL CLARA DA LOTOMANIA (ALTO CONTRASTE) */}
       {detailedTickets.map((card) => (
         <div
@@ -466,7 +543,7 @@ export function LotomaniaPanel({
             padding: '0.85rem',
             borderRadius: '0.85rem',
             backgroundColor: card.isMirror ? '#eff6ff' : '#fff7ed',
-            border: card.isMirror ? '2px solid #3b82f6' : '1.5px solid #fb923c',
+            border: card.isMirror ? '2px solid #2563eb' : '1.5px solid #fb923c',
             display: 'flex',
             flexDirection: 'column',
             gap: '0.55rem',
@@ -475,7 +552,7 @@ export function LotomaniaPanel({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
             <strong style={{ fontSize: '0.9rem', color: card.isMirror ? '#1d4ed8' : '#c2410c', fontWeight: 900 }}>
-              🟠 Cartão {pad2(card.index)} {card.isMirror ? '• 🪞 ESPELHO VÁCUO' : ''}
+              {card.isMirror ? `🪞 Cartão ${pad2(card.index)} • APOSTA ESPELHO` : `🟠 Cartão ${pad2(card.index)}`}
             </strong>
             <span
               style={{
@@ -492,7 +569,6 @@ export function LotomaniaPanel({
             </span>
           </div>
 
-          {/* GRADE DE 50 DEZENAS COM FUNDO BRANCO E NÚMEROS LARANJA ESCURO SUPER NÍTIDOS */}
           <div
             style={{
               display: 'grid',
@@ -528,28 +604,27 @@ export function LotomaniaPanel({
         </div>
       ))}
 
-      {/* MODAIS DE VOLANTE RÁPIDO E EXTENSÃO CAIXA */}
-   {showFastVolante && (
-     <FastVolanteModal
-       isOpen={showFastVolante}
-       onClose={() => setShowFastVolante(false)}
-       modality="lotomania"
-       contestNumber={targetContest}
-       tickets={tickets}
-       mirrorIndices={detailedTickets
-         .map((c, idx) => (c.isMirror ? idx : -1))
-         .filter((idx) => idx >= 0)}
-     />
-   )}
+      {showFastVolante && (
+        <FastVolanteModal
+          isOpen={showFastVolante}
+          onClose={() => setShowFastVolante(false)}
+          modality="lotomania"
+          contestNumber={targetContest}
+          tickets={tickets}
+          mirrorIndices={detailedTickets
+            .map((c, idx) => (c.isMirror ? idx : -1))
+            .filter((idx) => idx >= 0)}
+        />
+      )}
 
-   {showCaixaModal && (
-     <CaixaAutoFillModal
-       isOpen={showCaixaModal}
-       onClose={() => setShowCaixaModal(false)}
-       modality="lotomania"
-       tickets={tickets}
-     />
-   )}
- </div>
-);
+      {showCaixaModal && (
+        <CaixaAutoFillModal
+          isOpen={showCaixaModal}
+          onClose={() => setShowCaixaModal(false)}
+          modality="lotomania"
+          tickets={tickets}
+        />
+      )}
+    </div>
+  );
 }

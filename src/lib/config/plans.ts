@@ -1,10 +1,11 @@
-export type PlanTier = 'free' | 'weekly' | 'monthly' | 'quarterly';
+export type PlanTier = 'free' | 'weekly' | 'monthly' | 'quarterly' | 'quarterly_pro';
 
 export const PLAN_RANK: Record<PlanTier, number> = {
   free: 0,
   weekly: 1,
   monthly: 2,
   quarterly: 3,
+  quarterly_pro: 4,
 };
 
 export interface PlanConfig {
@@ -28,6 +29,7 @@ export interface PlanConfig {
   allowLotomaniaEngine: boolean;
   allowLedgerAndCycle: boolean;
   allowBolaoDiversify: boolean;
+  allowManualMirrorEi: boolean;
   initialSpotsMin: number;
   initialSpotsMax: number;
   perksSummary: string[];
@@ -66,20 +68,20 @@ export const TICKET_SIZE_METRICS: Record<
   18: {
     combos: 816,
     gainLabel: '816x combinações (15 dez.)',
-    minPlanLabel: 'Trimestral',
+    minPlanLabel: 'Trimestral+',
     minRank: 3,
   },
   19: {
     combos: 3876,
     gainLabel: '3.876x combinações (15 dez.)',
-    minPlanLabel: 'Trimestral',
-    minRank: 3,
+    minPlanLabel: 'Trimestral Pro',
+    minRank: 4,
   },
   20: {
     combos: 15504,
     gainLabel: '15.504x combinações (15 dez.)',
-    minPlanLabel: 'Trimestral',
-    minRank: 3,
+    minPlanLabel: 'Trimestral Pro',
+    minRank: 4,
   },
 };
 
@@ -103,6 +105,7 @@ export const PLANS_LIST: PlanConfig[] = [
     allowLotomaniaEngine: false,
     allowLedgerAndCycle: false,
     allowBolaoDiversify: false,
+    allowManualMirrorEi: false,
     initialSpotsMin: 99,
     initialSpotsMax: 99,
     perksSummary: [
@@ -119,7 +122,7 @@ export const PLANS_LIST: PlanConfig[] = [
   {
     id: 'weekly',
     name: 'Plano Semanal',
-    featuredInTop3: true,
+    featuredInTop3: false,
     periodLabel: '7 dias',
     durationDays: 7,
     originalPrice: 19.9,
@@ -133,19 +136,20 @@ export const PLANS_LIST: PlanConfig[] = [
     allowElasticEngine: false,
     allowSniperEngine: false,
     allowLotomaniaEngine: false,
-    allowLedgerAndCycle: true,
+    allowLedgerAndCycle: false,
     allowBolaoDiversify: false,
+    allowManualMirrorEi: false,
     initialSpotsMin: 14,
     initialSpotsMax: 22,
     perksSummary: [
       'Pure Supreme v5.9 (Matriz 20 • Grade 2×10 • Alta Recorrência)',
       'Cartões Lotofácil de 15 dezenas (até 10 por clique)',
-      'Volante Rápido + Livro-Caixa + Planejamento de Ciclo',
+      'Volante Rápido + Conferidor Inteligente',
     ],
     features: [
       'Pure Supreme v5.9 (Matriz 20 • Grade 2×10 • Alta Recorrência)',
       'Cartões Lotofácil de 15 dezenas (até 10 por clique)',
-      'Volante Rápido + Livro-Caixa + Planejamento de Ciclo',
+      'Volante Rápido + Conferidor Inteligente',
     ],
   },
   {
@@ -168,27 +172,28 @@ export const PLANS_LIST: PlanConfig[] = [
     allowSniperEngine: false,
     allowLotomaniaEngine: true,
     allowLedgerAndCycle: true,
-    allowBolaoDiversify: true,
-    initialSpotsMin: 9,
-    initialSpotsMax: 15,
+    allowBolaoDiversify: false,
+    allowManualMirrorEi: false,
+    initialSpotsMin: 10,
+    initialSpotsMax: 16,
     perksSummary: [
       'Motor Elástico Full v5.9 + Pure Supreme + Repescagem Moldura',
-      'Lotomania Jackpot v1.8 Liberada (Malha Fina 2×5 + Espelho 0 Ponto)',
+      'Lotomania Jackpot v1.8 Liberada (Malha Fina 2×5 + Espelho)',
       'Cartões Lotofácil de 15 até 17 dezenas (até 15 por clique)',
-      'Extensão Chrome CAIXA + Escudo Espelho (ei) + Livro-Caixa',
+      'Escudo Espelho (ei) Automático em 15 cartões + Livro-Caixa',
     ],
     features: [
       'Motor Elástico Full v5.9 + Pure Supreme + Repescagem Moldura',
-      'Lotomania Jackpot v1.8 Liberada (Malha Fina 2×5 + Espelho 0 Ponto)',
+      'Lotomania Jackpot v1.8 Liberada (Malha Fina 2×5 + Espelho)',
       'Cartões Lotofácil de 15 até 17 dezenas (até 15 por clique)',
-      'Extensão Chrome CAIXA + Escudo Espelho (ei) + Livro-Caixa',
+      'Escudo Espelho (ei) Automático em 15 cartões + Livro-Caixa',
     ],
   },
   {
     id: 'quarterly',
     name: 'Plano Trimestral',
-    badge: 'ELITE • TODOS OS MOTORES',
-    highlightBadge: 'ELITE • SNIPER15 + LOTOMANIA',
+    badge: 'ESCUDO (ei) + BOLÃO',
+    highlightBadge: 'ESCUDO ESPELHO (ei) LIBERADO',
     featuredInTop3: true,
     periodLabel: '90 dias',
     durationDays: 90,
@@ -199,23 +204,61 @@ export const PLANS_LIST: PlanConfig[] = [
     priceFormatted: 'R$ 79,90',
     monthlyEquivalent: 'R$ 26,63 / mês (R$ 0,88/dia)',
     maxTicketsPerClick: 25,
+    maxTicketSize: 18,
+    allowElasticEngine: true,
+    allowSniperEngine: false,
+    allowLotomaniaEngine: true,
+    allowLedgerAndCycle: true,
+    allowBolaoDiversify: true,
+    allowManualMirrorEi: true,
+    initialSpotsMin: 7,
+    initialSpotsMax: 13,
+    perksSummary: [
+      '🪞 Escudo Espelho Invertido (ei) Total (Opcional 6–14 + Auto ≥15)',
+      'Diversificação de Lotes Múltiplos (Bolão) + Extensão Chrome CAIXA',
+      'Cartões Lotofácil de 15 até 18 dezenas (até 25 por clique)',
+      'Motor Elástico Full v5.9 + Lotomania Jackpot v1.8 + Livro-Caixa',
+    ],
+    features: [
+      '🪞 Escudo Espelho Invertido (ei) Total (Opcional 6–14 + Auto ≥15)',
+      'Diversificação de Lotes Múltiplos (Bolão) + Extensão Chrome CAIXA',
+      'Cartões Lotofácil de 15 até 18 dezenas (até 25 por clique)',
+      'Motor Elástico Full v5.9 + Lotomania Jackpot v1.8 + Livro-Caixa',
+    ],
+  },
+  {
+    id: 'quarterly_pro',
+    name: 'Trimestral Pro',
+    badge: 'ELITE • TODOS OS MOTORES',
+    highlightBadge: 'ELITE • SNIPER15 + SUPERNOVA',
+    featuredInTop3: true,
+    periodLabel: '90 dias',
+    durationDays: 90,
+    originalPrice: 149.7,
+    price: 99.9,
+    priceCents: 9990,
+    discountBadge: '33% OFF',
+    priceFormatted: 'R$ 99,90',
+    monthlyEquivalent: 'R$ 33,30 / mês (R$ 1,11/dia)',
+    maxTicketsPerClick: 25,
     maxTicketSize: 20,
     allowElasticEngine: true,
     allowSniperEngine: true,
     allowLotomaniaEngine: true,
     allowLedgerAndCycle: true,
     allowBolaoDiversify: true,
-    initialSpotsMin: 6,
-    initialSpotsMax: 11,
+    allowManualMirrorEi: true,
+    initialSpotsMin: 5,
+    initialSpotsMax: 9,
     perksSummary: [
-      'Sniper15 v5.9-APEX (Extrator 19→15) + Elástico Full + Pure Supreme',
-      'Lotomania Jackpot v1.8 Completa (Overdrive Supernova + Rede Pool)',
+      '🎯 Sniper15 v5.9-APEX (Extrator 19→15) + Escudo Espelho (ei) Total',
+      '🟠 Lotomania Jackpot v1.8 Completa (Overdrive Supernova + Espelho 0 Pt)',
       'Cartões Lotofácil de 15 até 20 dezenas (até 25 por clique)',
       'Extensão Chrome CAIXA + Diversificação de Bolão + Suporte VIP',
     ],
     features: [
-      'Sniper15 v5.9-APEX (Extrator 19→15) + Elástico Full + Pure Supreme',
-      'Lotomania Jackpot v1.8 Completa (Overdrive Supernova + Rede Pool)',
+      '🎯 Sniper15 v5.9-APEX (Extrator 19→15) + Escudo Espelho (ei) Total',
+      '🟠 Lotomania Jackpot v1.8 Completa (Overdrive Supernova + Espelho 0 Pt)',
       'Cartões Lotofácil de 15 até 20 dezenas (até 25 por clique)',
       'Extensão Chrome CAIXA + Diversificação de Bolão + Suporte VIP',
     ],
@@ -236,8 +279,11 @@ export function formatBRL(value: number): string {
 }
 
 export function getPlanById(planId: string): PlanConfig {
-  if (planId === 'semiannual' || planId === 'annual') {
+  if (planId === 'semiannual') {
     return PLANS_LIST.find((p) => p.id === 'quarterly') || PLANS_LIST[0];
+  }
+  if (planId === 'annual') {
+    return PLANS_LIST.find((p) => p.id === 'quarterly_pro') || PLANS_LIST[0];
   }
   return PLANS_LIST.find((p) => p.id === planId) || PLANS_LIST[0];
 }

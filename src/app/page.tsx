@@ -438,7 +438,8 @@ export default function LotoEngineApp() {
         Number(data.duplicatesSkipped || 0) > 0
           ? ` • ${data.duplicatesSkipped} repetido(s) bloqueado(s)`
           : '';
-      setCopiedMsg(`✅ ${data.savedCount} jogo(s) salvo(s) no Livro-Caixa${dupInfo}!`);
+      setCopiedMsg(`✅ ${data.savedCount} jogo(s) salvo(s) no Controle de Banca${dupInfo}!`);
+
       await loadDashboard(userId);
     } catch (err) {
       setGenError(err instanceof Error ? err.message : 'Erro ao salvar jogos selecionados.');
@@ -489,6 +490,7 @@ export default function LotoEngineApp() {
   const elasticUnlocked = isAdmin || currentPlan.allowElasticEngine;
   const sniperUnlocked = isAdmin || currentPlan.allowSniperEngine;
   const manualMirrorUnlocked = isAdmin || currentPlan.allowManualMirrorEi;
+  const canAccessVipCommunity = isAdmin || Boolean(currentPlan?.allowVipCommunity);
   const maxPerClick = isAdmin ? 100 : Math.max(1, currentPlan.maxTicketsPerClick);
   const maxTicketSize = isAdmin ? 20 : currentPlan.maxTicketSize;
 
@@ -559,8 +561,14 @@ export default function LotoEngineApp() {
   }
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', paddingBottom: '5.5rem' }}>
-      <InstallAppBanner />
-      <WhatsappGroupModal isOpen={waModalOpen} onClose={() => setWaModalOpen(false)} />
+     <InstallAppBanner triggerKey={userId || 'guest'} />
+<WhatsappGroupModal
+  isOpen={waModalOpen}
+  onClose={() => setWaModalOpen(false)}
+  canAccessVipWhatsapp={canAccessVipCommunity}
+  onOpenPlans={() => setShowPlanModal(true)}
+/>
+
 
       <LegalModal
         isOpen={legalTab !== null}

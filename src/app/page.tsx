@@ -475,7 +475,7 @@ export default function LotoEngineApp() {
   if (authLoading) {
     return (
       <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#e879f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
-        Carregando LOTO ENGINE v5.3...
+        Carregando LOTO ENGINE v5.9...
       </div>
     );
   }
@@ -603,7 +603,7 @@ export default function LotoEngineApp() {
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.35rem' }}>
             <h1 style={{ fontSize: '1.05rem', fontWeight: 900, margin: 0, color: '#e879f9' }}>LOTO ENGINE</h1>
-            <span style={{ fontSize: '0.58rem', color: '#c084fc', fontWeight: 700 }}>v5.3 SUPREME</span>
+            <span style={{ fontSize: '0.58rem', color: '#c084fc', fontWeight: 700 }}>v5.9</span>
           </div>
           <span style={{ display: 'block', fontSize: '0.7rem', color: '#a1a1aa' }}>
             {latestDraw ? `Base: #${latestDraw.contest_number} • Alvo: #${nextContestNum}` : 'Aguardando sorteios'}
@@ -965,7 +965,7 @@ export default function LotoEngineApp() {
                   >
                     <div>
                       <span style={{ display: 'block', fontSize: '0.66rem', color: '#a1a1aa', fontWeight: 700 }}>
-                        🌡️ CENÁRIO TÉRMICO ATUAL (LOTO ENGINE v5.3)
+                        🌡️ CENÁRIO TÉRMICO ATUAL (LOTO ENGINE v5.9)
                       </span>
                       <strong style={{ fontSize: '0.88rem', color: '#f0abfc' }}>
                         {liveAdvice.badgeLabel}

@@ -44,6 +44,7 @@ async function recalculateCycleFromTickets(
     contests_played: contestsPlayed,
   };
 }
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -133,6 +134,44 @@ export async function GET(request: Request) {
       drawnNumbersMap[d.contest_number] = d.numbers;
     }
 
+    const { data: lmDraws } = await supabase
+      .from('draws_lotomania')
+      .select('contest_number, numbers')
+      .order('contest_number', { ascending: false })
+      .limit(40);
+
+    const lotomaniaDrawnMap: Record<number, number[]> = {};
+    for (const ld of lmDraws || []) {
+      lotomaniaDrawnMap[ld.contest_number] = ld.numbers;
+    }
+
+    // Auto-confere bilhetes pendentes da Lotomania caso o resultado oficial já esteja cadastrado
+    if (Array.isArray(recentTickets) && recentTickets.length > 0) {
+      for (const item of recentTickets as Array<{
+        id: string;
+        target_contest: number;
+        numbers: number[];
+        is_checked: boolean;
+        hits: number | null;
+      }>) {
+        if (
+          !item.is_checked &&
+          Array.isArray(item.numbers) &&
+          item.numbers.length === 50 &&
+          Array.isArray(lotomaniaDrawnMap[item.target_contest])
+        ) {
+          const drawnSet = new Set(lotomaniaDrawnMap[item.target_contest].map(Number));
+          const hits = item.numbers.filter((n) => drawnSet.has(Number(n))).length;
+          item.is_checked = true;
+          item.hits = hits;
+          await supabase
+            .from('generated_tickets')
+            .update({ is_checked: true, hits })
+            .eq('id', item.id);
+        }
+      }
+    }
+
     const {
       reports: auditReports,
       matrixByContest,
@@ -148,6 +187,7 @@ export async function GET(request: Request) {
       closedCycles,
       recentTickets,
       drawnNumbersMap,
+      lotomaniaDrawnMap,
       matrixByContest,
       auditReports,
       auditSummary,

@@ -211,3 +211,51 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }
+export async function GET() {
+  try {
+    const supabase = createAdminClient();
+    const { data: lmRows } = await supabase
+      .from('draws_lotomania')
+      .select('contest_number, draw_date, numbers')
+      .order('contest_number', { ascending: false })
+      .limit(10);
+
+    if (!lmRows || lmRows.length < 3) {
+      return NextResponse.json({
+        success: true,
+        regime: 'TRANSIÇÃO-TÉRMICA',
+        stars: 3,
+        targetContestNumber: 1,
+        description: 'Aguardando histórico mínimo de 3 concursos da Lotomania.',
+      });
+    }
+
+    const drawsDesc: DrawLM[] = lmRows.map((r) => ({
+      concurso: Number(r.contest_number),
+      data: String(r.draw_date || ''),
+      dezenas: Array.isArray(r.numbers) ? r.numbers.map(Number) : [],
+    }));
+
+    const routed = routeLotomaniaGeneration({
+      drawsDesc,
+      targetConcurso: drawsDesc[0].concurso + 1,
+      userId: 'preview',
+      plan: 'PRO_MULTI',
+      customTicketCount: 1,
+    });
+
+    return NextResponse.json({
+      success: true,
+      regime: routed.regime,
+      stars: routed.stars,
+      targetContestNumber: drawsDesc[0].concurso + 1,
+    });
+  } catch {
+    return NextResponse.json({
+      success: true,
+      regime: 'TRANSIÇÃO-TÉRMICA',
+      stars: 3,
+      targetContestNumber: 1,
+    });
+  }
+}

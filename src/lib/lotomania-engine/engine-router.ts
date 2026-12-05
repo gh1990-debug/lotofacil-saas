@@ -35,11 +35,42 @@ function buildComplementTicket(baseTicket: number[]): number[] {
   return mirror;
 }
 
+function mapToPublicRegime(rawRegime: string, stars: number, zeroLines: number): {
+  label: string;
+  publicStars: number;
+} {
+  if (stars === 5 && zeroLines >= 3) {
+    return { label: 'SUPERNOVA-JACKPOT', publicStars: 5 };
+  }
+  if (rawRegime === 'CAÇA-INÉRCIA-LM' || rawRegime === 'REBOTE-LM' || stars >= 4) {
+    return { label: 'CLUSTER-CONCENTRADO', publicStars: Math.max(4, stars) };
+  }
+  if (rawRegime === 'RESSACA-LM' || stars === 3) {
+    return { label: 'TRANSIÇÃO-TÉRMICA', publicStars: 3 };
+  }
+  return { label: 'ALTA-VOLATILIDADE', publicStars: Math.min(2, stars) };
+}
+
 export function routeLotomaniaGeneration(
   req: RouterRequestLM
 ): RouterResponseLM {
   const config = classifyRegimeLM(req.drawsDesc);
   const bankrollMode = req.bankrollMode ?? 'DYNAMIC_124';
+
+  const rowLast = Array(10).fill(0);
+  const colLast = Array(10).fill(0);
+  for (const n of req.drawsDesc[0].dezenas) {
+    rowLast[Math.floor(n / 10)]++;
+    colLast[n % 10]++;
+  }
+  const zeroLines =
+    rowLast.filter((c) => c === 0).length + colLast.filter((c) => c === 0).length;
+
+  const { label: publicRegime, publicStars } = mapToPublicRegime(
+    config.regime,
+    config.stars,
+    zeroLines
+  );
 
   if (req.plan === 'FREE' || req.plan === 'ESSENCIAL') {
     return {
@@ -49,17 +80,17 @@ export function routeLotomaniaGeneration(
       recommendation: config.shouldPlayConservative
         ? 'JOGAR_AGORA'
         : 'POUPAR_BANCA',
-      stars: config.stars,
-      regime: config.regime,
+      stars: publicStars,
+      regime: publicRegime,
       allocatedTicketsK: 0,
       estimatedCostBRL: 0,
     };
   }
 
   const recommendation: 'JOGAR_AGORA' | 'POUPAR_BANCA' =
-    bankrollMode === 'CONSERVATIVE_5STAR' && config.stars < 5
+    bankrollMode === 'CONSERVATIVE_5STAR' && publicStars < 4
       ? 'POUPAR_BANCA'
-      : config.shouldPlayConservative
+      : publicStars >= 3
       ? 'JOGAR_AGORA'
       : 'POUPAR_BANCA';
 
@@ -78,15 +109,14 @@ export function routeLotomaniaGeneration(
     return {
       allowed: true,
       recommendation,
-      stars: config.stars,
-      regime: config.regime,
+      stars: publicStars,
+      regime: publicRegime,
       allocatedTicketsK: rawOutput.tickets.length,
       estimatedCostBRL: rawOutput.tickets.length * 3.0,
       output: rawOutput,
     };
   }
 
-  // Modo Aposta Espelho (Canhoto CAIXA): para cada cartão principal, gera o complementar exato das 50 dezenas ausentes
   const pairedTickets: number[][] = [];
   const pairedTags: string[] = [];
   const mirrorIndices: number[] = [];
@@ -106,8 +136,8 @@ export function routeLotomaniaGeneration(
   return {
     allowed: true,
     recommendation,
-    stars: config.stars,
-    regime: config.regime,
+    stars: publicStars,
+    regime: publicRegime,
     allocatedTicketsK: pairedTickets.length,
     estimatedCostBRL: pairedTickets.length * 3.0,
     output: {

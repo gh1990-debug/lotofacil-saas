@@ -626,11 +626,11 @@ export default function LotoEngineApp() {
         </div>
       </header>
       <main style={{ padding: '1rem', maxWidth: '520px', margin: '0 auto' }}>
-        {showSupport && (
+               {showSupport && (
           <div style={{ marginBottom: '0.9rem', padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#1d1129', border: '1px solid #930089', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-            <strong style={{ color: '#f0abfc', display: 'block' }}>💬 Suporte & Comunidade Oficial</strong>
+            <strong style={{ color: '#f0abfc', display: 'block' }}>💬 Suporte Oficial LOTO ENGINE</strong>
             <span style={{ color: '#e4e4e7' }}>
-              Dúvidas sobre assinatura, planos ou conferência? Fale conosco por e-mail ou entre no grupo VIP:
+              Dúvidas sobre assinatura, planos ou conferência? Fale com nossa equipe pelo e-mail oficial:
             </span>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#09060d', padding: '0.5rem 0.65rem', borderRadius: '0.45rem' }}>
               <span style={{ color: '#e879f9', fontWeight: 700, fontSize: '0.76rem' }}>{SUPPORT_CONTACTS.supportEmail}</span>
@@ -638,15 +638,9 @@ export default function LotoEngineApp() {
                 Copiar
               </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setWaModalOpen(true)}
-              style={{ width: '100%', padding: '0.55rem', borderRadius: '0.45rem', border: 'none', backgroundColor: '#16a34a', color: '#fff', fontWeight: 800, fontSize: '0.78rem', cursor: 'pointer' }}
-            >
-              📲 Entrar no Grupo Oficial do WhatsApp
-            </button>
           </div>
         )}
+
 
         {showIdeasBox && (
           <div style={{ marginBottom: '0.9rem', padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#1d1129', border: '1px solid #930089', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -778,7 +772,7 @@ export default function LotoEngineApp() {
                     Number(data.duplicatesSkipped || 0) > 0
                       ? ` • ${data.duplicatesSkipped} repetido(s) bloqueado(s)`
                       : '';
-                  return `✅ ${data.savedCount} jogo(s) salvo(s) no Livro-Caixa${dupInfo}!`;
+                                    return `✅ ${data.savedCount} jogo(s) salvo(s) no Controle de Banca${dupInfo}!`;
                 }}
 
               />
@@ -1279,11 +1273,12 @@ export default function LotoEngineApp() {
         </footer>
       </main>
 
-      <nav style={{ position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: '#120d18', borderTop: '1px solid #3b1747', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', padding: '0.55rem 0', zIndex: 20 }}>
+            <nav style={{ position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: '#120d18', borderTop: '1px solid #3b1747', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', padding: '0.55rem 0', zIndex: 20 }}>
         <button type="button" onClick={() => setTab('gerador')} style={{ background: 'none', border: 'none', color: tab === 'gerador' ? '#e879f9' : '#a1a1aa', fontSize: '0.8rem', fontWeight: 700 }}>🎯 Gerador</button>
-        <button type="button" onClick={() => setTab('caixa')} style={{ background: 'none', border: 'none', color: tab === 'caixa' ? '#e879f9' : '#a1a1aa', fontSize: '0.8rem', fontWeight: 700 }}>💰 Livro-Caixa</button>
+        <button type="button" onClick={() => setTab('caixa')} style={{ background: 'none', border: 'none', color: tab === 'caixa' ? '#e879f9' : '#a1a1aa', fontSize: '0.8rem', fontWeight: 700 }}>💰 Controle de Banca</button>
         <button type="button" onClick={() => setTab('sorteios')} style={{ background: 'none', border: 'none', color: tab === 'sorteios' ? '#e879f9' : '#a1a1aa', fontSize: '0.8rem', fontWeight: 700 }}>📊 Sorteios</button>
       </nav>
+
     </div>
   );
 }

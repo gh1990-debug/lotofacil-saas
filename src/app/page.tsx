@@ -732,10 +732,10 @@ export default function LotoEngineApp() {
                 userId={userId}
                 isProOrAdmin={Boolean(isAdmin || currentPlan?.allowLotomaniaEngine)}
                 onOpenPlanModal={() => setShowPlanModal(true)}
-                onSaveTicketsToLedger={async (lmTickets, lmContest) => {
+                                onSaveTicketsToLedger={async (lmTickets, lmContest) => {
                   if (!canUseLedger) {
                     setShowPlanModal(true);
-                    return;
+                    return '';
                   }
                   const ticketsText = lmTickets.map((t) => t.map(pad2).join(' ')).join('\n');
                   const tagTime = new Date().toLocaleTimeString('pt-BR', {
@@ -756,13 +756,17 @@ export default function LotoEngineApp() {
                     }),
                   });
                   const data = await res.json();
-                  if (data.success) {
-                    await loadDashboard(userId);
-                    setTab('caixa');
-                  } else {
-                    alert(data.error || 'Erro ao salvar bilhetes da Lotomania no Livro-Caixa.');
+                  if (!data.success) {
+                    throw new Error(data.error || 'Erro ao salvar bilhetes da Lotomania no Livro-Caixa.');
                   }
+                  await loadDashboard(userId);
+                  const dupInfo =
+                    Number(data.duplicatesSkipped || 0) > 0
+                      ? ` • ${data.duplicatesSkipped} repetido(s) bloqueado(s)`
+                      : '';
+                  return `✅ ${data.savedCount} jogo(s) salvo(s) no Livro-Caixa${dupInfo}!`;
                 }}
+
               />
             )}
 

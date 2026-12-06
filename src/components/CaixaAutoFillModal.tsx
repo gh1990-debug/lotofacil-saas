@@ -72,7 +72,11 @@ function buildNativeZipBlob(files: Array<{ name: string; content: string }>): Bl
   ev.setUint32(12, centralSize, true);
   ev.setUint32(16, offset, true);
 
-  return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+    const parts: BlobPart[] = [...localParts, ...centralParts, eocd].map(
+    (u) => u.buffer as ArrayBuffer
+  );
+  return new Blob(parts, { type: 'application/zip' });
+
 }
 
 function buildManifestJson(): string {

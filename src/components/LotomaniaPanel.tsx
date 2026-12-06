@@ -218,16 +218,20 @@ export function LotomaniaPanel({
     URL.revokeObjectURL(url);
   }
 
-  function handleShareWhatsapp() {
+    function handleShareWhatsapp() {
     if (tickets.length === 0) return;
     const lines = tickets
-      .slice(0, 12)
       .map((t, i) => `*Cartão ${pad2(i + 1)}:* ${t.map(pad2).join(' ')}`)
       .join('\n');
-    const msg = encodeURIComponent(
-      `🟠 *LOTOMANIA ENGINE v1.8* • Concurso #${targetContest}\nCenário: ${regime}\n\n${lines}`
-    );
-    const waShareUrl = ['https://wa.me', '?text=', msg].join('');
+    const rawMsg = `🟠 *LOTOMANIA ENGINE v1.8* • Concurso #${targetContest} (${tickets.length} cartões)\nCenário: ${regime}\n\n${lines}`;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(rawMsg).catch(() => {});
+    }
+    const encoded = encodeURIComponent(rawMsg);
+    const waShareUrl =
+      encoded.length <= 6500
+        ? ['https://wa.me', '?text=', encoded].join('')
+        : 'https://wa.me';
     window.open(waShareUrl, '_blank');
   }
   const scenarioInfo = getScenarioStyle(regime);

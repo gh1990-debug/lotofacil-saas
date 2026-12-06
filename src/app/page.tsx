@@ -890,18 +890,19 @@ export default function LotoEngineApp() {
                     minute: '2-digit',
                     second: '2-digit',
                   });
-                  const res = await fetch('/api/tickets/external', {
+                                    const res = await fetch('/api/tickets/external', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                       userId,
                       targetContest: lmContest,
-                      strategyMode: `lotomania#Lote_${tagTime}`,
+                      strategyMode: `lotomania#${liveAdvice.badgeLabel}#Lote_${tagTime}`,
                       ticketsText,
                       matrixNumbers: [],
                       cycleTargetContests: cycleGoalInput,
                     }),
                   });
+
                   const data = await res.json();
                   if (!data.success) {
                     throw new Error(data.error || 'Erro ao salvar bilhetes da Lotomania no Livro-Caixa.');

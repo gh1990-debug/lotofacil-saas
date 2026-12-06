@@ -170,7 +170,7 @@ export function LotomaniaPanel({
       setRegime(String(data.regime || 'TRANSIÇÃO-TÉRMICA'));
       setRecommendation(String(data.recommendation || 'JOGAR_AGORA'));
       setEstimatedCost(Number(data.estimatedCostBRL || 0));
-            setEiNumbers(Array.isArray(data.eiNumbers) ? data.eiNumbers : []);
+      setEiNumbers(Array.isArray(data.eiNumbers) ? data.eiNumbers : []);
       setTickets(data.tickets || []);
       setDetailedTickets(data.detailedTickets || []);
       setTimeout(() => {
@@ -514,9 +514,11 @@ export function LotomaniaPanel({
         )}
       </div>
       {tickets.length > 0 && (
-        <div
-          style={{
-            padding: '0.85rem',
+     <div
+       ref={resultsAnchorRef}
+       style={{
+         scrollMarginTop: '4.5rem',
+         padding: '0.85rem',
             borderRadius: '0.85rem',
             backgroundColor: '#ffffff',
             border: '1.5px solid #fdba74',

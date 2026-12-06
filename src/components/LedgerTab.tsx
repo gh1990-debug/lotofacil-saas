@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { formatBRL } from '@/lib/config/plans';
+import { CaixaAutoFillModal } from '@/components/CaixaAutoFillModal';
 
 interface TicketItem {
   id: string;
@@ -109,7 +110,6 @@ function getModeDisplay(
     bg: '#27272a',
   };
 }
-
 export function LedgerTab({
   canUseLedger,
   onOpenPlans,
@@ -133,6 +133,10 @@ export function LedgerTab({
   const [goalSavedFeedback, setGoalSavedFeedback] = useState(false);
   const [showSavesModal, setShowSavesModal] = useState(false);
   const [ledgerPage, setLedgerPage] = useState(1);
+  const [caixaSendPayload, setCaixaSendPayload] = useState<{
+    tickets: number[][];
+    modality: 'lotofacil' | 'lotomania';
+  } | null>(null);
   const LEDGER_PAGE_SIZE = 10;
 
   useEffect(() => {
@@ -154,7 +158,7 @@ export function LedgerTab({
         }}
       >
         <strong style={{ fontSize: '1.02rem', color: '#f0abfc' }}>
-          🔒 Livro-Caixa & Planejamento de Ciclo
+          🔒 Controle de Banca & Planejamento de Ciclo
         </strong>
         <p style={{ margin: 0, fontSize: '0.82rem', color: '#d4d4d8', lineHeight: 1.5 }}>
           O salvamento automático de jogos (Lotofácil & Lotomania), conferência histórica por concurso, matriz de acertos e gestão financeira de ciclo são recursos exclusivos a partir do <strong>Plano Mensal</strong>.
@@ -174,7 +178,7 @@ export function LedgerTab({
             cursor: 'pointer',
           }}
         >
-          🚀 Liberar Livro-Caixa (A partir do Plano Mensal)
+          🚀 Liberar Controle de Banca (A partir do Plano Mensal)
         </button>
       </div>
     );
@@ -209,7 +213,6 @@ export function LedgerTab({
     }
   }
 
-  // Ordena pelo salvamento mais recente no topo (independente de Lotofácil ou Lotomania)
   const contestGroups = Array.from(groupedMap.values()).sort((a, b) => {
     if (a.latestCreatedAt && b.latestCreatedAt && a.latestCreatedAt !== b.latestCreatedAt) {
       return b.latestCreatedAt.localeCompare(a.latestCreatedAt);
@@ -439,6 +442,7 @@ export function LedgerTab({
           </button>
         )}
       </div>
+
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
           <h3 style={{ fontSize: '0.92rem', margin: 0, color: '#f0abfc' }}>
@@ -453,7 +457,7 @@ export function LedgerTab({
 
         {contestGroups.length === 0 ? (
           <div style={{ padding: '1rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem', color: '#d4d4d8', textAlign: 'center' }}>
-            Nenhum bilhete salvo ainda. Gere seus jogos na aba <strong>Gerador</strong> (Lotofácil ou Lotomania) e clique em <strong>Salvar no Caixa</strong>.
+            Nenhum bilhete salvo ainda. Gere seus jogos na aba <strong>Gerador</strong> (Lotofácil ou Lotomania) e clique em <strong>Salvar em Banca</strong>.
           </div>
         ) : (
           paginatedContestGroups.map(({ groupKey, contestNum, isLotomania, tickets: ticketsInContest }) => {
@@ -598,13 +602,35 @@ export function LedgerTab({
                 </div>
                 {isOpen && (
                   <div style={{ padding: '0 0.85rem 0.85rem 0.85rem', borderTop: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem', paddingTop: '0.75rem' }}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCaixaSendPayload({
+                          tickets: ticketsInContest.map((t) => [...t.numbers].sort((a, b) => a - b)),
+                          modality: isLotomania ? 'lotomania' : 'lotofacil',
+                        })
+                      }
+                      style={{
+                        width: '100%',
+                        padding: '0.65rem 0.75rem',
+                        borderRadius: '0.55rem',
+                        border: '1px solid #0284c7',
+                        backgroundColor: '#0f172a',
+                        color: '#38bdf8',
+                        fontSize: '0.78rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      🌐 Enviar Loterias Caixa ({ticketsInContest.length} bilhete{ticketsInContest.length > 1 ? 's' : ''} • {isLotomania ? 'Lotomania' : 'Lotofácil'})
+                    </button>
+
                     {drawn && (
                       <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#dcfce7', border: '1px solid #16a34a', fontSize: '0.74rem', color: '#15803d' }}>
                         <strong>Resultado Oficial #{contestNum}: </strong>
                         {drawn.map(pad2).join(' ')}
                       </div>
                     )}
-
                     {subGroups.map((sg, sgIdx) => {
                       const isSubOpen = expandedSubGroupKey === sg.idKey;
                       const modeInfo = getModeDisplay(sg.modeKey, sg.tickets[0]?.numbers.length);
@@ -825,6 +851,15 @@ export function LedgerTab({
           </div>
         )}
       </div>
+
+      {caixaSendPayload && (
+        <CaixaAutoFillModal
+          isOpen={true}
+          onClose={() => setCaixaSendPayload(null)}
+          modality={caixaSendPayload.modality}
+          tickets={caixaSendPayload.tickets}
+        />
+      )}
     </div>
   );
 }

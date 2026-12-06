@@ -1109,7 +1109,6 @@ export default function LotoEngineApp() {
                 </>
               )}
 
-              )}
               {mode === 'v4_1_pure' && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

@@ -114,7 +114,7 @@ function getModeDisplay(
     color: '#3f3f46',
     bg: '#f4f4f5',
   };
-
+}
 
 export function LedgerTab({
   canUseLedger,

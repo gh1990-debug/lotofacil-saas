@@ -170,9 +170,12 @@ export function LotomaniaPanel({
       setRegime(String(data.regime || 'TRANSIÇÃO-TÉRMICA'));
       setRecommendation(String(data.recommendation || 'JOGAR_AGORA'));
       setEstimatedCost(Number(data.estimatedCostBRL || 0));
-      setEiNumbers(Array.isArray(data.eiNumbers) ? data.eiNumbers : []);
+            setEiNumbers(Array.isArray(data.eiNumbers) ? data.eiNumbers : []);
       setTickets(data.tickets || []);
       setDetailedTickets(data.detailedTickets || []);
+      setTimeout(() => {
+        resultsAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Falha na geração Lotomania.');
     } finally {

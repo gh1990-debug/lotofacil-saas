@@ -707,7 +707,7 @@ export function LedgerTab({
                         🌐 Enviar Loterias Caixa ({ticketsInContest.length})
                       </button>
 
-                      <button
+                                           <button
                         type="button"
                         onClick={() =>
                           setFastVolantePayload({
@@ -728,6 +728,78 @@ export function LedgerTab({
                         }}
                       >
                         🎯 Volante Rápido ({ticketsInContest.length})
+                      </button>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.35rem' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const txt = allSortedTickets
+                            .map((t, i) => `Jogo ${pad2(i + 1)}: ${t.map(pad2).join(' ')}`)
+                            .join('\n');
+                          navigator.clipboard.writeText(txt);
+                          setCopiedContestKey(groupKey);
+                          setTimeout(() => setCopiedContestKey(null), 2500);
+                        }}
+                        style={{ padding: '0.44rem 0.2rem', borderRadius: '0.45rem', border: '1px solid #581c87', backgroundColor: '#1e1b2e', color: '#f3e8ff', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer' }}
+                      >
+                        {copiedContestKey === groupKey ? '✅ Copiado' : '📋 Copiar'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const label = isLotomania ? 'LOTOMANIA' : 'LOTOFÁCIL';
+                          const lines = allSortedTickets
+                            .slice(0, 15)
+                            .map((t, i) => `*Jogo ${pad2(i + 1)}:* ${t.map(pad2).join(' ')}`)
+                            .join('\n');
+                          const extra = allSortedTickets.length > 15 ? `\n... (+${allSortedTickets.length - 15} jogos)` : '';
+                          const msg = encodeURIComponent(`🎯 *LOTO ENGINE • ${label} #${contestNum}*\n\n${lines}${extra}`);
+                          const waUrl = ['https://wa.me', '?text=', msg].join('');
+                          window.open(waUrl, '_blank');
+                        }}
+                        style={{ padding: '0.44rem 0.2rem', borderRadius: '0.45rem', border: 'none', backgroundColor: '#15803d', color: '#ffffff', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer' }}
+                      >
+                        📲 WhatsApp
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const prefix = isLotomania ? 'lotomania' : 'lotofacil';
+                          const content = allSortedTickets.map((t) => t.map(pad2).join(' ')).join('\n');
+                          const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `${prefix}_conc_${contestNum}_${allSortedTickets.length}jogos.txt`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        style={{ padding: '0.44rem 0.2rem', borderRadius: '0.45rem', border: '1px solid #581c87', backgroundColor: '#1e1b2e', color: '#f3e8ff', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer' }}
+                      >
+                        📄 .TXT
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const prefix = isLotomania ? 'lotomania' : 'lotofacil';
+                          const header = 'Cartao;Dezenas\n';
+                          const rows = allSortedTickets.map((t, i) => `${i + 1};${t.map(pad2).join(' ')}`).join('\n');
+                          const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `${prefix}_conc_${contestNum}.csv`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        style={{ padding: '0.44rem 0.2rem', borderRadius: '0.45rem', border: '1px solid #581c87', backgroundColor: '#1e1b2e', color: '#f3e8ff', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer' }}
+                      >
+                        📊 .CSV
                       </button>
                     </div>
 

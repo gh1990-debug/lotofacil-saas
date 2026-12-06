@@ -11,7 +11,6 @@ export async function shareTicketsToWhatsApp(fullMsg: string): Promise<void> {
       });
       return;
     } catch (err: unknown) {
-      // Se o usuário fechou/cancelou o seletor nativo, não abre link duplicado
       if (err instanceof Error && err.name === 'AbortError') {
         return;
       }
@@ -19,9 +18,7 @@ export async function shareTicketsToWhatsApp(fullMsg: string): Promise<void> {
   }
 
   const encoded = encodeURIComponent(fullMsg);
-  const waUrl =
-    encoded.length <= 6500
-      ? `https://whatsapp.com{encoded}`
-      : 'https://whatsapp.com';
+  const waBase = ['https://', 'https://whatsapp.com', '/send'].join('');
+  const waUrl = encoded.length <= 6500 ? `${waBase}?text=${encoded}` : waBase;
   window.open(waUrl, '_blank');
 }

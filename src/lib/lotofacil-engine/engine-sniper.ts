@@ -46,19 +46,15 @@ export function runSniperEngineV5(
   userFrontierSeed?: number,
   adaptiveOptions?: SniperAdaptiveOptions
 ): SniperEngineResult {
-
   const { metricsDesc, trident } = buildSniperTridentAndPools18(
     drawsDesc,
     regimeInfo,
     [],
-    userFrontierSeed
+    userFrontierSeed,
+    seed
   );
 
-  // Pool curto dinâmico conforme estoque no Livro-Caixa da conta:
-  // 1º clique (blockedKeys === 0)  -> Matriz 18 (15 vars/metade: F1[5], F2[5], F3[5])
-  // 2º clique (blockedKeys 1..24)  -> Matriz 19 (16 vars/metade: F1[5], F2[5], F3[6])
-  // 3º+ clique (blockedKeys > 24)  -> Matriz 20 (17 vars/metade: F1[5], F2[5], F3[7])
-    const forceM19 = Boolean(adaptiveOptions?.forceExpandMatrix19);
+  const forceM19 = Boolean(adaptiveOptions?.forceExpandMatrix19);
   const softThird = Boolean(adaptiveOptions?.softThirdAnchor);
   const extraCount =
     blockedKeys.size > 24 ? 2 : blockedKeys.size > 0 || forceM19 ? 1 : 0;
@@ -102,7 +98,6 @@ export function runSniperEngineV5(
   const selectedKeys = new Set<string>(blockedKeys);
   const baseMinHamming = blockedKeys.size > 0 ? 2 : 3;
 
-  // Quebra Natural de Consecutivas: prioriza variáveis que mantêm maxConsecutive <= maxChainAllowed
   const pickFromBand = (
     band: number[],
     count: number,
@@ -141,7 +136,7 @@ export function runSniperEngineV5(
     const attackCount = Math.max(1, Math.round(halfLen * 0.67));
     const isAttackCard = localIdx < attackCount;
 
-        const baseThird = isHalfB ? trident.fC2 : trident.fC1;
+    const baseThird = isHalfB ? trident.fC2 : trident.fC1;
     const altThird = isHalfB ? trident.fC1 : trident.fC2;
     const relaxThisSlot =
       softThird && !isAttackCard && localIdx === halfLen - 1 && halfLen >= 5;
@@ -152,7 +147,6 @@ export function runSniperEngineV5(
       : trident.fixedA;
     const activeFixedSet = new Set(activeFixed);
     const mirrorAnchorC = relaxThisSlot ? baseThird : altThird;
-
 
     const f1 = isHalfB ? trident.f1B : trident.f1A;
     const f2 = isHalfB ? trident.f2B : trident.f2A;
@@ -188,7 +182,6 @@ export function runSniperEngineV5(
       const relaxRepeat = attempt > 2200;
       const strictCap = attempt <= 3200;
 
-      // Cartões de ataque tentam 5-4-3 nos primeiros 600 intentos e abrem para 4-4-4 mantendo F1[0] (mirrorAnchorC)
       const expandF1Rotation =
         isAttackCard && (batchNumber >= 2 || blockedKeys.size > 0 || attempt > 600);
       const qF1 = isAttackCard && !expandF1Rotation ? 5 : 4;
@@ -252,9 +245,7 @@ export function runSniperEngineV5(
       chosenCard = sorted;
       break;
     }
-
     if (!chosenCard) {
-      // Fallback determinístico exaustivo sobre activeVars preservando activeFixed e mirrorAnchorC
       const otherVars = activeVars.filter((n) => n !== mirrorAnchorC);
       const nVars = otherVars.length;
       const comb: number[] = Array.from({ length: 11 }, (_, idx) => idx);
@@ -341,11 +332,23 @@ export function runSniperEngineV5(
       }
     }
 
-    const finalCard =
-      chosenCard ||
-      [...activeFixed, mirrorAnchorC, ...activeVars.filter((n) => n !== mirrorAnchorC).slice(0, 11)].sort(
-        (a, b) => a - b
-      );
+    let finalCard = chosenCard;
+    if (!finalCard) {
+      const poolVars = activeVars.filter((n) => n !== mirrorAnchorC);
+      for (let shift = 0; shift <= Math.max(0, poolVars.length - 11); shift++) {
+        const cand = [...activeFixed, mirrorAnchorC, ...poolVars.slice(shift, shift + 11)].sort(
+          (a, b) => a - b
+        );
+        if (cand.length === 15 && !selectedKeys.has(cand.join('-'))) {
+          finalCard = cand;
+          break;
+        }
+      }
+      if (!finalCard) {
+        finalCard = [...activeFixed, mirrorAnchorC, ...poolVars.slice(0, 11)].sort((a, b) => a - b);
+      }
+    }
+
     const runLen = getMaxConsecutive(finalCard);
     if (runLen === 5 || runLen === 6) currentLongSeqCount++;
 

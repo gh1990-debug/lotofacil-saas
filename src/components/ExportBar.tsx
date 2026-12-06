@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { formatBRL, TICKET_SIZE_METRICS } from '@/lib/config/plans';
 import { FastVolanteModal } from './FastVolanteModal';
 import { CaixaAutoFillModal } from './CaixaAutoFillModal';
+import { shareTicketsToWhatsApp } from '@/lib/share-whatsapp';
 
 interface ExportBarProps {
   tickets: number[][];
@@ -81,33 +82,11 @@ export function ExportBar({
       .map((t, i) => `*Jogo ${pad2(i + 1)}:* ${t.map(pad2).join(' - ')}`)
       .join('\n');
 
-    const fullMsg = `${header}\n${lines}`;
-
-    try {
-      await navigator.clipboard.writeText(fullMsg);
-    } catch {
-      // Ignora se bloqueado
-    }
-
-        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: `${engineTitle} #${targetContest}`,
-          text: fullMsg,
-        });
-        showToast('📲 Compartilhado com sucesso!');
-        return;
-      } catch {
-        // Segue para o link WhatsApp
-      }
-    }
-
-    const encoded = encodeURIComponent(fullMsg);
-    const waBase = 'https://whatsapp.com';
-    const waUrl = encoded.length <= 6500 ? `${waBase}?text=${encoded}` : waBase;
-    window.open(waUrl, '_blank');
-    showToast('📲 Abrindo WhatsApp (mensagem também copiada)...');
+        const fullMsg = `${header}\n${lines}`;
+    await shareTicketsToWhatsApp(fullMsg);
+    showToast('📲 Seletor de compartilhamento aberto (texto também copiado)!');
   }
+
 
   function handleDownloadTxt() {
     const engineTitle =

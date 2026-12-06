@@ -9,7 +9,7 @@ interface CaixaAutoFillModalProps {
   tickets: number[][];
 }
 
-const CAIXA_TARGET_URL = 'https://caixa.gov.br';
+const CAIXA_TARGET_URL = 'https://www.loteriasonline.caixa.gov.br/silce-web/#/home';
 const LEMUR_INTENT_URL =
   'intent://www.loteriasonline.caixa.gov.br/silce-web/#/home#Intent;scheme=https;package=com.lemurbrowser.exts;S.browser_fallback_url=https%3A%2F%https://google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.lemurbrowser.exts;end';
 

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { formatBRL } from '@/lib/config/plans';
 import { CaixaAutoFillModal } from '@/components/CaixaAutoFillModal';
+import { FastVolanteModal } from '@/components/FastVolanteModal';
 
 interface TicketItem {
   id: string;
@@ -48,19 +49,23 @@ interface LedgerTabProps {
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
-
 function getModeDisplay(
   rawMode?: string,
   sampleTicketSize?: number
-): { badge: string; loteriaTag: string; isLotomania: boolean; color: string; bg: string } {
+): { badge: string; scenarioTag: string; isLotomania: boolean; color: string; bg: string } {
   const full = String(rawMode || '');
-  const [baseMode] = full.split('#');
+  const parts = full.split('#');
+  const baseMode = parts[0] || '';
+  const middlePart = parts[1] || '';
+  const scenarioTag =
+    middlePart && !middlePart.startsWith('Lote_') ? middlePart : '';
+
   const isLotomania = baseMode.includes('lotomania') || (sampleTicketSize || 15) === 50;
 
   if (isLotomania) {
     return {
       badge: '🟠 Lotomania v1.8',
-      loteriaTag: 'LOTOMANIA',
+      scenarioTag,
       isLotomania: true,
       color: '#fed7aa',
       bg: '#7c2d12',
@@ -69,7 +74,7 @@ function getModeDisplay(
   if (baseMode === 'sniper_15') {
     return {
       badge: '🎯 Sniper15',
-      loteriaTag: 'LOTOFÁCIL',
+      scenarioTag,
       isLotomania: false,
       color: '#fbbf24',
       bg: '#451a03',
@@ -78,7 +83,7 @@ function getModeDisplay(
   if (baseMode === 'v4_1_elastic_full') {
     return {
       badge: '⚡ Motor 4.1 Elástico',
-      loteriaTag: 'LOTOFÁCIL',
+      scenarioTag,
       isLotomania: false,
       color: '#f0abfc',
       bg: '#3b0764',
@@ -87,7 +92,7 @@ function getModeDisplay(
   if (baseMode === 'v4_1_pure') {
     return {
       badge: '🎯 Motor 4.1 Puro',
-      loteriaTag: 'LOTOFÁCIL',
+      scenarioTag,
       isLotomania: false,
       color: '#c084fc',
       bg: '#2e1065',
@@ -96,7 +101,7 @@ function getModeDisplay(
   if (baseMode === 'custom_lab') {
     return {
       badge: '🧪 Lab Autoral',
-      loteriaTag: 'LOTOFÁCIL',
+      scenarioTag,
       isLotomania: false,
       color: '#38bdf8',
       bg: '#0c4a6e',
@@ -104,12 +109,13 @@ function getModeDisplay(
   }
   return {
     badge: '🎟️ Lote Salvo',
-    loteriaTag: 'LOTOFÁCIL',
+    scenarioTag,
     isLotomania: false,
     color: '#e4e4e7',
     bg: '#27272a',
   };
 }
+
 export function LedgerTab({
   canUseLedger,
   onOpenPlans,
@@ -126,6 +132,7 @@ export function LedgerTab({
   onDeleteTicket,
   onDeleteContestTickets,
 }: LedgerTabProps) {
+  const [modalityFilter, setModalityFilter] = useState<'lotofacil' | 'lotomania'>('lotofacil');
   const [expandedContestKey, setExpandedContestKey] = useState<string | null>(null);
   const [expandedSubGroupKey, setExpandedSubGroupKey] = useState<string | null>(null);
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
@@ -136,6 +143,11 @@ export function LedgerTab({
   const [caixaSendPayload, setCaixaSendPayload] = useState<{
     tickets: number[][];
     modality: 'lotofacil' | 'lotomania';
+  } | null>(null);
+  const [fastVolantePayload, setFastVolantePayload] = useState<{
+    tickets: number[][];
+    modality: 'lotofacil' | 'lotomania';
+    contestNumber: number;
   } | null>(null);
   const LEDGER_PAGE_SIZE = 10;
 
@@ -183,7 +195,6 @@ export function LedgerTab({
       </div>
     );
   }
-
   const invested = Number(activeCycle?.total_invested || 0);
   const won = Number(activeCycle?.total_won || 0);
   const netProfit = won - invested;
@@ -213,12 +224,17 @@ export function LedgerTab({
     }
   }
 
-  const contestGroups = Array.from(groupedMap.values()).sort((a, b) => {
+  const allContestGroups = Array.from(groupedMap.values()).sort((a, b) => {
     if (a.latestCreatedAt && b.latestCreatedAt && a.latestCreatedAt !== b.latestCreatedAt) {
       return b.latestCreatedAt.localeCompare(a.latestCreatedAt);
     }
     return b.contestNum - a.contestNum;
   });
+
+  const lfContestGroups = allContestGroups.filter((g) => !g.isLotomania);
+  const lmContestGroups = allContestGroups.filter((g) => g.isLotomania);
+  const contestGroups =
+    modalityFilter === 'lotomania' ? lmContestGroups : lfContestGroups;
 
   const totalLedgerPages = Math.max(1, Math.ceil(contestGroups.length / LEDGER_PAGE_SIZE));
   const safeLedgerPage = Math.min(ledgerPage, totalLedgerPages);
@@ -226,6 +242,7 @@ export function LedgerTab({
     (safeLedgerPage - 1) * LEDGER_PAGE_SIZE,
     safeLedgerPage * LEDGER_PAGE_SIZE
   );
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
       <div
@@ -319,7 +336,6 @@ export function LedgerTab({
             )}
           </div>
         )}
-
         <div
           style={{
             display: 'flex',
@@ -443,13 +459,75 @@ export function LedgerTab({
         )}
       </div>
 
+      {/* SELETOR DE CATEGORIA NO CONTROLE DE BANCA: LOTOFÁCIL | LOTOMANIA */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '0.5rem',
+          padding: '0.35rem',
+          borderRadius: '0.85rem',
+          backgroundColor: '#ffffff',
+          border: '1.5px solid #d8b4fe',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setModalityFilter('lotofacil');
+            setLedgerPage(1);
+            setExpandedContestKey(null);
+          }}
+          style={{
+            padding: '0.62rem 0.45rem',
+            borderRadius: '0.6rem',
+            border: modalityFilter === 'lotofacil' ? '2px solid #facc15' : '1px solid #e9d5ff',
+            background:
+              modalityFilter === 'lotofacil'
+                ? 'linear-gradient(135deg, #6b21a8 0%, #930089 100%)'
+                : '#faf5ff',
+            color: modalityFilter === 'lotofacil' ? '#ffffff' : '#6b21a8',
+            fontSize: '0.78rem',
+            fontWeight: 900,
+            cursor: 'pointer',
+          }}
+        >
+          🟣 LOTOFÁCIL ({lfContestGroups.length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setModalityFilter('lotomania');
+            setLedgerPage(1);
+            setExpandedContestKey(null);
+          }}
+          style={{
+            padding: '0.62rem 0.45rem',
+            borderRadius: '0.6rem',
+            border: modalityFilter === 'lotomania' ? '2px solid #fde047' : '1px solid #fed7aa',
+            background:
+              modalityFilter === 'lotomania'
+                ? 'linear-gradient(135deg, #c2410c 0%, #ea580c 100%)'
+                : '#fff7ed',
+            color: modalityFilter === 'lotomania' ? '#ffffff' : '#c2410c',
+            fontSize: '0.78rem',
+            fontWeight: 900,
+            cursor: 'pointer',
+          }}
+        >
+          🟠 LOTOMANIA ({lmContestGroups.length})
+        </button>
+      </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
-          <h3 style={{ fontSize: '0.92rem', margin: 0, color: '#f0abfc' }}>
-            🗂️ Jogos Agrupados por Concurso ({contestGroups.length})
+          <h3 style={{ fontSize: '0.92rem', margin: 0, color: modalityFilter === 'lotomania' ? '#c2410c' : '#6b21a8', fontWeight: 900 }}>
+            {modalityFilter === 'lotomania'
+              ? `🟠 Concursos Lotomania (${contestGroups.length})`
+              : `🟣 Concursos Lotofácil (${contestGroups.length})`}
           </h3>
           {totalLedgerPages > 1 && (
-            <span style={{ fontSize: '0.7rem', color: '#a1a1aa', fontWeight: 700 }}>
+            <span style={{ fontSize: '0.7rem', color: '#52525b', fontWeight: 700 }}>
               Pág. {safeLedgerPage} de {totalLedgerPages}
             </span>
           )}
@@ -457,7 +535,7 @@ export function LedgerTab({
 
         {contestGroups.length === 0 ? (
           <div style={{ padding: '1rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem', color: '#d4d4d8', textAlign: 'center' }}>
-            Nenhum bilhete salvo ainda. Gere seus jogos na aba <strong>Gerador</strong> (Lotofácil ou Lotomania) e clique em <strong>Salvar em Banca</strong>.
+            Nenhum bilhete salvo nesta modalidade ainda. Gere seus jogos na aba <strong>Gerador</strong> e clique em <strong>Salvar em Banca</strong>.
           </div>
         ) : (
           paginatedContestGroups.map(({ groupKey, contestNum, isLotomania, tickets: ticketsInContest }) => {
@@ -506,6 +584,9 @@ export function LedgerTab({
               }
             }
             const subGroups = Array.from(subGroupsMap.values());
+            const allSortedTickets = ticketsInContest.map((t) =>
+              [...t.numbers].sort((a, b) => a - b)
+            );
 
             return (
               <div
@@ -602,28 +683,52 @@ export function LedgerTab({
                 </div>
                 {isOpen && (
                   <div style={{ padding: '0 0.85rem 0.85rem 0.85rem', borderTop: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem', paddingTop: '0.75rem' }}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCaixaSendPayload({
-                          tickets: ticketsInContest.map((t) => [...t.numbers].sort((a, b) => a - b)),
-                          modality: isLotomania ? 'lotomania' : 'lotofacil',
-                        })
-                      }
-                      style={{
-                        width: '100%',
-                        padding: '0.65rem 0.75rem',
-                        borderRadius: '0.55rem',
-                        border: '1px solid #0284c7',
-                        backgroundColor: '#0f172a',
-                        color: '#38bdf8',
-                        fontSize: '0.78rem',
-                        fontWeight: 900,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      🌐 Enviar Loterias Caixa ({ticketsInContest.length} bilhete{ticketsInContest.length > 1 ? 's' : ''} • {isLotomania ? 'Lotomania' : 'Lotofácil'})
-                    </button>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCaixaSendPayload({
+                            tickets: allSortedTickets,
+                            modality: isLotomania ? 'lotomania' : 'lotofacil',
+                          })
+                        }
+                        style={{
+                          padding: '0.62rem 0.5rem',
+                          borderRadius: '0.55rem',
+                          border: '1px solid #0284c7',
+                          backgroundColor: '#0f172a',
+                          color: '#38bdf8',
+                          fontSize: '0.74rem',
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        🌐 Enviar Loterias Caixa ({ticketsInContest.length})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFastVolantePayload({
+                            tickets: allSortedTickets,
+                            modality: isLotomania ? 'lotomania' : 'lotofacil',
+                            contestNumber: contestNum,
+                          })
+                        }
+                        style={{
+                          padding: '0.62rem 0.5rem',
+                          borderRadius: '0.55rem',
+                          border: 'none',
+                          backgroundColor: isLotomania ? '#c2410c' : '#930089',
+                          color: '#ffffff',
+                          fontSize: '0.74rem',
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        🎯 Volante Rápido ({ticketsInContest.length})
+                      </button>
+                    </div>
 
                     {drawn && (
                       <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#dcfce7', border: '1px solid #16a34a', fontSize: '0.74rem', color: '#15803d' }}>
@@ -631,6 +736,7 @@ export function LedgerTab({
                         {drawn.map(pad2).join(' ')}
                       </div>
                     )}
+
                     {subGroups.map((sg, sgIdx) => {
                       const isSubOpen = expandedSubGroupKey === sg.idKey;
                       const modeInfo = getModeDisplay(sg.modeKey, sg.tickets[0]?.numbers.length);
@@ -699,6 +805,21 @@ export function LedgerTab({
                                 >
                                   Grupo #{sgIdx + 1} • {modeInfo.badge} {sg.timeTag ? `(${sg.timeTag})` : ''} • {sg.tickets.length} jogo(s)
                                 </span>
+                                {modeInfo.scenarioTag && (
+                                  <span
+                                    style={{
+                                      padding: '0.14rem 0.45rem',
+                                      borderRadius: '999px',
+                                      backgroundColor: '#fef3c7',
+                                      border: '1px solid #f59e0b',
+                                      color: '#92400e',
+                                      fontSize: '0.64rem',
+                                      fontWeight: 900,
+                                    }}
+                                  >
+                                    🌡️ {modeInfo.scenarioTag}
+                                  </span>
+                                )}
                                 {matHits !== null && (
                                   <span style={{ backgroundColor: '#dcfce7', border: '1px solid #86efac', color: '#15803d', padding: '0.12rem 0.45rem', borderRadius: '999px', fontSize: '0.65rem', fontWeight: 800 }}>
                                     Matriz: {matHits}/{targetMax}
@@ -858,6 +979,16 @@ export function LedgerTab({
           onClose={() => setCaixaSendPayload(null)}
           modality={caixaSendPayload.modality}
           tickets={caixaSendPayload.tickets}
+        />
+      )}
+
+      {fastVolantePayload && (
+        <FastVolanteModal
+          isOpen={true}
+          onClose={() => setFastVolantePayload(null)}
+          modality={fastVolantePayload.modality}
+          contestNumber={fastVolantePayload.contestNumber}
+          tickets={fastVolantePayload.tickets}
         />
       )}
     </div>

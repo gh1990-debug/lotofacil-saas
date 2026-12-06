@@ -380,7 +380,6 @@ export function validateRotatedStructure(
 ): boolean {
   if (matrix.length < 18) return false;
 
-  // 1. Equilíbrio de linhas e colunas no volante 5×5 (evita superlotação adjacente que sabotaria a estrutura)
   const rowCounts = Array.of(0, 0, 0, 0, 0);
   const colCounts = Array.of(0, 0, 0, 0, 0);
   let oddCount = 0;
@@ -403,7 +402,6 @@ export function validateRotatedStructure(
     }
   }
 
-  // 2. Paridade e centro de massa da matriz rotacionada
   const minOdd = Math.floor(matrix.length * 0.4);
   const maxOdd = Math.ceil(matrix.length * 0.62);
   if (oddCount < minOdd || oddCount > maxOdd) {
@@ -415,7 +413,6 @@ export function validateRotatedStructure(
     return false;
   }
 
-  // 3. Integridade das fixas (linhas distintas e sem exaustão)
   if (fixedNumbers.length >= 2) {
     const metricsMap = new Map(metricsDesc.map((m) => [m.num, m]));
     const fixedRows = new Set<number>();
@@ -575,6 +572,7 @@ export function buildOptimizedMatrix19(
 }
 
 export const buildStratifiedMatrix19 = buildOptimizedMatrix19;
+
 export function buildPureMatrix20(
   metricsDesc: NumberMetrics[],
   regimeInfo: RegimeDetection,
@@ -698,11 +696,27 @@ export function buildGrid4x4(
     all16,
   };
 }
+
+function pickWeightedItem<T>(
+  items: T[],
+  getWeight: (item: T, idx: number) => number,
+  rng: () => number
+): T {
+  const weights = items.map((it, idx) => Math.max(0.05, getWeight(it, idx)));
+  const total = weights.reduce((acc, w) => acc + w, 0);
+  let r = rng() * total;
+  for (let i = 0; i < items.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return items[i];
+  }
+  return items[items.length - 1];
+}
 export function buildSniperTridentAndPools18(
   drawsDesc: HistoricalDraw[],
   regimeInfo: RegimeDetection,
   elasticFixed: number[] = [],
-  userSeed?: number
+  userSeed?: number,
+  clickSeed?: number
 ): { metricsDesc: NumberMetrics[]; trident: SniperTrident18 } {
   const ordered = normalizeDrawsDesc(drawsDesc);
   const baseMetrics = computeNumberMetrics(ordered, regimeInfo);
@@ -733,11 +747,30 @@ export function buildSniperTridentAndPools18(
   }
   const pool = eligible.length >= 6 ? eligible : sniperMetrics;
 
-  const fAItem = pool.at(0)!;
-  const fBItem =
-    pool.find((m) => m.num !== fAItem.num && m.row !== fAItem.row && m.col !== fAItem.col) ||
-    pool.find((m) => m.num !== fAItem.num && m.row !== fAItem.row) ||
-    pool.at(1)!;
+  const hasOrganicSeed = userSeed !== undefined || clickSeed !== undefined;
+  const sniperRng = createMulberry32(
+    hashSeed([userSeed ?? 0, clickSeed ?? 0, ordered.at(0)?.contest_number ?? 0, 'sniper15-trident-pool'])
+  );
+
+  const fACandidates = pool.slice(0, Math.min(3, pool.length));
+  const fAItem = hasOrganicSeed
+    ? pickWeightedItem(fACandidates, (m, idx) => (m.score + 0.2) * (1.35 - idx * 0.2), sniperRng)
+    : fACandidates.at(0)!;
+
+  const fBOrthogonalPool = pool.filter(
+    (m) => m.num !== fAItem.num && m.row !== fAItem.row && m.col !== fAItem.col
+  );
+  const fBRowPool = pool.filter((m) => m.num !== fAItem.num && m.row !== fAItem.row);
+  const fBCandidatesRaw =
+    fBOrthogonalPool.length >= 2
+      ? fBOrthogonalPool
+      : fBRowPool.length >= 2
+      ? fBRowPool
+      : pool.filter((m) => m.num !== fAItem.num);
+  const fBCandidates = fBCandidatesRaw.slice(0, Math.min(4, fBCandidatesRaw.length));
+  const fBItem = hasOrganicSeed
+    ? pickWeightedItem(fBCandidates, (m, idx) => (m.score + 0.2) * (1.3 - idx * 0.18), sniperRng)
+    : fBCandidates.at(0)!;
 
   const fA = fAItem.num;
   const fB = fBItem.num;
@@ -775,16 +808,35 @@ export function buildSniperTridentAndPools18(
   const cPool = cCandidates.length >= 2 ? cCandidates : fallbackC;
 
   const elasticSet = new Set(elasticFixed);
-  let fC1 = cPool.at(0)!.num;
-  let fC2 = cPool.at(1)!.num;
+  const cRotationWindow = cPool.slice(0, Math.min(5, cPool.length));
+
+  let fC1 = cRotationWindow.at(0)!.num;
+  let fC2 = cRotationWindow.at(1)!.num;
+
+  if (hasOrganicSeed && cRotationWindow.length >= 3) {
+    const pickC1 = pickWeightedItem(
+      cRotationWindow,
+      (m, idx) => (m.score + 0.2) * (1.3 - idx * 0.16),
+      sniperRng
+    );
+    const remForC2 = cRotationWindow.filter((m) => m.num !== pickC1.num);
+    const pickC2 = pickWeightedItem(
+      remForC2,
+      (m, idx) => (m.score + 0.2) * (1.25 - idx * 0.16),
+      sniperRng
+    );
+    fC1 = pickC1.num;
+    fC2 = pickC2.num;
+  }
 
   const sameAsElastic =
     elasticFixed.length === 3 &&
     [fA, fB, fC1].every((n) => elasticSet.has(n));
   if (sameAsElastic && cPool.length >= 3) {
-    fC1 = cPool.at(1)!.num;
-    fC2 = cPool.at(2)!.num;
+    const alt = cPool.find((m) => m.num !== fC1 && m.num !== fC2);
+    if (alt) fC1 = alt.num;
   }
+
   const tridentSet = new Set([fA, fB, fC1, fC2]);
   const nonTrident = sniperMetrics.filter((m) => !tridentSet.has(m.num));
 
@@ -811,23 +863,25 @@ export function buildSniperTridentAndPools18(
     return b.score - a.score || a.num - b.num;
   });
 
-  const lockedCore11 = rankedVars.slice(0, 11).map((m) => m.num);
-  const frontierPool = rankedVars.slice(11, 16).map((m) => m.num);
+  const lockedCore10 = rankedVars.slice(0, 10).map((m) => m.num);
+  const frontierPool = rankedVars.slice(10, 17).map((m) => m.num);
 
-  let tail3 = frontierPool.slice(0, 3);
-  if (userSeed !== undefined && frontierPool.length >= 4) {
-    const rng = createMulberry32(hashSeed([userSeed, 'sniper-edge-17-20']));
-    for (let tryRot = 0; tryRot < 6; tryRot++) {
-      const candTail = [...frontierPool].sort(() => rng() - 0.5).slice(0, 3);
-      const candMatrix18 = [fA, fB, fC1, fC2, ...lockedCore11, ...candTail];
+  let tail4 = frontierPool.slice(0, 4);
+  if (hasOrganicSeed && frontierPool.length >= 5) {
+    const edgeRng = createMulberry32(
+      hashSeed([userSeed ?? 0, clickSeed ?? 0, 'sniper-edge-14-21'])
+    );
+    for (let tryRot = 0; tryRot < 10; tryRot++) {
+      const candTail = [...frontierPool].sort(() => edgeRng() - 0.5).slice(0, 4);
+      const candMatrix18 = [fA, fB, fC1, fC2, ...lockedCore10, ...candTail];
       if (validateRotatedStructure(candMatrix18, [fA, fB, fC1], sniperMetrics)) {
-        tail3 = candTail;
+        tail4 = candTail;
         break;
       }
     }
   }
 
-  const remVars14 = [...lockedCore11, ...tail3];
+  const remVars14 = [...lockedCore10, ...tail4];
   const activeSet18 = new Set<number>([fA, fB, fC1, fC2, ...remVars14]);
   const excluded6 = sniperMetrics
     .filter((m) => !activeSet18.has(m.num))

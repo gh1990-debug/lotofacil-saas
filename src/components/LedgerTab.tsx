@@ -62,13 +62,13 @@ function getModeDisplay(
 
   const isLotomania = baseMode.includes('lotomania') || (sampleTicketSize || 15) === 50;
 
-  if (isLotomania) {
+    if (isLotomania) {
     return {
       badge: '🟠 Lotomania v1.8',
       scenarioTag,
       isLotomania: true,
-      color: '#fed7aa',
-      bg: '#7c2d12',
+      color: '#9a3412',
+      bg: '#ffedd5',
     };
   }
   if (baseMode === 'sniper_15') {
@@ -76,8 +76,8 @@ function getModeDisplay(
       badge: '🎯 Sniper15',
       scenarioTag,
       isLotomania: false,
-      color: '#fbbf24',
-      bg: '#451a03',
+      color: '#92400e',
+      bg: '#fef3c7',
     };
   }
   if (baseMode === 'v4_1_elastic_full') {
@@ -85,8 +85,8 @@ function getModeDisplay(
       badge: '⚡ Motor 4.1 Elástico',
       scenarioTag,
       isLotomania: false,
-      color: '#f0abfc',
-      bg: '#3b0764',
+      color: '#6b21a8',
+      bg: '#f3e8ff',
     };
   }
   if (baseMode === 'v4_1_pure') {
@@ -94,8 +94,8 @@ function getModeDisplay(
       badge: '🎯 Motor 4.1 Puro',
       scenarioTag,
       isLotomania: false,
-      color: '#c084fc',
-      bg: '#2e1065',
+      color: '#581c87',
+      bg: '#ede9fe',
     };
   }
   if (baseMode === 'custom_lab') {
@@ -103,18 +103,18 @@ function getModeDisplay(
       badge: '🧪 Lab Autoral',
       scenarioTag,
       isLotomania: false,
-      color: '#38bdf8',
-      bg: '#0c4a6e',
+      color: '#075985',
+      bg: '#e0f2fe',
     };
   }
   return {
     badge: '🎟️ Lote Salvo',
     scenarioTag,
     isLotomania: false,
-    color: '#e4e4e7',
-    bg: '#27272a',
+    color: '#3f3f46',
+    bg: '#f4f4f5',
   };
-}
+
 
 export function LedgerTab({
   canUseLedger,
@@ -731,7 +731,7 @@ export function LedgerTab({
                       </button>
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.35rem' }}>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.35rem' }}>
                       <button
                         type="button"
                         onClick={() => {
@@ -742,7 +742,16 @@ export function LedgerTab({
                           setCopiedContestKey(groupKey);
                           setTimeout(() => setCopiedContestKey(null), 2500);
                         }}
-                        style={{ padding: '0.44rem 0.2rem', borderRadius: '0.45rem', border: '1px solid #581c87', backgroundColor: '#1e1b2e', color: '#f3e8ff', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer' }}
+                        style={{
+                          padding: '0.44rem 0.2rem',
+                          borderRadius: '0.45rem',
+                          border: isLotomania ? '1px solid #fdba74' : '1px solid #d8b4fe',
+                          backgroundColor: isLotomania ? '#fff7ed' : '#faf5ff',
+                          color: isLotomania ? '#9a3412' : '#6b21a8',
+                          fontSize: '0.7rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
                       >
                         {copiedContestKey === groupKey ? '✅ Copiado' : '📋 Copiar'}
                       </button>
@@ -752,15 +761,20 @@ export function LedgerTab({
                         onClick={() => {
                           const label = isLotomania ? 'LOTOMANIA' : 'LOTOFÁCIL';
                           const lines = allSortedTickets
-                            .slice(0, 15)
                             .map((t, i) => `*Jogo ${pad2(i + 1)}:* ${t.map(pad2).join(' ')}`)
                             .join('\n');
-                          const extra = allSortedTickets.length > 15 ? `\n... (+${allSortedTickets.length - 15} jogos)` : '';
-                          const msg = encodeURIComponent(`🎯 *LOTO ENGINE • ${label} #${contestNum}*\n\n${lines}${extra}`);
-                          const waUrl = ['https://wa.me', '?text=', msg].join('');
+                          const rawMsg = `🎯 *LOTO ENGINE • ${label} #${contestNum} (${allSortedTickets.length} jogos)*\n\n${lines}`;
+                          if (navigator.clipboard) {
+                            navigator.clipboard.writeText(rawMsg).catch(() => {});
+                          }
+                          const encoded = encodeURIComponent(rawMsg);
+                          const waUrl =
+                            encoded.length <= 6500
+                              ? ['https://wa.me', '?text=', encoded].join('')
+                              : 'https://wa.me';
                           window.open(waUrl, '_blank');
                         }}
-                        style={{ padding: '0.44rem 0.2rem', borderRadius: '0.45rem', border: 'none', backgroundColor: '#15803d', color: '#ffffff', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer' }}
+                        style={{ padding: '0.44rem 0.2rem', borderRadius: '0.45rem', border: 'none', backgroundColor: '#16a34a', color: '#ffffff', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer' }}
                       >
                         📲 WhatsApp
                       </button>
@@ -778,7 +792,16 @@ export function LedgerTab({
                           a.click();
                           URL.revokeObjectURL(url);
                         }}
-                        style={{ padding: '0.44rem 0.2rem', borderRadius: '0.45rem', border: '1px solid #581c87', backgroundColor: '#1e1b2e', color: '#f3e8ff', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer' }}
+                        style={{
+                          padding: '0.44rem 0.2rem',
+                          borderRadius: '0.45rem',
+                          border: isLotomania ? '1px solid #fdba74' : '1px solid #d8b4fe',
+                          backgroundColor: isLotomania ? '#fff7ed' : '#faf5ff',
+                          color: isLotomania ? '#9a3412' : '#6b21a8',
+                          fontSize: '0.7rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
                       >
                         📄 .TXT
                       </button>
@@ -797,7 +820,16 @@ export function LedgerTab({
                           a.click();
                           URL.revokeObjectURL(url);
                         }}
-                        style={{ padding: '0.44rem 0.2rem', borderRadius: '0.45rem', border: '1px solid #581c87', backgroundColor: '#1e1b2e', color: '#f3e8ff', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer' }}
+                        style={{
+                          padding: '0.44rem 0.2rem',
+                          borderRadius: '0.45rem',
+                          border: isLotomania ? '1px solid #fdba74' : '1px solid #d8b4fe',
+                          backgroundColor: isLotomania ? '#fff7ed' : '#faf5ff',
+                          color: isLotomania ? '#9a3412' : '#6b21a8',
+                          fontSize: '0.7rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
                       >
                         📊 .CSV
                       </button>

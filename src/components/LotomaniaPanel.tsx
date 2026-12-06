@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { FastVolanteModal } from './FastVolanteModal';
 import { CaixaAutoFillModal } from './CaixaAutoFillModal';
+import { shareTicketsToWhatsApp } from '@/lib/share-whatsapp';
+
 
 interface LotomaniaDetailedTicket {
   index: number;
@@ -218,21 +220,13 @@ export function LotomaniaPanel({
     URL.revokeObjectURL(url);
   }
 
-    function handleShareWhatsapp() {
+      function handleShareWhatsapp() {
     if (tickets.length === 0) return;
     const lines = tickets
       .map((t, i) => `*Cartão ${pad2(i + 1)}:* ${t.map(pad2).join(' ')}`)
       .join('\n');
     const rawMsg = `🟠 *LOTOMANIA ENGINE v1.8* • Concurso #${targetContest} (${tickets.length} cartões)\nCenário: ${regime}\n\n${lines}`;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(rawMsg).catch(() => {});
-    }
-    const encoded = encodeURIComponent(rawMsg);
-    const waShareUrl =
-      encoded.length <= 6500
-        ? ['https://wa.me', '?text=', encoded].join('')
-        : 'https://wa.me';
-    window.open(waShareUrl, '_blank');
+    shareTicketsToWhatsApp(rawMsg);
   }
   const scenarioInfo = getScenarioStyle(regime);
   const previewTotalCards = includeMirrorBet ? ticketCount * 2 : ticketCount;

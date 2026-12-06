@@ -867,13 +867,15 @@ export default function LotoEngineApp() {
               </button>
             </div>
 
-                                            {selectedModality === 'lotomania' && userId && (
-                           <LotomaniaPanel
+            {selectedModality === 'lotomania' && userId && (
+              <LotomaniaPanel
                 userId={userId}
                 isProOrAdmin={Boolean(isAdmin || currentPlan?.allowLotomaniaEngine)}
                 manualMirrorUnlocked={manualMirrorUnlocked}
+                bolaoUnlocked={canDiversifyBolao}
                 maxTicketsPerClick={maxPerClick}
                 onOpenPlanModal={() => setShowPlanModal(true)}
+
 
                                 onSaveTicketsToLedger={async (lmTickets, lmContest) => {
                   if (!canUseLedger) {
@@ -1095,15 +1097,17 @@ export default function LotoEngineApp() {
                     <strong style={{ color: '#f0abfc' }}>⚡ Elástico Full — Matador de Piso Financeiro</strong>
                     <span style={{ backgroundColor: '#14532d', color: '#86efac', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>+1.900% concentração</span>
                   </div>
-                  <span style={{ color: '#d4d4d8' }}>
+                                   <span style={{ color: '#d4d4d8' }}>
                     Fixas dinâmicas por regime térmico (0 a 4 fixas com freio anti-exaustão), fechamento por complementos disjuntos e roteamento bifurcado na ressaca.
                   </span>
                   {!elasticUnlocked && (
                     <button type="button" onClick={() => setShowPlanModal(true)} style={{ marginTop: '0.35rem', padding: '0.45rem', borderRadius: '0.45rem', border: '1px solid #e879f9', backgroundColor: '#1d1129', color: '#f0abfc', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
-                      🔒 Exclusivo a partir do Plano Semestral — Toque para liberar agora
+                      🔒 Exclusivo a partir do Plano Mensal — Toque para liberar agora
                     </button>
                   )}
                 </>
+              )}
+
               )}
               {mode === 'v4_1_pure' && (
                 <>
@@ -1162,16 +1166,17 @@ export default function LotoEngineApp() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem', margin: '0.15rem 0' }}>
-              {draws.length > 0 && (
+                         {draws.length > 0 && (
                 <div style={{ textAlign: 'center', fontSize: '0.68rem', fontWeight: 900, letterSpacing: '0.04em', padding: '0.22rem 0.75rem', borderRadius: '999px', backgroundColor: upcomingEngineState === 'CACA' ? '#fef3c7' : '#e0f2fe', border: upcomingEngineState === 'CACA' ? '1px solid #f59e0b' : '1px solid #38bdf8', color: upcomingEngineState === 'CACA' ? '#92400e' : '#075985' }}>
                   {`🔥 ${liveAdvice.badgeLabel} • ALVO #${nextContestNum}`}
                 </div>
               )}
 
               <button type="button" onClick={handleGenerate} disabled={generating || draws.length === 0} className={generating || draws.length === 0 ? undefined : upcomingEngineState === 'CACA' ? 'btn-aura-caca' : 'btn-aura-cruzeiro'} style={{ width: 'auto', minWidth: '235px', maxWidth: '92%', padding: '0.58rem 1.35rem', borderRadius: '999px', border: 'none', borderBottom: generating || draws.length === 0 ? '4px solid #27272a' : upcomingEngineState === 'CACA' ? '4px solid #78350f' : '4px solid #0c4a6e', background: generating || draws.length === 0 ? '#52525b' : undefined, color: '#ffffff', fontSize: '0.86rem', fontWeight: 900, letterSpacing: '0.02em', cursor: generating || draws.length === 0 ? 'not-allowed' : 'pointer' }}>
-                {generating ? '⚙️ Processando Motor v5.3...' : draws.length === 0 ? '⚠️ Aguardando sorteios' : isFreePlan ? '🔓 Liberar Geração (Ver Planos)' : `🚀 Gerar Bilhetes (${ticketCount}x • ${ticketSize} dez.)`}
+                {generating ? '⚙️ Processando Motor v5.9...' : draws.length === 0 ? '⚠️ Aguardando sorteios' : isFreePlan ? '🔓 Liberar Geração (Ver Planos)' : `🚀 Gerar Bilhetes (${ticketCount}x • ${ticketSize} dez.)`}
               </button>
             </div>
+
 
             <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem' }}>

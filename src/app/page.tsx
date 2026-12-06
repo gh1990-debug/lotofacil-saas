@@ -1185,13 +1185,14 @@ export default function LotoEngineApp() {
               </div>
 
                           {isMirrorOptionalRange && (
-                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.55rem 0.65rem', borderRadius: '0.5rem', backgroundColor: mirrorActiveForBatch ? '#e0f2fe' : '#faf5ff', border: mirrorActiveForBatch ? '1.5px solid #38bdf8' : '1px solid #d8b4fe', fontSize: '0.74rem', cursor: manualMirrorUnlocked ? 'pointer' : 'not-allowed' }}>
-                  <div>
-                    <strong style={{ color: '#0369a1', display: 'block' }}>{manualMirrorUnlocked ? '🪞 Ativar Escudo Espelho Invertido (ei) neste lote' : '🔒 Escudo Espelho Invertido (ei) — Trimestral+'}</strong>
-                    <span style={{ color: '#3f3f46', fontSize: '0.68rem' }}>Opcional de 6 a 14 bilhetes (protege {Math.max(1, Math.floor(ticketCount * mirrorRatioForPreview))} cartão(ões) finais; automático em ≥ 15).</span>
-                  </div>
-                  <input type="checkbox" checked={manualMirrorUnlocked && useMirrorShield} onChange={(e) => { if (!manualMirrorUnlocked) { setShowPlanModal(true); return; } setUseMirrorShield(e.target.checked); }} style={{ width: '1.15rem', height: '1.15rem', accentColor: '#0284c7', flexShrink: 0, marginLeft: '0.5rem' }} />
-                </label>
+                   <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '0.5rem', borderTop: '1px solid #2e1538', fontSize: '0.78rem', cursor: canDiversifyBolao ? 'pointer' : 'not-allowed', opacity: canDiversifyBolao ? 1 : 0.72 }}>
+                <div>
+                  <strong style={{ color: '#f0abfc', display: 'block' }}>{canDiversifyBolao ? '🛡️ Diversificar Lotes Múltiplos (Bolão)' : '🔒 Diversificar Lotes Múltiplos (Trimestral+)'}</strong>
+                  <span style={{ color: '#a1a1aa', fontSize: '0.68rem' }}>Mantém as térmicas principais e rotaciona fixas de borda a partir do 2º lote no mesmo concurso.</span>
+                </div>
+                <input type="checkbox" checked={canDiversifyBolao && diversifyBolao} onChange={(e) => { if (!canDiversifyBolao) { setShowPlanModal(true); return; } setDiversifyBolao(e.target.checked); }} style={{ width: '1.15rem', height: '1.15rem', accentColor: '#930089', flexShrink: 0, marginLeft: '0.5rem' }} />
+              </label>
+
               )}
 
 
@@ -1308,10 +1309,10 @@ export default function LotoEngineApp() {
                   {currentResult.analysis.satellites && currentResult.analysis.satellites.length > 0 && (
                     <div><strong style={{ color: '#94a3b8' }}>{currentResult.analysis.satellites.length} Satélites: </strong>{currentResult.analysis.satellites.map(pad2).join(' - ')}</div>
                   )}
-                  <div><strong style={{ color: '#f87171' }}>Excluídas ({currentResult.analysis.excluded6.length}): </strong>{currentResult.analysis.excluded6.map(pad2).join(' - ')}</div>
+                                   <div><strong style={{ color: '#f87171' }}>Excluídas ({currentResult.analysis.excluded6.length}): </strong>{currentResult.analysis.excluded6.map(pad2).join(' - ')}</div>
                   {currentResult.analysis.anomalySummary && (
                     <div style={{ paddingTop: '0.35rem', borderTop: '1px solid #3b1747', fontSize: '0.72rem', color: '#e9d5ff' }}>
-                      <strong>🧬 Assinatura v5.3: </strong>
+                      <strong>🧬 Assinatura v5.9: </strong>
                       {currentResult.analysis.anomalySummary.exclusionPattern} •{' '}
                       {currentResult.analysis.anomalySummary.ticketBlocks.join(' | ')}
                     </div>
@@ -1319,8 +1320,9 @@ export default function LotoEngineApp() {
                   {currentResult.analysis.lotQuality && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem', paddingTop: '0.4rem', borderTop: '1px solid #3b1747', fontSize: '0.72rem' }}>
                       <strong style={{ color: currentResult.analysis.lotQuality.score === 10.0 ? '#4ade80' : '#fbbf24' }}>
-                        🏅 Auditoria Engine v5.3: {currentResult.analysis.lotQuality.score.toFixed(1)} / 10.0 • Hamming ≥ 3 • Cruzadores L×C Ativos
+                        🏅 Auditoria Engine v5.9: {currentResult.analysis.lotQuality.score.toFixed(1)} / 10.0 • Hamming ≥ 3 • Cruzadores L×C Ativos
                       </strong>
+
                       {currentResult.analysis.lotQuality.warnings.length > 0 && (
                         <span style={{ color: '#fca5a5', fontSize: '0.68rem' }}>
                           {currentResult.analysis.lotQuality.warnings.join(' • ')}

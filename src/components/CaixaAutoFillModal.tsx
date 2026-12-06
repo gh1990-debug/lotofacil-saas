@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import JSZip from 'jszip';
 
 interface CaixaAutoFillModalProps {
   isOpen: boolean;
@@ -10,9 +9,71 @@ interface CaixaAutoFillModalProps {
   tickets: number[][];
 }
 
-const CAIXA_TARGET_URL = 'https://www.loteriasonline.caixa.gov.br/silce-web/#/home';
+const CAIXA_TARGET_URL = 'https://caixa.gov.br';
 const LEMUR_INTENT_URL =
   'intent://www.loteriasonline.caixa.gov.br/silce-web/#/home#Intent;scheme=https;package=com.lemurbrowser.exts;S.browser_fallback_url=https%3A%2F%https://google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.lemurbrowser.exts;end';
+
+function buildNativeZipBlob(files: Array<{ name: string; content: string }>): Blob {
+  const encoder = new TextEncoder();
+  const crcTable = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[i] = c;
+  }
+  const crc32 = (buf: Uint8Array) => {
+    let crc = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) crc = crcTable[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  };
+
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const file of files) {
+    const nameBytes = encoder.encode(file.name);
+    const dataBytes = encoder.encode(file.content);
+    const crc = crc32(dataBytes);
+
+    const localHeader = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(localHeader.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, dataBytes.length, true);
+    lv.setUint32(22, dataBytes.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    localHeader.set(nameBytes, 30);
+
+    const centralHeader = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(centralHeader.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, dataBytes.length, true);
+    cv.setUint32(24, dataBytes.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    centralHeader.set(nameBytes, 46);
+
+    localParts.push(localHeader, dataBytes);
+    centralParts.push(centralHeader);
+    offset += localHeader.length + dataBytes.length;
+  }
+
+  const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+
+  return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+}
 
 function buildManifestJson(): string {
   return JSON.stringify(
@@ -60,7 +121,6 @@ function buildPopupHtml(): string {
 </body>
 </html>`;
 }
-
 function buildPopupJs(): string {
   return `document.getElementById('pasteBtn').addEventListener('click', async () => {
   try {
@@ -141,6 +201,7 @@ document.getElementById('runBtn').addEventListener('click', async () => {
   status.textContent = '✅ Concluído! Confira o carrinho na CAIXA.';
 });`;
 }
+
 export function CaixaAutoFillModal({
   isOpen,
   onClose,
@@ -182,14 +243,14 @@ export function CaixaAutoFillModal({
     }
   }
 
-  async function handleDownloadZip() {
+  function handleDownloadZip() {
     setZipLoading(true);
     try {
-      const zip = new JSZip();
-      zip.file('manifest.json', buildManifestJson());
-      zip.file('popup.html', buildPopupHtml());
-      zip.file('popup.js', buildPopupJs());
-      const blob = await zip.generateAsync({ type: 'blob' });
+      const blob = buildNativeZipBlob([
+        { name: 'manifest.json', content: buildManifestJson() },
+        { name: 'popup.html', content: buildPopupHtml() },
+        { name: 'popup.js', content: buildPopupJs() },
+      ]);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -202,7 +263,6 @@ export function CaixaAutoFillModal({
       setZipLoading(false);
     }
   }
-
   return (
     <div
       style={{
@@ -266,7 +326,6 @@ export function CaixaAutoFillModal({
           </button>
         </div>
 
-        {/* ABAS CELULAR / PC */}
         <div
           style={{
             display: 'grid',
@@ -312,6 +371,7 @@ export function CaixaAutoFillModal({
             💻 PC (Chrome / Edge)
           </button>
         </div>
+
         {platform === 'mobile' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '12px', lineHeight: 1.5 }}>
             <div style={{ backgroundColor: '#1d1129', border: '1px solid #581c87', borderRadius: '10px', padding: '10px' }}>

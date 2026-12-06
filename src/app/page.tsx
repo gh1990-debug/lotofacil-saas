@@ -541,13 +541,14 @@ export default function LotoEngineApp() {
     ? Math.max(1, Math.floor(ticketCount * mirrorRatioForPreview))
     : 0;
 
-  function handleSelectSniperTab() {
+    function handleSelectSniperTab() {
     setGenError('');
     if (!sniperUnlocked) {
-      setSniperAlert('🔒 Modo Sniper15 exclusivo para assinantes do Plano Anual. Toque em Upgrade para liberar!');
+      setSniperAlert('🔒 Modo Sniper15 exclusivo para assinantes do Trimestral Pro. Toque em Upgrade para liberar!');
       setShowPlanModal(true);
       return;
     }
+
     if (upcomingEngineState !== 'CACA') {
       setSniperAlert('⏳ Sniper15 bloqueado: aguarde a ativação de cenário CAÇA, CAÇA-RESSACA ou REBOTE-DE-FUNDO.');
       return;

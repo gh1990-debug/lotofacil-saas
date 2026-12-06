@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { formatBRL } from '@/lib/config/plans';
 import { CaixaAutoFillModal } from '@/components/CaixaAutoFillModal';
 import { FastVolanteModal } from '@/components/FastVolanteModal';
+import { shareTicketsToWhatsApp } from '@/lib/share-whatsapp';
 
 interface TicketItem {
   id: string;
@@ -764,15 +765,7 @@ export function LedgerTab({
                             .map((t, i) => `*Jogo ${pad2(i + 1)}:* ${t.map(pad2).join(' ')}`)
                             .join('\n');
                           const rawMsg = `🎯 *LOTO ENGINE • ${label} #${contestNum} (${allSortedTickets.length} jogos)*\n\n${lines}`;
-                          if (navigator.clipboard) {
-                            navigator.clipboard.writeText(rawMsg).catch(() => {});
-                          }
-                          const encoded = encodeURIComponent(rawMsg);
-                          const waUrl =
-                            encoded.length <= 6500
-                              ? ['https://wa.me', '?text=', encoded].join('')
-                              : 'https://wa.me';
-                          window.open(waUrl, '_blank');
+                          shareTicketsToWhatsApp(rawMsg);
                         }}
                         style={{ padding: '0.44rem 0.2rem', borderRadius: '0.45rem', border: 'none', backgroundColor: '#16a34a', color: '#ffffff', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer' }}
                       >

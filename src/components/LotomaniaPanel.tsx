@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FastVolanteModal } from './FastVolanteModal';
 import { CaixaAutoFillModal } from './CaixaAutoFillModal';
 
@@ -105,6 +105,7 @@ export function LotomaniaPanel({
   const [showCaixaModal, setShowCaixaModal] = useState(false);
   const [savingLedger, setSavingLedger] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState('');
+  const resultsAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const safeMax = Math.max(1, maxTicketsPerClick);
   const isEiOptionalRange = ticketCount >= 6 && ticketCount < 15;

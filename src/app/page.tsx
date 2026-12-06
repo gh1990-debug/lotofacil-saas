@@ -421,18 +421,19 @@ export default function LotoEngineApp() {
     setCopiedMsg('');
     try {
       const ticketsText = currentResult.tickets.map((t) => t.map(pad2).join(' ')).join('\n');
-      const res = await fetch('/api/tickets/external', {
+            const res = await fetch('/api/tickets/external', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           userId,
           targetContest: currentResult.analysis.targetContestNumber,
-          strategyMode: `${mode}#Lote_${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`,
+          strategyMode: `${mode}#${liveAdvice.badgeLabel}#Lote_${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`,
           ticketsText,
           matrixNumbers: currentResult.analysis.matrix19 || [],
           cycleTargetContests: cycleGoalInput,
         }),
       });
+
       const data = await res.json();
       if (!data.success) throw new Error(data.error || 'Erro ao salvar jogos.');
       const dupInfo =

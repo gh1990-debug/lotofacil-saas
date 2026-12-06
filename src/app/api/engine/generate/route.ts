@@ -256,6 +256,24 @@ export async function POST(request: Request) {
       numbers: Array.isArray(r.numbers) ? r.numbers.map(Number) : [],
     }));
 
+    const targetLfContest = drawsDesc[0].contest_number + 1;
+    const { data: savedLfRows } = await supabase
+      .from('generated_tickets')
+      .select('numbers')
+      .eq('user_id', userId)
+      .eq('target_contest', targetLfContest);
+
+    const lfBlockedKeys: string[] = [];
+    for (const row of savedLfRows || []) {
+      if (Array.isArray(row.numbers) && row.numbers.length >= 15 && row.numbers.length <= 20) {
+        const sig = [...row.numbers]
+          .map(Number)
+          .sort((a, b) => a - b)
+          .join('-');
+        lfBlockedKeys.push(sig);
+      }
+    }
+
     const result = runLotoEngineV5({
       draws: drawsDesc,
       mode,
@@ -267,6 +285,7 @@ export async function POST(request: Request) {
       diversifyBolao: Boolean((isAdmin || plan.allowBolaoDiversify) && body.diversifyBolao),
       batchNumber: Number(body.batchNumber || 1),
       isProPlan: Boolean(isAdmin || plan.id !== 'free'),
+      blockedKeys: lfBlockedKeys,
       customOptions: body.customOptions,
       enableAdaptiveLayer: true,
     });
@@ -278,7 +297,7 @@ export async function POST(request: Request) {
       analysis: {
         state: result.regimeInfo?.legacyState || 'CACA',
         stateReason: result.regimeInfo?.stateReason || '',
-        targetContestNumber: result.targetContestNumber || drawsDesc[0].contest_number + 1,
+        targetContestNumber: result.targetContestNumber || targetLfContest,
         eiNumbers: result.eiNumbers || [],
         excluded6: result.excluded6 || [],
         matrix19: result.matrix19 || [],

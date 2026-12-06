@@ -138,8 +138,9 @@ export function LedgerTab({
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [goalText, setGoalText] = useState(String(cycleGoalInput));
   const [goalSavedFeedback, setGoalSavedFeedback] = useState(false);
-  const [showSavesModal, setShowSavesModal] = useState(false);
+    const [showSavesModal, setShowSavesModal] = useState(false);
   const [ledgerPage, setLedgerPage] = useState(1);
+  const [copiedContestKey, setCopiedContestKey] = useState<string | null>(null);
   const [caixaSendPayload, setCaixaSendPayload] = useState<{
     tickets: number[][];
     modality: 'lotofacil' | 'lotomania';

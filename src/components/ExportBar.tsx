@@ -89,7 +89,7 @@ export function ExportBar({
       // Ignora se bloqueado
     }
 
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
           title: `${engineTitle} #${targetContest}`,
@@ -103,8 +103,9 @@ export function ExportBar({
     }
 
     const encoded = encodeURIComponent(fullMsg);
-    const waUrl = `https://whatsapp.com{encoded}`;
-    window.location.href = waUrl;
+    const waBase = 'https://whatsapp.com';
+    const waUrl = encoded.length <= 6500 ? `${waBase}?text=${encoded}` : waBase;
+    window.open(waUrl, '_blank');
     showToast('📲 Abrindo WhatsApp (mensagem também copiada)...');
   }
 

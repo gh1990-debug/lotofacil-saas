@@ -641,11 +641,41 @@ export function LedgerTab({
                         Concurso #{contestNum} • {ticketsInContest.length} bilhete(s)
                       </strong>
                     </div>
-                    <span style={{ display: 'block', marginTop: '0.2rem', fontSize: '0.72rem', fontWeight: 700, color: anyChecked ? '#15803d' : '#b45309' }}>
+                                      <span style={{ display: 'block', marginTop: '0.2rem', fontSize: '0.72rem', fontWeight: 700, color: anyChecked ? '#15803d' : '#b45309' }}>
                       {anyChecked
-                        ? `✅ Conferido • Melhor: ${maxHits} pts • Prêmio: ${formatBRL(totalPrizeContest)}`
+                        ? `✅ Conferido • Melhor: ${maxHits} pts`
                         : '⏳ Aguardando resultado oficial'}
                     </span>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        marginTop: '0.28rem',
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                      }}
+                    >
+                      <span style={{ padding: '0.12rem 0.4rem', borderRadius: '0.3rem', backgroundColor: '#fef2f2', border: '1px solid #fca5a5', color: '#dc2626' }}>
+                        Inv: {formatBRL(totalInvestedContest)}
+                      </span>
+                      <span style={{ padding: '0.12rem 0.4rem', borderRadius: '0.3rem', backgroundColor: '#f0fdf4', border: '1px solid #86efac', color: '#16a34a' }}>
+                        Prêm: {formatBRL(totalPrizeContest)}
+                      </span>
+                      <span
+                        style={{
+                          padding: '0.12rem 0.4rem',
+                          borderRadius: '0.3rem',
+                          backgroundColor: netContest >= 0 ? '#fefce8' : '#fff1f2',
+                          border: netContest >= 0 ? '1px solid #facc15' : '1px solid #fda4af',
+                          color: netContest >= 0 ? '#ca8a04' : '#e11d48',
+                        }}
+                      >
+                        Total: {netContest >= 0 ? `+${formatBRL(netContest)}` : formatBRL(netContest)}
+                      </span>
+                    </div>
                   </button>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>

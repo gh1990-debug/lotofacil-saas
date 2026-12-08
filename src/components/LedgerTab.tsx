@@ -549,10 +549,16 @@ export function LedgerTab({
               (acc, t) => acc + Number(t.prize_won || 0),
               0
             );
-            const maxHits = ticketsInContest.reduce(
+                 const maxHits = ticketsInContest.reduce(
               (best, t) => Math.max(best, Number(t.hits || 0)),
               0
             );
+            const totalInvestedContest = ticketsInContest.reduce((acc, t) => {
+              if (isLotomania) return acc + 3.0;
+              const combos = TICKET_SIZE_METRICS[t.numbers.length]?.combos ?? 1;
+              return acc + combos * 3.5;
+            }, 0);
+            const netContest = totalPrizeContest - totalInvestedContest;
 
             const subGroupsMap = new Map<
               string,

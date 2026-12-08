@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   formatBRL,
   getPlanById,
@@ -40,11 +40,41 @@ export function PlanModal({
   const [paymentMethod, setPaymentMethod] = useState<'card_recurring' | 'pix'>('pix');
   const [statusMsg, setStatusMsg] = useState('');
   const [pixData, setPixData] = useState<{
+    paymentId: string;
     qrCode: string;
     qrCodeBase64: string | null;
     planName: string;
     price: number;
   } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !pixData?.paymentId) return;
+
+    let cancelled = false;
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(
+          `/api/billing/status?paymentId=${encodeURIComponent(pixData.paymentId)}`,
+          { cache: 'no-store' }
+        );
+        const st = await res.json();
+        if (!cancelled && st.approved) {
+          clearInterval(interval);
+          setStatusMsg('✅ Pagamento Pix confirmado! Liberando seu acesso...');
+          await onPlanUpdated();
+          setPixData(null);
+          onClose();
+        }
+      } catch {
+        // Continua checando no próximo ciclo
+      }
+    }, 4000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [isOpen, pixData?.paymentId, onPlanUpdated, onClose]);
 
   if (!isOpen) return null;
 
@@ -57,6 +87,7 @@ export function PlanModal({
     const diff = new Date(expiresAt).getTime() - Date.now();
     remainingDays = Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
   }
+
   async function handleSelectPlan(targetPlanId: PlanTier) {
     setProcessingPlan(targetPlanId);
     setStatusMsg('');
@@ -81,6 +112,7 @@ export function PlanModal({
         checkoutUrl?: string;
         message?: string;
         pixMode?: boolean;
+        paymentId?: string;
         qrCode?: string;
         qrCodeBase64?: string | null;
       };
@@ -94,6 +126,7 @@ export function PlanModal({
 
       if (data.pixMode && data.qrCode) {
         setPixData({
+          paymentId: String(data.paymentId || ''),
           qrCode: data.qrCode,
           qrCodeBase64: data.qrCodeBase64 || null,
           planName: targetPlan.name,
@@ -165,8 +198,27 @@ export function PlanModal({
             <button
               type="button"
               onClick={async () => {
+                setStatusMsg('🔄 Verificando confirmação no Mercado Pago...');
+                if (pixData.paymentId) {
+                  try {
+                    const res = await fetch(
+                      `/api/billing/status?paymentId=${encodeURIComponent(pixData.paymentId)}`,
+                      { cache: 'no-store' }
+                    );
+                    const st = await res.json();
+                    if (st.approved) {
+                      setStatusMsg('✅ Pagamento Pix confirmado! Liberando seu acesso...');
+                      await onPlanUpdated();
+                      setPixData(null);
+                      onClose();
+                      return;
+                    }
+                  } catch {
+                    // Fallback para atualização direta
+                  }
+                }
                 await onPlanUpdated();
-                setStatusMsg('🔄 Verificando confirmação do pagamento...');
+                setStatusMsg('⏳ Pagamento ainda aguardando compensação bancária. Tente novamente em alguns segundos.');
               }}
               style={{ width: '100%', padding: '0.6rem', borderRadius: '0.5rem', border: '1.5px solid #930089', backgroundColor: '#faf5ff', color: '#6b21a8', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer' }}
             >
@@ -196,6 +248,7 @@ export function PlanModal({
                 </div>
               )}
             </div>
+
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', backgroundColor: '#faf5ff', padding: '0.3rem', borderRadius: '0.6rem', border: '1px solid #d8b4fe', marginBottom: '0.9rem' }}>
               <button type="button" onClick={() => setPaymentMethod('pix')} style={{ padding: '0.5rem', borderRadius: '0.45rem', border: 'none', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer', backgroundColor: paymentMethod === 'pix' ? '#930089' : 'transparent', color: paymentMethod === 'pix' ? '#fff' : '#581c87' }}>
                 💠 Pix (QR Code + Copia e Cola)

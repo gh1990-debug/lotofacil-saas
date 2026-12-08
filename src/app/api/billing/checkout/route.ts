@@ -62,7 +62,7 @@ export async function POST(request: Request) {
       options: { timeout: 10000 },
     });
 
-      // 1. Pagamento via PIX Direto (Gera QR Code e Copia e Cola na tela do seu site)
+    // 1. Pagamento via PIX Direto (Gera QR Code, Copia e Cola e retorna paymentId para confirmação automática)
     if (paymentMethod === 'pix') {
       const payment = new Payment(client);
       const pixRes = await payment.create({
@@ -93,6 +93,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         pixMode: true,
+        paymentId: String(pixRes.id || ''),
         qrCode: txData.qr_code,
         qrCodeBase64: txData.qr_code_base64 || null,
       });

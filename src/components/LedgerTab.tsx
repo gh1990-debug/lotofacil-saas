@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { formatBRL } from '@/lib/config/plans';
+import { formatBRL, TICKET_SIZE_METRICS } from '@/lib/config/plans';
 import { CaixaAutoFillModal } from '@/components/CaixaAutoFillModal';
 import { FastVolanteModal } from '@/components/FastVolanteModal';
 import { shareTicketsToWhatsApp } from '@/lib/share-whatsapp';

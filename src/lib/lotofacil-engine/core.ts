@@ -141,17 +141,17 @@ export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
     };
   }
 
-  if (lastRep <= 7 || avgRep2 <= 8.0) {
+    if (lastRep <= 7 || (lastRep === 8 && avgRep2 <= 7.5)) {
     return {
       regime: 'REBOTE-DE-FUNDO',
       legacyState: 'CACA',
       lastRep,
       prevRep,
       avgRep2,
-      stateReason: `Renovação violenta (${lastRep} rep em #${d0.contest_number}; ${15 - lastRep} ausentes entraram). Matriz 13P+6A ativa.`,
+      stateReason: `Renovação violenta (${lastRep} rep em #${d0.contest_number}; ${15 - lastRep} ausentes entraram). Matriz equilibrada 12P+7A ativa.`,
       weights: { w4: 0.45, w8: 0.3, w15: 0.15, w30: 0.1 },
-      targetPresentInMatrix: 13,
-      targetAbsentInMatrix: 6,
+      targetPresentInMatrix: 12,
+      targetAbsentInMatrix: 7,
       targetCrossers: 8,
     };
   }
@@ -171,14 +171,14 @@ export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
     };
   }
 
-  if (avgRep2 > 8.0 && avgRep2 <= 8.5 && lastRep >= 8) {
+  if (avgRep2 <= 8.5 && lastRep >= 8) {
     return {
       regime: 'CRUZEIRO-PROFUNDO',
       legacyState: 'CRUZEIRO',
       lastRep,
       prevRep,
       avgRep2,
-      stateReason: `Contra-ataque de renovação (média ${avgRep2}): lente curta 4/8 + inversão 12P+7A.`,
+      stateReason: `Pós-rebote / Contra-ataque (${lastRep} rep em #${d0.contest_number}; média ${avgRep2}): lente curta 4/8 + matriz 12P+7A.`,
       weights: { w4: 0.45, w8: 0.3, w15: 0.15, w30: 0.1 },
       targetPresentInMatrix: 12,
       targetAbsentInMatrix: 7,

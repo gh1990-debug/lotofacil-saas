@@ -138,8 +138,6 @@ export function generateSupremeTickets(
     alert15Points: adaptiveInfo.alert15Points,
     isPostZeroEconomic,
   };
-
-  // Respeita sempre a quantidade exata k solicitada pelo usuário
   const k = Math.max(1, Math.min(100, Number(req.ticketCount || 10)));
 
   const useEi = req.useEi ?? k >= 8;
@@ -162,6 +160,7 @@ export function generateSupremeTickets(
   const frontierSeed = isBacktest ? undefined : userSeed;
   let bestOutput: SupremeRouterOutput | null = null;
   const maxRetries = 8;
+
   for (let retry = 0; retry < maxRetries; retry++) {
     const attemptSeed = (userSeed + retry * 7919) >>> 0;
 
@@ -344,8 +343,13 @@ export function generateSupremeTickets(
     }
   }
 
-  // --- CAMADA FINAL v5.9-APEX: Injeta Extratores 19->15 e Repescagem Moldura #20/#21 SEM ultrapassar k ---
-  if (bestOutput && bestOutput.tickets.length >= 6 && !diversifyBolao) {
+  // --- CAMADA FINAL v5.9-APEX: Injeta Extratores 19->15 e Repescagem Moldura #20/#21 (apenas Elástico/Puro) ---
+  if (
+    bestOutput &&
+    bestOutput.tickets.length >= 6 &&
+    !diversifyBolao &&
+    bestOutput.selectedMode !== 'sniper_15'
+  ) {
     const finalTickets = bestOutput.tickets.map((t) => [...t]);
     const apexTickets = buildApexExplosionTickets(
       adaptiveInfo.adjustedMetricsDesc,
@@ -366,7 +370,6 @@ export function generateSupremeTickets(
       }
     }
 
-    // Repescagem de Moldura #20/#21 substituindo slots disponíveis sem aumentar o total k
     if (req.isProPlan && !isPostZeroEconomic) {
       const border20_21 = adaptiveInfo.adjustedMetricsDesc
         .slice(19, 23)

@@ -246,28 +246,19 @@ export function runSniperEngineV5(
       break;
     }
     if (!chosenCard) {
-      const otherVars = activeVars.filter((n) => n !== mirrorAnchorC);
+      const fallbackExtra = metricsDesc
+        .filter((m) => !activeFixedSet.has(m.num) && !activeVars.includes(m.num))
+        .slice(0, 2)
+        .map((m) => m.num);
+      const expandedVars = Array.from(new Set([...activeVars, ...fallbackExtra]));
+      const otherVars = expandedVars.filter((n) => n !== mirrorAnchorC);
       const nVars = otherVars.length;
-      const comb: number[] = Array.from({ length: 11 }, (_, idx) => idx);
-
-      const nextComb = (): boolean => {
-        let i = 10;
-        while (i >= 0 && comb[i] === nVars - 11 + i) i--;
-        if (i < 0) return false;
-        comb[i]++;
-        for (let j = i + 1; j < 11; j++) comb[j] = comb[j - 1] + 1;
-        return true;
-      };
-
-      const startOffset = Math.floor(rng() * 47);
-      for (let skip = 0; skip < startOffset; skip++) {
-        if (!nextComb()) break;
-      }
 
       const passRules: Array<{ maxR: number; minH: number; strictGeom: boolean }> = [
-        { maxR: 4, minH: 2, strictGeom: true },
-        { maxR: 6, minH: 2, strictGeom: true },
-        { maxR: 6, minH: blockedKeys.size > 24 ? 1 : 2, strictGeom: false },
+        { maxR: 4, minH: 3, strictGeom: true },
+        { maxR: 5, minH: 2, strictGeom: true },
+        { maxR: 6, minH: 2, strictGeom: false },
+        { maxR: 7, minH: 1, strictGeom: false },
       ];
 
       for (const rule of passRules) {
@@ -281,7 +272,7 @@ export function runSniperEngineV5(
           return true;
         };
 
-        let valid = true;
+        let valid = nVars >= 11;
         while (valid) {
           const picked11 = cIdx.map((idx) => otherVars.at(idx)!);
           const sorted = [...activeFixed, mirrorAnchorC, ...picked11].sort((a, b) => a - b);
@@ -289,7 +280,7 @@ export function runSniperEngineV5(
 
           if (sorted.length === 15 && !selectedKeys.has(key)) {
             const maxRun = getMaxConsecutive(sorted);
-            if (maxRun >= 3 && maxRun <= rule.maxR) {
+            if (maxRun >= 2 && maxRun <= rule.maxR) {
               const hammingOk = !selected.some(
                 (prev) => getHammingDistance(sorted, prev) < rule.minH
               );
@@ -332,22 +323,11 @@ export function runSniperEngineV5(
       }
     }
 
-    let finalCard = chosenCard;
-    if (!finalCard) {
-      const poolVars = activeVars.filter((n) => n !== mirrorAnchorC);
-      for (let shift = 0; shift <= Math.max(0, poolVars.length - 11); shift++) {
-        const cand = [...activeFixed, mirrorAnchorC, ...poolVars.slice(shift, shift + 11)].sort(
-          (a, b) => a - b
-        );
-        if (cand.length === 15 && !selectedKeys.has(cand.join('-'))) {
-          finalCard = cand;
-          break;
-        }
-      }
-      if (!finalCard) {
-        finalCard = [...activeFixed, mirrorAnchorC, ...poolVars.slice(0, 11)].sort((a, b) => a - b);
-      }
-    }
+    const finalCard =
+      chosenCard ||
+      [...activeFixed, mirrorAnchorC, ...activeVars.filter((n) => n !== mirrorAnchorC).slice(0, 11)].sort(
+        (a, b) => a - b
+      );
 
     const runLen = getMaxConsecutive(finalCard);
     if (runLen === 5 || runLen === 6) currentLongSeqCount++;

@@ -182,11 +182,12 @@ export function runSniperEngineV5(
       const relaxRepeat = attempt > 2200;
       const strictCap = attempt <= 3200;
 
+      const missingFixedCompensation = 3 - activeFixed.length;
       const expandF1Rotation =
         isAttackCard && (batchNumber >= 2 || blockedKeys.size > 0 || attempt > 600);
       const qF1 = isAttackCard && !expandF1Rotation ? 5 : 4;
       const qF2 = 4;
-      const qF3 = isAttackCard && !expandF1Rotation ? 3 : 4;
+      const qF3 = (isAttackCard && !expandF1Rotation ? 3 : 4) + missingFixedCompensation;
 
       const pF1 =
         isAttackCard && !expandF1Rotation
@@ -246,9 +247,10 @@ export function runSniperEngineV5(
       break;
     }
     if (!chosenCard) {
+      const needVars = 15 - activeFixed.length - 1;
       const fallbackExtra = metricsDesc
         .filter((m) => !activeFixedSet.has(m.num) && !activeVars.includes(m.num))
-        .slice(0, 2)
+        .slice(0, 3)
         .map((m) => m.num);
       const expandedVars = Array.from(new Set([...activeVars, ...fallbackExtra]));
       const otherVars = expandedVars.filter((n) => n !== mirrorAnchorC);
@@ -262,20 +264,20 @@ export function runSniperEngineV5(
       ];
 
       for (const rule of passRules) {
-        const cIdx: number[] = Array.from({ length: 11 }, (_, idx) => idx);
+        const cIdx: number[] = Array.from({ length: needVars }, (_, idx) => idx);
         const stepComb = (): boolean => {
-          let i = 10;
-          while (i >= 0 && cIdx[i] === nVars - 11 + i) i--;
+          let i = needVars - 1;
+          while (i >= 0 && cIdx[i] === nVars - needVars + i) i--;
           if (i < 0) return false;
           cIdx[i]++;
-          for (let j = i + 1; j < 11; j++) cIdx[j] = cIdx[j - 1] + 1;
+          for (let j = i + 1; j < needVars; j++) cIdx[j] = cIdx[j - 1] + 1;
           return true;
         };
 
-        let valid = nVars >= 11;
+        let valid = nVars >= needVars;
         while (valid) {
-          const picked11 = cIdx.map((idx) => otherVars.at(idx)!);
-          const sorted = [...activeFixed, mirrorAnchorC, ...picked11].sort((a, b) => a - b);
+          const pickedVars = cIdx.map((idx) => otherVars.at(idx)!);
+          const sorted = [...activeFixed, mirrorAnchorC, ...pickedVars].sort((a, b) => a - b);
           const key = sorted.join('-');
 
           if (sorted.length === 15 && !selectedKeys.has(key)) {
@@ -323,11 +325,14 @@ export function runSniperEngineV5(
       }
     }
 
+    const needFallback = 15 - activeFixed.length - 1;
     const finalCard =
       chosenCard ||
-      [...activeFixed, mirrorAnchorC, ...activeVars.filter((n) => n !== mirrorAnchorC).slice(0, 11)].sort(
-        (a, b) => a - b
-      );
+      [
+        ...activeFixed,
+        mirrorAnchorC,
+        ...activeVars.filter((n) => n !== mirrorAnchorC).slice(0, needFallback),
+      ].sort((a, b) => a - b);
 
     const runLen = getMaxConsecutive(finalCard);
     if (runLen === 5 || runLen === 6) currentLongSeqCount++;

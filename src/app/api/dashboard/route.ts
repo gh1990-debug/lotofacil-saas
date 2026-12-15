@@ -202,14 +202,17 @@ export async function GET(request: Request) {
       summary: auditSummary,
     } = buildHistoricalAuditReports(draws || [], 15);
 
-    return NextResponse.json({
+        return NextResponse.json({
       success: true,
       profile,
       settings: settings || { paywall_enabled: false },
       draws: draws || [],
       activeCycle: activeCycle || null,
+      activeCycleLf: activeCycleLf || null,
+      activeCycleLm: activeCycleLm || null,
       closedCycles,
       recentTickets,
+
       drawnNumbersMap,
       lotomaniaDrawnMap,
       matrixByContest,
@@ -274,14 +277,42 @@ export async function POST(request: Request) {
       if (error) throw new Error(error.message);
     }
 
-    if ((body.action === 'update_target' || body.action === 'update_goal') && body.cycleId && body.targetContests) {
+        if ((body.action === 'update_target' || body.action === 'update_goal') && body.targetContests) {
       const nextTarget = Math.min(200, Math.max(1, Number(body.targetContests)));
-      const { error } = await supabase
-        .from('user_cycles')
-        .update({ target_contests: nextTarget })
-        .eq('id', body.cycleId);
-      if (error) throw new Error(error.message);
+      const isLmModality = body.modality === 'lotomania';
+
+      if (body.cycleId) {
+        const { error } = await supabase
+          .from('user_cycles')
+          .update({ target_contests: nextTarget })
+          .eq('id', body.cycleId);
+        if (error) throw new Error(error.message);
+      } else if (userId) {
+        const { data: allModCycles } = await supabase
+          .from('user_cycles')
+          .select('cycle_number, start_contest')
+          .eq('user_id', userId)
+          .order('cycle_number', { ascending: false });
+
+        const sameModCycles = (allModCycles || []).filter((c) =>
+          isLmModality ? Number(c.start_contest) === -2 : Number(c.start_contest ?? 0) !== -2
+        );
+        const nextCycleNum = (sameModCycles.at(0)?.cycle_number || 0) + 1;
+
+        const { error } = await supabase.from('user_cycles').insert({
+          user_id: userId,
+          cycle_number: nextCycleNum,
+          start_contest: isLmModality ? -2 : 0,
+          target_contests: nextTarget,
+          contests_played: 0,
+          total_invested: 0,
+          total_won: 0,
+          status: 'active',
+        });
+        if (error) throw new Error(error.message);
+      }
     }
+
 
     if (body.action === 'delete_ticket' && body.ticketId) {
       const { data: ticket } = await supabase

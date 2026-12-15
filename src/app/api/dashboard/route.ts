@@ -77,36 +77,59 @@ export async function GET(request: Request) {
 
     if (drawsError) throw new Error(drawsError.message);
 
-    let activeCycle = null;
+        let activeCycle = null;
+    let activeCycleLf = null;
+    let activeCycleLm = null;
     let closedCycles: unknown[] = [];
     let recentTickets: unknown[] = [];
 
     if (userId) {
-      const { data: cycle } = await supabase
+      const { data: activeList } = await supabase
         .from('user_cycles')
         .select('*')
         .eq('user_id', userId)
         .eq('status', 'active')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+        .order('created_at', { ascending: false });
 
-      if (cycle) {
-        const synced = await recalculateCycleFromTickets(supabase, cycle.id);
-        activeCycle = {
-          ...cycle,
-          total_invested: synced.total_invested,
-          total_won: synced.total_won,
-          contests_played: synced.contests_played,
+      const rawLfCycle =
+        (activeList || []).find((c) => Number(c.start_contest ?? 0) !== -2) || null;
+      const rawLmCycle =
+        (activeList || []).find((c) => Number(c.start_contest) === -2) || null;
+
+      const activeIds: string[] = [];
+
+      if (rawLfCycle) {
+        const syncedLf = await recalculateCycleFromTickets(supabase, rawLfCycle.id);
+        activeCycleLf = {
+          ...rawLfCycle,
+          total_invested: syncedLf.total_invested,
+          total_won: syncedLf.total_won,
+          contests_played: syncedLf.contests_played,
         };
+        activeIds.push(rawLfCycle.id);
+      }
 
+      if (rawLmCycle) {
+        const syncedLm = await recalculateCycleFromTickets(supabase, rawLmCycle.id);
+        activeCycleLm = {
+          ...rawLmCycle,
+          total_invested: syncedLm.total_invested,
+          total_won: syncedLm.total_won,
+          contests_played: syncedLm.contests_played,
+        };
+        activeIds.push(rawLmCycle.id);
+      }
+
+      activeCycle = activeCycleLf || activeCycleLm || null;
+
+      if (activeIds.length > 0) {
         const { data: tickets } = await supabase
           .from('generated_tickets')
           .select('*')
           .eq('user_id', userId)
-          .eq('cycle_id', cycle.id)
+          .in('cycle_id', activeIds)
           .order('created_at', { ascending: false })
-          .limit(200);
+          .limit(300);
         recentTickets = tickets || [];
       } else {
         const { data: tickets } = await supabase
@@ -125,9 +148,10 @@ export async function GET(request: Request) {
         .eq('user_id', userId)
         .neq('status', 'active')
         .order('cycle_number', { ascending: false })
-        .limit(50);
+        .limit(60);
       closedCycles = pastCycles || [];
     }
+
 
     const drawnNumbersMap: Record<number, number[]> = {};
     for (const d of draws || []) {

@@ -686,13 +686,69 @@ export function DrawsTab({
                         </div>
                       </div>
 
-                      <input
+                                           <input
                         type="number"
                         placeholder="Concurso..."
                         value={row.contest}
                         onChange={(e) => updateRow(row.id, 'contest', e.target.value)}
                         style={{ width: '100%', padding: '0.6rem', borderRadius: '0.5rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', boxSizing: 'border-box' }}
                       />
+
+                      {manualModality === 'lotofacil' && (
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '0.7rem', color: '#15803d', fontWeight: 800, marginBottom: '0.22rem' }}>
+                              💰 Prêmio 14 pts (R$)
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="Ex: 1.850,45"
+                              value={row.prize14Text}
+                              onChange={(e) => updateRow(row.id, 'prize14Text', e.target.value)}
+                              style={{
+                                width: '100%',
+                                padding: '0.55rem 0.6rem',
+                                borderRadius: '0.5rem',
+                                border: '1.5px solid #16a34a',
+                                backgroundColor: '#f0fdf4',
+                                color: '#14532d',
+                                fontSize: '0.82rem',
+                                fontWeight: 800,
+                                boxSizing: 'border-box',
+                              }}
+                            />
+                          </div>
+
+                          <div>
+                            <label style={{ display: 'block', fontSize: '0.7rem', color: '#b45309', fontWeight: 800, marginBottom: '0.22rem' }}>
+                              🏆 Prêmio 15 pts (R$)
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="Ex: 1.500.000,00"
+                              value={row.prize15Text}
+                              onChange={(e) => updateRow(row.id, 'prize15Text', e.target.value)}
+                              style={{
+                                width: '100%',
+                                padding: '0.55rem 0.6rem',
+                                borderRadius: '0.5rem',
+                                border: '1.5px solid #eab308',
+                                backgroundColor: '#fefce8',
+                                color: '#78350f',
+                                fontSize: '0.82rem',
+                                fontWeight: 800,
+                                boxSizing: 'border-box',
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <textarea
+                        rows={2}
+                        placeholder={`Cole ou digite as ${reqCount} dezenas (ex: 010203... ou 01 02 03...)`}
 
                       {manualModality === 'lotofacil' && (
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>

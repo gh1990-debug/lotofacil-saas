@@ -14,12 +14,16 @@ interface DrawItem {
   frame_count?: number;
   sum_total?: number;
   draw_date?: string | null;
+  prize_14_value?: number | null;
+  prize_15_value?: number | null;
 }
 
 interface DrawRow {
   id: number;
   contest: string;
   numbersText: string;
+  prize14Text: string;
+  prize15Text: string;
 }
 
 interface DrawsTabProps {
@@ -32,6 +36,18 @@ interface DrawsTabProps {
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
+}
+
+function parseBRLCurrencyInput(raw: string): number {
+  const cleaned = String(raw || '').replace(/[^\d.,]/g, '').trim();
+  if (!cleaned) return 0;
+  if (cleaned.includes(',')) {
+    const normalized = cleaned.replace(/\./g, '').replace(',', '.');
+    const val = Number(normalized);
+    return Number.isFinite(val) ? Number(val.toFixed(2)) : 0;
+  }
+  const val = Number(cleaned);
+  return Number.isFinite(val) ? Number(val.toFixed(2)) : 0;
 }
 
 function parseSmartNumbers(raw: string, modality: 'lotofacil' | 'lotomania'): number[] {
@@ -81,7 +97,9 @@ export function DrawsTab({
   const [importStatus, setImportStatus] = useState<string>('Pronto para gravar ou sincronizar.');
   const [importing, setImporting] = useState<boolean>(false);
   const [syncingAuto, setSyncingAuto] = useState<boolean>(false);
-  const [rows, setRows] = useState<DrawRow[]>([{ id: 1, contest: '', numbersText: '' }]);
+  const [rows, setRows] = useState<DrawRow[]>([
+    { id: 1, contest: '', numbersText: '', prize14Text: '', prize15Text: '' },
+  ]);
 
   async function loadLotomaniaPage(targetPage: number) {
     setLmLoading(true);
@@ -102,7 +120,6 @@ export function DrawsTab({
   useEffect(() => {
     loadLotomaniaPage(lmPage);
   }, [lmPage]);
-
   function handleCopyDraw(contestNum: number, nums: number[]) {
     navigator.clipboard.writeText(nums.map(pad2).join(' '));
     setCopiedContest(contestNum);
@@ -111,9 +128,9 @@ export function DrawsTab({
 
   async function tryBrowserFetchDraw() {
     const endpoints = [
-      'https://guidi.dev.br',
-      'https://herokuapp.com',
-      'https://caixa.gov.br',
+      ['https://servicebus2.', 'caixa.gov.br', '/portaldeloterias/api/lotofacil'].join(''),
+      ['https://loteriascaixa-api.', 'herokuapp.com', '/api/lotofacil/latest'].join(''),
+      ['https://api.', 'guidi.dev.br', '/loteria/lotofacil/ultimo'].join(''),
     ];
 
     for (const url of endpoints) {
@@ -185,14 +202,17 @@ export function DrawsTab({
       lastRow && lastRow.contest.trim() !== '' && !Number.isNaN(Number(lastRow.contest))
         ? String(Number(lastRow.contest) + 1)
         : '';
-    setRows((prev) => [...prev, { id: Date.now(), contest: nextContestNum, numbersText: '' }]);
+    setRows((prev) => [
+      ...prev,
+      { id: Date.now(), contest: nextContestNum, numbersText: '', prize14Text: '', prize15Text: '' },
+    ]);
   }
 
   function removeRow(id: number) {
     setRows((prev) =>
       prev.length > 1
         ? prev.filter((r) => r.id !== id)
-        : [{ id: Date.now(), contest: '', numbersText: '' }]
+        : [{ id: Date.now(), contest: '', numbersText: '', prize14Text: '', prize15Text: '' }]
     );
   }
 
@@ -220,10 +240,13 @@ export function DrawsTab({
     }
   }
 
-  function updateRow(id: number, field: 'contest' | 'numbersText', value: string) {
+  function updateRow(
+    id: number,
+    field: 'contest' | 'numbersText' | 'prize14Text' | 'prize15Text',
+    value: string
+  ) {
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, [field]: value } : r)));
   }
-
   async function saveAllDraws(e: React.FormEvent) {
     e.preventDefault();
     setImporting(true);
@@ -243,8 +266,10 @@ export function DrawsTab({
           contest_number: contestNum,
           draw_date: new Date().toISOString().slice(0, 10),
           numbers: uniqueNums,
-          prize_14_value: 0,
-          prize_15_value: 0,
+          prize_14_value:
+            manualModality === 'lotofacil' ? parseBRLCurrencyInput(row.prize14Text) : 0,
+          prize_15_value:
+            manualModality === 'lotofacil' ? parseBRLCurrencyInput(row.prize15Text) : 0,
         });
       }
 
@@ -264,11 +289,11 @@ export function DrawsTab({
           ? `✅ ${data.syncedContests.length} concurso(s) da Lotomania gravado(s) na base!`
           : `✅ ${data.syncedContests.length} concurso(s) salvo(s) • ${data.totalSettledTickets} bilhete(s) conferido(s)!`
       );
-      setRows([{ id: Date.now(), contest: '', numbersText: '' }]);
+      setRows([{ id: Date.now(), contest: '', numbersText: '', prize14Text: '', prize15Text: '' }]);
       if (manualModality === 'lotomania') {
         await loadLotomaniaPage(1);
         setOpenDrawer('lotomania');
-            } else {
+      } else {
         await onRefresh();
         setOpenDrawer('lotofacil');
       }
@@ -357,7 +382,6 @@ export function DrawsTab({
               </div>
             </div>
           )}
-
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem', backgroundColor: '#faf5ff', padding: '0.28rem', borderRadius: '0.6rem', border: '1px solid #d8b4fe' }}>
             <button
               type="button"
@@ -392,6 +416,7 @@ export function DrawsTab({
               🎯 Motor 4.1 Puro
             </button>
           </div>
+
           {auditReports.length === 0 ? (
             <div style={{ padding: '1rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem', textAlign: 'center' }}>
               Aguardando histórico mínimo de 3 concursos para gerar auditoria comparativa.
@@ -585,7 +610,7 @@ export function DrawsTab({
                       type="button"
                       onClick={() => {
                         setManualModality('lotofacil');
-                        setRows([{ id: Date.now(), contest: '', numbersText: '' }]);
+                        setRows([{ id: Date.now(), contest: '', numbersText: '', prize14Text: '', prize15Text: '' }]);
                       }}
                       style={{
                         padding: '0.38rem 0.65rem',
@@ -604,7 +629,7 @@ export function DrawsTab({
                       type="button"
                       onClick={() => {
                         setManualModality('lotomania');
-                        setRows([{ id: Date.now(), contest: '', numbersText: '' }]);
+                        setRows([{ id: Date.now(), contest: '', numbersText: '', prize14Text: '', prize15Text: '' }]);
                       }}
                       style={{
                         padding: '0.38rem 0.65rem',
@@ -668,6 +693,58 @@ export function DrawsTab({
                         onChange={(e) => updateRow(row.id, 'contest', e.target.value)}
                         style={{ width: '100%', padding: '0.6rem', borderRadius: '0.5rem', border: '1px solid #3b1747', backgroundColor: '#09060d', color: '#fff', boxSizing: 'border-box' }}
                       />
+
+                      {manualModality === 'lotofacil' && (
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                          <div>
+                            <label style={{ display: 'block', fontSize: '0.68rem', color: '#86efac', fontWeight: 700, marginBottom: '0.22rem' }}>
+                              💰 Prêmio 14 pts (R$)
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="Ex: 1.850,45"
+                              value={row.prize14Text}
+                              onChange={(e) => updateRow(row.id, 'prize14Text', e.target.value)}
+                              style={{
+                                width: '100%',
+                                padding: '0.52rem 0.6rem',
+                                borderRadius: '0.5rem',
+                                border: '1px solid #16a34a',
+                                backgroundColor: '#09060d',
+                                color: '#86efac',
+                                fontSize: '0.82rem',
+                                fontWeight: 800,
+                                boxSizing: 'border-box',
+                              }}
+                            />
+                          </div>
+
+                          <div>
+                            <label style={{ display: 'block', fontSize: '0.68rem', color: '#fde047', fontWeight: 700, marginBottom: '0.22rem' }}>
+                              🏆 Prêmio 15 pts (R$)
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="Ex: 1.500.000,00"
+                              value={row.prize15Text}
+                              onChange={(e) => updateRow(row.id, 'prize15Text', e.target.value)}
+                              style={{
+                                width: '100%',
+                                padding: '0.52rem 0.6rem',
+                                borderRadius: '0.5rem',
+                                border: '1px solid #eab308',
+                                backgroundColor: '#09060d',
+                                color: '#fde047',
+                                fontSize: '0.82rem',
+                                fontWeight: 800,
+                                boxSizing: 'border-box',
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
                       <textarea
                         rows={2}
                         placeholder={`Cole ou digite as ${reqCount} dezenas (ex: 010203... ou 01 02 03...)`}
@@ -720,7 +797,9 @@ export function DrawsTab({
                     </div>
                   );
                 })}
-                <button type="button" onClick={addRow} style={{ width: '100%', padding: '0.8rem', backgroundColor: '#1d1129', color: '#f0abfc', border: '1px dashed #930089', borderRadius: '0.75rem', fontWeight: 'bold' }}>➕ Adicionar outro concurso</button>
+                <button type="button" onClick={addRow} style={{ width: '100%', padding: '0.8rem', backgroundColor: '#1d1129', color: '#f0abfc', border: '1px dashed #930089', borderRadius: '0.75rem', fontWeight: 'bold' }}>
+                  ➕ Adicionar outro concurso
+                </button>
                 <button type="submit" disabled={importing} style={{ width: '100%', padding: '0.9rem', backgroundColor: manualModality === 'lotomania' ? '#ea580c' : '#16a34a', color: '#fff', border: 'none', borderRadius: '0.75rem', fontWeight: 'bold' }}>
                   {importing ? 'Gravando...' : `💾 Salvar ${rows.length} Concurso(s) (${manualModality === 'lotomania' ? 'Lotomania' : 'Lotofácil'})`}
                 </button>
@@ -850,10 +929,13 @@ export function DrawsTab({
               </div>
             );
           })()}
+
           {openDrawer === 'lotomania' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               {lmLoading ? (
-                <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.8rem' }}>⏳ Carregando concursos da Lotomania...</div>
+                <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.8rem' }}>
+                  ⏳ Carregando concursos da Lotomania...
+                </div>
               ) : lmDraws.length === 0 ? (
                 <div style={{ padding: '1rem', borderRadius: '0.65rem', backgroundColor: '#fff7ed', border: '1px solid #fdba74', textAlign: 'center', fontSize: '0.8rem', color: '#9a3412' }}>
                   Nenhum concurso da Lotomania gravado ainda. Use o formulário acima (selecionando 🟠 Lotomania) ou a busca automática.
@@ -885,7 +967,9 @@ export function DrawsTab({
                           )}
                         </div>
                       </div>
-                      <div style={{ color: '#18181b', fontWeight: 800, fontFamily: 'monospace', lineHeight: 1.5 }}>{d.numbers.map(pad2).join(' ')}</div>
+                      <div style={{ color: '#18181b', fontWeight: 800, fontFamily: 'monospace', lineHeight: 1.5 }}>
+                        {d.numbers.map(pad2).join(' ')}
+                      </div>
                     </div>
                   ))}
 

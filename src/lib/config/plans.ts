@@ -155,12 +155,12 @@ export const PLANS_LIST: PlanConfig[] = [
     initialSpotsMin: 14,
     initialSpotsMax: 22,
     perksSummary: [
-      'Pure Supreme v5.9 (Matriz 20 • Grade 2×10 • Alta Recorrência)',
+      'Puro ${APP_VERSION} (Matriz 20 • Grade 2×10 • Alta Recorrência)',
       'Cartões Lotofácil de 15 dezenas (até 10 por clique)',
       'Volante Rápido + Conferidor Inteligente',
     ],
     features: [
-      'Pure Supreme v5.9 (Matriz 20 • Grade 2×10 • Alta Recorrência)',
+      'Puro ${APP_VERSION} (Matriz 20 • Grade 2×10 • Alta Recorrência)',
       'Cartões Lotofácil de 15 dezenas (até 10 por clique)',
       'Volante Rápido + Conferidor Inteligente',
     ],
@@ -191,13 +191,13 @@ export const PLANS_LIST: PlanConfig[] = [
     initialSpotsMin: 10,
     initialSpotsMax: 16,
     perksSummary: [
-      'Motor Elástico Full v5.9 + Pure Supreme + Repescagem Moldura',
+      'Motor Elástico ${APP_VERSION} + Puro + Repescagem Moldura',
       'Lotomania Jackpot v1.8 Liberada (Malha Fina 2×5 + Espelho)',
       'Cartões Lotofácil de 15 até 17 dezenas (até 15 por clique)',
       'Escudo Espelho (ei) Automático em 15 cartões + Controle de Banca',
     ],
     features: [
-      'Motor Elástico Full v5.9 + Pure Supreme + Repescagem Moldura',
+      'Motor Elástico ${APP_VERSION} + Puro + Repescagem Moldura',
       'Lotomania Jackpot v1.8 Liberada (Malha Fina 2×5 + Espelho)',
       'Cartões Lotofácil de 15 até 17 dezenas (até 15 por clique)',
       'Escudo Espelho (ei) Automático em 15 cartões + Controle de Banca',
@@ -232,13 +232,13 @@ export const PLANS_LIST: PlanConfig[] = [
       '🪞 Escudo Espelho Invertido (ei) Total (Opcional 6–14 + Auto ≥15)',
       'Diversificação de Lotes Múltiplos (Bolão) + Extensão Loterias Caixa',
       'Cartões Lotofácil de 15 até 18 dezenas (até 25 por clique)',
-      'Motor Elástico Full v5.9 + Lotomania Jackpot v1.8 + Grupo VIP',
+      'Motor Elástico ${APP_VERSION} + Lotomania Jackpot v1.8 + Grupo VIP',
     ],
     features: [
       '🪞 Escudo Espelho Invertido (ei) Total (Opcional 6–14 + Auto ≥15)',
       'Diversificação de Lotes Múltiplos (Bolão) + Extensão Loterias Caixa',
       'Cartões Lotofácil de 15 até 18 dezenas (até 25 por clique)',
-      'Motor Elástico Full v5.9 + Lotomania Jackpot v1.8 + Grupo VIP',
+      'Motor Elástico ${APP_VERSION} + Lotomania Jackpot v1.8 + Grupo VIP',
     ],
   },
   {
@@ -267,13 +267,13 @@ export const PLANS_LIST: PlanConfig[] = [
     initialSpotsMin: 5,
     initialSpotsMax: 9,
     perksSummary: [
-      '🎯 Sniper15 v5.9-APEX (Extrator 19→15) + Escudo Espelho (ei) Total',
+      '🎯 Sniper15 ${APP_VERSION} - APEX (Extrator 19→15) + Escudo Espelho (ei) Total',
       '🟠 Lotomania Jackpot v1.8 Completa (Overdrive Supernova + Espelho 0 Pt)',
       'Cartões Lotofácil de 15 até 20 dezenas (até 25 por clique)',
       'Extensão Loterias Caixa + Diversificação de Bolão + Comunidade VIP',
     ],
     features: [
-      '🎯 Sniper15 v5.9-APEX (Extrator 19→15) + Escudo Espelho (ei) Total',
+      '🎯 Sniper15 ${APP_VERSION} - APEX (Extrator 19→15) + Escudo Espelho (ei) Total',
       '🟠 Lotomania Jackpot v1.8 Completa (Overdrive Supernova + Espelho 0 Pt)',
       'Cartões Lotofácil de 15 até 20 dezenas (até 25 por clique)',
       'Extensão Loterias Caixa + Diversificação de Bolão + Comunidade VIP',

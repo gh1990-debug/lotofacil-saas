@@ -7,6 +7,7 @@ import {
   getCol,
   getHammingDistance,
   getRow,
+  getTopologyMetrics,
   hashSeed,
   PRIMES_SET,
 } from './core';
@@ -56,8 +57,9 @@ export function runSniperEngineV5(
 
   const forceM19 = Boolean(adaptiveOptions?.forceExpandMatrix19);
   const softThird = Boolean(adaptiveOptions?.softThirdAnchor);
+  const totalDemand = blockedKeys.size + k;
   const extraCount =
-    blockedKeys.size > 24 ? 2 : blockedKeys.size > 0 || forceM19 ? 1 : 0;
+    totalDemand > 36 ? 2 : blockedKeys.size > 0 || forceM19 || k >= 18 ? 1 : 0;
 
   const tridentSet = new Set([trident.fA, trident.fB, trident.fC1, trident.fC2]);
   const extraLive =
@@ -92,11 +94,12 @@ export function runSniperEngineV5(
   const maxAllowedLongSeq = Math.max(1, Math.floor(0.2 * k));
   let currentLongSeqCount = 0;
 
-  const maxVarCap = k <= 3 ? k : Math.ceil(0.85 * k);
+  const maxVarCap =
+    k <= 3 ? k : totalDemand >= 30 ? Math.ceil(0.95 * k) : Math.ceil(0.86 * k);
   const varFreq = new Map<number, number>();
   const selected: number[][] = [];
   const selectedKeys = new Set<string>(blockedKeys);
-  const baseMinHamming = blockedKeys.size > 0 ? 2 : 3;
+  const baseMinHamming = totalDemand >= 45 ? 1 : blockedKeys.size > 0 || k >= 20 ? 2 : 3;
 
   const pickFromBand = (
     band: number[],
@@ -129,11 +132,13 @@ export function runSniperEngineV5(
     }
     return picked;
   };
+
   for (let slot = 0; slot < k; slot++) {
     const isHalfB = slot >= half;
     const localIdx = isHalfB ? slot - half : slot;
     const halfLen = isHalfB ? k - half : half;
-    const attackCount = Math.max(1, Math.round(halfLen * 0.67));
+    // Proporção Áurea (~61.8% Ataque Tridente / ~38.2% Cauda Anômala)
+    const attackCount = Math.max(1, Math.round(halfLen * 0.618));
     const isAttackCard = localIdx < attackCount;
 
     const baseThird = isHalfB ? trident.fC2 : trident.fC1;
@@ -158,13 +163,12 @@ export function runSniperEngineV5(
       : [...trident.varsA, ...extraLive];
 
     const rng = createMulberry32(
-      hashSeed([seed, 'sniper15-pure', batchNumber, blockedKeys.size, isHalfB ? 'B' : 'A', slot])
+      hashSeed([seed, 'sniper15-v60-golden', batchNumber, blockedKeys.size, isHalfB ? 'B' : 'A', slot])
     );
 
     const canTakeLongSeq =
       regimeInfo.regime === 'CAÇA' && currentLongSeqCount < maxAllowedLongSeq;
     const maxChainAllowed = canTakeLongSeq ? 5 : 4;
-
     const requireAsymmetry = k >= 8 && !isAttackCard && localIdx % 2 === 0;
 
     const spec: TicketFilterSpec = {
@@ -174,7 +178,6 @@ export function runSniperEngineV5(
       requireAsymmetry,
       allowRun5: canTakeLongSeq,
     };
-
     let chosenCard: number[] | null = null;
 
     for (let attempt = 1; attempt <= 4500; attempt++) {
@@ -196,7 +199,7 @@ export function runSniperEngineV5(
       const withF1 = [...activeFixed, ...pF1];
       const pF2 = pickFromBand(f2, qF2, rng, withF1, [], maxChainAllowed);
       const withF2 = [...withF1, ...pF2];
-      const pF3 = pickFromBand(f3, qF3, rng, withF2, [], maxChainAllowed);
+      const p3 = pickFromBand(f3, qF3, rng, withF2, [], maxChainAllowed);
 
       const sorted = [...withF2, ...pF3].sort((a, b) => a - b);
       if (sorted.length !== 15) continue;
@@ -206,6 +209,19 @@ export function runSniperEngineV5(
 
       const maxRun = getMaxConsecutive(sorted);
       if (maxRun < 3 || maxRun > maxChainAllowed) continue;
+
+      // Vistoria Geométrica v6.0 (Malha 2x2 + Cruz Central + Diagonais + Anti-Crowd na cauda)
+      if (attempt <= 1800) {
+        const topo = getTopologyMetrics(sorted);
+        if (isAttackCard) {
+          if (topo.corners.some((c) => c < 1 || c > 3)) continue;
+          if (topo.crossCount < 4 || topo.crossCount > 7) continue;
+          if (topo.diagCount < 3 || topo.diagCount > 7) continue;
+        } else {
+          if (topo.crossCount < 3 || topo.crossCount > 8) continue;
+          if (attempt <= 900 && topo.highAntiCrowdCount < 7) continue;
+        }
+      }
 
       const sum = sorted.reduce((a, b) => a + b, 0);
       if (attempt <= 1500) {
@@ -246,6 +262,7 @@ export function runSniperEngineV5(
       chosenCard = sorted;
       break;
     }
+
     if (!chosenCard) {
       const needVars = 15 - activeFixed.length - 1;
       const fallbackExtra = metricsDesc
@@ -372,9 +389,9 @@ export function runSniperEngineV5(
   };
 
   const appliedBlocks = [
-    `Sniper15 Supreme M${matrixSizeLabel} (${k})`,
-    `Tridente ${trident.fA}-${trident.fB} + ${trident.fC1}/${trident.fC2}`,
-    `Grade 3×5 Híbrida (5-4-3 / 4-4-4)`,
+    `Sniper15 v6.0 Áureo M${matrixSizeLabel} (${k})`,
+    `Tridente Espacial ${trident.fA}-${trident.fB} + ${trident.fC1}/${trident.fC2}`,
+    `Malha 2×2 + Cruz + Diagonais`,
   ];
 
   return {

@@ -35,7 +35,8 @@ export async function GET(request: Request) {
         .select('id, is_admin, plan_tier, scheduled_plan_tier, subscription_status, subscription_expires_at, created_at')
         .order('created_at', { ascending: false }),
       supabase.auth.admin.listUsers({ page: 1, perPage: 1000 }),
-      supabase.from('generated_tickets').select('user_id, target_contest, numbers'),
+      supabase.from('generated_tickets').select('user_id, target_contest, numbers, prize_won, is_checked'),
+
       supabase
         .from('draws')
         .select('contest_number, draw_date')
@@ -65,10 +66,15 @@ export async function GET(request: Request) {
       }
     }
 
-    const ticketStatsMap = new Map<string, { total: number; lf: number; lm: number }>();
+        const ticketStatsMap = new Map<
+      string,
+      { total: number; lf: number; lm: number; winningCount: number; prizeTotal: number }
+    >();
     let totalTicketsSystem = 0;
     let totalLfTickets = 0;
     let totalLmTickets = 0;
+    let totalWinningTicketsSystem = 0;
+    let totalPrizeWonSystem = 0;
 
     for (const row of ticketRows || []) {
       totalTicketsSystem++;
@@ -76,19 +82,42 @@ export async function GET(request: Request) {
       if (isLm) totalLmTickets++;
       else totalLfTickets++;
 
+      const prize = Number(row.prize_won || 0);
+      const isWinner = Boolean(row.is_checked) && prize > 0;
+      if (isWinner) {
+        totalWinningTicketsSystem++;
+        totalPrizeWonSystem += prize;
+      }
+
       const uid = String(row.user_id || '');
       if (uid) {
-        const cur = ticketStatsMap.get(uid) || { total: 0, lf: 0, lm: 0 };
+        const cur = ticketStatsMap.get(uid) || {
+          total: 0,
+          lf: 0,
+          lm: 0,
+          winningCount: 0,
+          prizeTotal: 0,
+        };
         cur.total++;
         if (isLm) cur.lm++;
         else cur.lf++;
+        if (isWinner) {
+          cur.winningCount++;
+          cur.prizeTotal += prize;
+        }
         ticketStatsMap.set(uid, cur);
       }
     }
 
     const users = (profiles || []).map((p) => {
       const authInfo = authMap.get(p.id);
-      const tStats = ticketStatsMap.get(p.id) || { total: 0, lf: 0, lm: 0 };
+      const tStats = ticketStatsMap.get(p.id) || {
+        total: 0,
+        lf: 0,
+        lm: 0,
+        winningCount: 0,
+        prizeTotal: 0,
+      };
       return {
         id: p.id,
         email: authInfo?.email || 'Sem e-mail',
@@ -103,6 +132,8 @@ export async function GET(request: Request) {
         tickets_total: tStats.total,
         tickets_lf: tStats.lf,
         tickets_lm: tStats.lm,
+        winning_tickets: tStats.winningCount,
+        total_prize_won: Number(tStats.prizeTotal.toFixed(2)),
       };
     });
 

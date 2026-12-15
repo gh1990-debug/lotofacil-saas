@@ -97,6 +97,8 @@ export default function LotoEngineApp() {
   const [auditReports, setAuditReports] = useState<ContestAuditReport[]>([]);
   const [auditSummary, setAuditSummary] = useState<AuditPerformanceSummary | null>(null);
   const [activeCycle, setActiveCycle] = useState<{ id: string; cycle_number: number; target_contests: number; contests_played: number; total_invested: number; total_won: number } | null>(null);
+  const [activeCycleLf, setActiveCycleLf] = useState<{ id: string; cycle_number: number; target_contests: number; contests_played: number; total_invested: number; total_won: number } | null>(null);
+  const [activeCycleLm, setActiveCycleLm] = useState<{ id: string; cycle_number: number; target_contests: number; contests_played: number; total_invested: number; total_won: number } | null>(null);
   const [closedCycles, setClosedCycles] = useState<Array<{ id: string; cycle_number: number; start_contest?: number | null; target_contests: number; contests_played: number; total_invested: number; total_won: number; created_at?: string }>>([]);
   const [recentTickets, setRecentTickets] = useState<Array<{ id: string; target_contest: number; mode?: string; numbers: number[]; fixed_numbers?: number[]; is_checked: boolean; hits: number | null; prize_won: number }>>([]);
 
@@ -241,7 +243,10 @@ export default function LotoEngineApp() {
         setAuditReports(data.auditReports || []);
         setAuditSummary(data.auditSummary || null);
         setActiveCycle(data.activeCycle || null);
+        setActiveCycleLf(data.activeCycleLf || null);
+        setActiveCycleLm(data.activeCycleLm || null);
         setClosedCycles(data.closedCycles || []);
+
         if (data.activeCycle?.target_contests) {
           setCycleGoalInput(Number(data.activeCycle.target_contests));
         }
@@ -1374,11 +1379,13 @@ export default function LotoEngineApp() {
         )}
 
 
-        {tab === 'caixa' && (
+                {tab === 'caixa' && (
           <LedgerTab
             canUseLedger={canUseLedger}
             onOpenPlans={() => setShowPlanModal(true)}
             activeCycle={activeCycle}
+            activeCycleLf={activeCycleLf}
+            activeCycleLm={activeCycleLm}
             closedCycles={closedCycles}
             recentTickets={recentTickets}
             drawnNumbersMap={drawnNumbersMap}
@@ -1387,11 +1394,21 @@ export default function LotoEngineApp() {
             cycleGoalInput={cycleGoalInput}
             setCycleGoalInput={setCycleGoalInput}
             updatingCycle={updatingCycle}
-            onCycleAction={(act) => handleDashboardAction({ action: act, cycleId: activeCycle?.id, targetContests: cycleGoalInput })}
+            onCycleAction={(act, mod, cId, goalVal) =>
+              handleDashboardAction({
+                action: act,
+                modality: mod,
+                cycleId: cId,
+                targetContests: goalVal ?? cycleGoalInput,
+              })
+            }
             onDeleteTicket={(tid) => handleDashboardAction({ action: 'delete_ticket', ticketId: tid })}
-            onDeleteContestTickets={(cNum) => handleDashboardAction({ action: 'delete_contest_tickets', targetContest: cNum, cycleId: activeCycle?.id })}
+            onDeleteContestTickets={(cNum, cId) =>
+              handleDashboardAction({ action: 'delete_contest_tickets', targetContest: cNum, cycleId: cId })
+            }
           />
         )}
+
 
         {tab === 'sorteios' && (
           <DrawsTab

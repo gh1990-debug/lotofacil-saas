@@ -2,12 +2,15 @@ import { getMaxConsecutive, isStructurallyValidCard, TicketFilterSpec } from './
 import {
   buildGrid4x4,
   buildOptimizedMatrix19,
+  CENTRAL_CROSS_SET,
   computeNumberMetrics,
   createMulberry32,
   FRAME_SET,
   getCol,
+  getCornerIndex,
   getHammingDistance,
   getRow,
+  getTopologyMetrics,
   hashSeed,
   PRIMES_SET,
 } from './core';
@@ -70,6 +73,8 @@ export function selectElasticFixedByRegime(
     const orderedPool = sortWithFloorPriority(pool);
     const chosen = [...already];
     const usedRows = new Set(chosen.map((n) => getRow(n)));
+    const usedCorners = new Set(chosen.map((n) => getCornerIndex(n)).filter((c) => c >= 0));
+
     const offset =
       diversifyBolao && batchNumber >= 2 && orderedPool.length > count
         ? ((batchNumber - 1) * 2) % orderedPool.length
@@ -79,6 +84,19 @@ export function selectElasticFixedByRegime(
         ? [...orderedPool.slice(offset), ...orderedPool.slice(0, offset)]
         : orderedPool;
 
+    // Passada 1: Exige linha distinta E região 2x2/Cruz distinta
+    for (const item of rotated) {
+      if (chosen.length >= Math.max(1, count - 1)) break;
+      if (chosen.includes(item.num)) continue;
+      const cIdx = getCornerIndex(item.num);
+      if (!usedRows.has(item.row) && (cIdx === -1 || !usedCorners.has(cIdx))) {
+        chosen.push(item.num);
+        usedRows.add(item.row);
+        if (cIdx >= 0) usedCorners.add(cIdx);
+      }
+    }
+
+    // Passada 2: Garante pelo menos linha distinta
     for (const item of rotated) {
       if (chosen.length >= Math.max(1, count - 1)) break;
       if (chosen.includes(item.num)) continue;
@@ -95,10 +113,18 @@ export function selectElasticFixedByRegime(
     const finalPool = lastCandidates.length > 0 ? lastCandidates : fallbackLast;
 
     if (chosen.length < count && finalPool.length > 0) {
-      const top2 = finalPool.slice(0, Math.min(2, finalPool.length));
+      const hasCross = chosen.some((n) => CENTRAL_CROSS_SET.has(n));
+      const prioritized = !hasCross
+        ? [...finalPool].sort(
+            (a, b) =>
+              Number(CENTRAL_CROSS_SET.has(b.num)) - Number(CENTRAL_CROSS_SET.has(a.num)) ||
+              b.score - a.score
+          )
+        : finalPool;
+      const top2 = prioritized.slice(0, Math.min(2, prioritized.length));
       const pickIdx =
         userSeed !== undefined && top2.length === 2
-          ? Math.floor(createMulberry32(hashSeed([userSeed, 'elastic-anchor-3']))() * 2)
+          ? Math.floor(createMulberry32(hashSeed([userSeed, 'elastic-anchor-v60']))() * 2)
           : 0;
       chosen.push(top2.at(pickIdx)!.num);
     }
@@ -126,13 +152,7 @@ export function selectElasticFixedByRegime(
     );
   }
 
-  if (regime === 'REBOTE-DE-FUNDO') {
-    const streak1 = matMetrics.filter((m) => m.wasPresent && m.streak === 1);
-    const fallback = matMetrics.filter((m) => m.streak < 3);
-    return pickDistinctRows(streak1.length >= 3 ? streak1 : fallback, 3, []);
-  }
-
-  if (regime === 'CRUZEIRO-PROFUNDO') {
+  if (regime === 'REBOTE-DE-FUNDO' || regime === 'CRUZEIRO-PROFUNDO') {
     const streak1 = matMetrics.filter((m) => m.wasPresent && m.streak === 1);
     const fallback = matMetrics.filter((m) => m.streak < 3);
     return pickDistinctRows(streak1.length >= 3 ? streak1 : fallback, 3, []);
@@ -148,7 +168,6 @@ export function selectElasticFixedByRegime(
   const pool = eligible.length >= 3 ? eligible : matMetrics;
   return pickDistinctRows(pool, 3, []);
 }
-
 export function runElasticEngineV5(
   drawsDesc: HistoricalDraw[],
   regimeInfo: RegimeDetection,
@@ -163,7 +182,10 @@ export function runElasticEngineV5(
 ): ElasticEngineResult {
   const metricsDesc = preRankedMetrics ?? computeNumberMetrics(drawsDesc, regimeInfo);
 
-  const targetMatrixSize = blockedKeys.size >= 10 ? 20 : 19;
+  // Escada de Pool Anti-Engasgo (v6.0): expande matriz apenas quando volume de bloqueios ou k exige
+  const totalDemand = blockedKeys.size + k;
+  const targetMatrixSize = totalDemand >= 45 ? 21 : totalDemand >= 18 ? 20 : 19;
+
   const matrixRes = buildOptimizedMatrix19(
     metricsDesc,
     regimeInfo,
@@ -201,7 +223,7 @@ export function runElasticEngineV5(
   const b2 = varsAll.slice(4, 8);
   const b3 = varsAll.slice(8, 12);
   const b4Raw = varsAll.slice(12, 16);
-  const extra17 = varsAll.slice(16);
+  const extraBorderVars = varsAll.slice(16);
 
   const b4 = [...b4Raw].sort((a, b) => {
     const ma = metricsMap.get(a);
@@ -215,28 +237,35 @@ export function runElasticEngineV5(
   const b4Pinned2 = b4.slice(0, 2);
   const b4Rotatable2 = b4.slice(2, 4);
 
-  const ponteCount = k >= 4 ? Math.max(1, Math.round(0.25 * k)) : 0;
-  const cascataCount = k - ponteCount;
+  // Divisão Áurea do Lote: ~61.8% Núcleo Top-12 / ~38.2% Cauda de Cobertura & Anomalias
+  const goldenCoreCount = k >= 4 ? Math.max(2, Math.round(k * 0.618)) : k;
+  const ponteCount = k - goldenCoreCount;
+  const cascataCount = goldenCoreCount;
+
   const maxAllowedLongSeq = Math.max(1, Math.floor(0.2 * k));
   let currentLongSeqCount = 0;
 
-  const maxVarCap = k <= 3 ? k : Math.ceil(0.92 * k);
+  const maxVarCap =
+    k <= 3 ? k : k >= 30 ? Math.ceil(0.96 * k) : Math.ceil(0.92 * k);
   const varFreq = new Map<number, number>();
   const selected: number[][] = [];
   const selectedKeys = new Set<string>(blockedKeys);
-  const baseMinHamming = blockedKeys.size > 0 ? 2 : 3;
+  const baseMinHamming = totalDemand >= 45 ? 1 : blockedKeys.size > 0 || k >= 20 ? 2 : 3;
 
   const asymTargetCount = k >= 8 ? Math.max(2, Math.round(k * 0.3)) : 0;
   const asymIndices = new Set<number>();
   if (asymTargetCount > 0) {
-    const candidateSlots = Array.of(2, 4, 6, 8, 1, 5, 7, 9, 10, 11).filter(
-      (idx) => idx < k
-    );
-    for (const s of candidateSlots.slice(0, asymTargetCount)) {
+    const tailStart = goldenCoreCount;
+    for (let idx = tailStart; idx < k && asymIndices.size < asymTargetCount; idx++) {
+      asymIndices.add(idx);
+    }
+    const candidateSlots = Array.of(2, 4, 6, 8, 1, 5, 7, 9, 10, 11).filter((idx) => idx < k);
+    for (const s of candidateSlots) {
+      if (asymIndices.size >= asymTargetCount) break;
       asymIndices.add(s);
     }
   }
-  // Quebra Natural de Consecutivas durante a escolha de cada bloco B1..B4
+
   const pickBalancedFromBlock = (
     block: number[],
     count: number,
@@ -294,17 +323,17 @@ export function runElasticEngineV5(
     const p4 = pickBalancedFromBlock(b4, 3, rng, mustB4, w3, maxChainAllowed);
     return [...p1, ...p2, ...p3, ...p4];
   };
-
   for (let slot = 0; slot < k; slot++) {
-    const isBridge = slot >= cascataCount;
+    const isGoldenCore = slot < goldenCoreCount;
+    const isBridge = !isGoldenCore;
     const rng = createMulberry32(
       hashSeed([
         seed,
-        'elastic-pure-v53',
+        'elastic-v60-golden',
         batchNumber,
         blockedKeys.size,
         slot,
-        isBridge ? 'bridge' : 'cascade',
+        isBridge ? 'tail' : 'core',
       ])
     );
 
@@ -316,9 +345,8 @@ export function runElasticEngineV5(
     let minRepeat = 8;
     let maxRepeat = 11;
     if (regimeInfo.regime === 'CAÇA-RESSACA') {
-      const splitPoint = Math.ceil(k * 0.6);
-      minRepeat = slot < splitPoint ? 8 : 10;
-      maxRepeat = slot < splitPoint ? 9 : 11;
+      minRepeat = isGoldenCore ? 8 : 10;
+      maxRepeat = isGoldenCore ? 9 : 11;
     } else if (
       regimeInfo.regime === 'CAÇA' ||
       regimeInfo.regime === 'REBOTE-DE-FUNDO' ||
@@ -349,7 +377,7 @@ export function runElasticEngineV5(
 
       let chosenVars: number[] = [];
 
-      if (!isBridge) {
+      if (isGoldenCore) {
         const groupIdx = slot % 3;
         const cyclePass = Math.floor(slot / 3);
         const includedBlocks =
@@ -360,10 +388,10 @@ export function runElasticEngineV5(
             : [b1, b3, b4];
         const omittedBlock =
           groupIdx === 0
-            ? [...b4, ...extra17]
+            ? [...b4, ...extraBorderVars]
             : groupIdx === 1
-            ? [...b3, ...extra17]
-            : [...b2, ...extra17];
+            ? [...b3, ...extraBorderVars]
+            : [...b2, ...extraBorderVars];
 
         const baseVars = includedBlocks.flat();
         if (cyclePass === 0 && batchNumber === 1 && blockedKeys.size === 0 && attempt <= 350) {
@@ -408,6 +436,20 @@ export function runElasticEngineV5(
       const maxRun = getMaxConsecutive(sorted);
       if (maxRun < 3 || maxRun > maxChainAllowed) continue;
 
+      // Vistoria Geométrica v6.0 (Malha 2x2 + Cruz Central + Diagonais + Anti-Crowd leve na cauda)
+      if (attempt <= 1800) {
+        const topo = getTopologyMetrics(sorted);
+        if (isGoldenCore) {
+          if (topo.corners.some((c) => c < 1 || c > 3)) continue;
+          if (topo.crossCount < 4 || topo.crossCount > 7) continue;
+          if (topo.diagCount < 3 || topo.diagCount > 7) continue;
+        } else {
+          // Cauda permite 1 canto 4/4 ou 0/4 (anomalia), mas exige Cruz >= 3 e favorece Anti-Crowd (>= 7 altas)
+          if (topo.crossCount < 3 || topo.crossCount > 8) continue;
+          if (attempt <= 900 && topo.highAntiCrowdCount < 7) continue;
+        }
+      }
+
       if (strictCap && k >= 4) {
         let capOk = true;
         for (const n of sorted) {
@@ -436,7 +478,6 @@ export function runElasticEngineV5(
     }
 
     if (!chosenCard) {
-      // Fallback Determinístico Exaustivo (100% limpo, idêntico ao Sniper15)
       const fallbackMaxRun = currentLongSeqCount < maxAllowedLongSeq ? 5 : 4;
       const passRules: Array<{ maxR: number; minH: number; strictGeom: boolean }> = [
         { maxR: fallbackMaxRun, minH: 3, strictGeom: true },
@@ -445,141 +486,59 @@ export function runElasticEngineV5(
       ];
 
       for (const rule of passRules) {
-        if (isBridge && fixedNumbers.length === 3) {
-          // Varredura exaustiva sobre todas as 4x4x4x4 = 256 combinações da Ponte 3-3-3-3 com b4Pinned2
-          const b4Combos: number[][] = [
-            [b4[0], b4[1], b4[2]],
-            [b4[0], b4[1], b4[3]],
-            [b4[0], b4[2], b4[3]],
-            [b4[1], b4[2], b4[3]],
-          ];
-          const triples = (arr: number[]): number[][] => [
-            [arr[0], arr[1], arr[2]],
-            [arr[0], arr[1], arr[3]],
-            [arr[0], arr[2], arr[3]],
-            [arr[1], arr[2], arr[3]],
-          ];
+        const nVars = varsAll.length;
+        const rVars = varsNeeded;
+        const cIdx: number[] = Array.from({ length: rVars }, (_, idx) => idx);
+        const stepComb = (): boolean => {
+          let i = rVars - 1;
+          while (i >= 0 && cIdx[i] === nVars - rVars + i) i--;
+          if (i < 0) return false;
+          cIdx[i]++;
+          for (let j = i + 1; j < rVars; j++) cIdx[j] = cIdx[j - 1] + 1;
+          return true;
+        };
 
-          for (const t1 of triples(b1)) {
-            for (const t2 of triples(b2)) {
-              for (const t3 of triples(b3)) {
-                for (const t4 of b4Combos) {
-                  const sorted = [...fixedNumbers, ...t1, ...t2, ...t3, ...t4].sort(
-                    (a, b) => a - b
-                  );
-                  const key = sorted.join('-');
-                  if (sorted.length !== 15 || selectedKeys.has(key)) continue;
-
-                  const maxRun = getMaxConsecutive(sorted);
-                  if (maxRun < 3 || maxRun > rule.maxR) continue;
-                  if (selected.some((prev) => getHammingDistance(sorted, prev) < rule.minH)) {
-                    continue;
-                  }
-
-                  if (!rule.strictGeom) {
-                    chosenCard = sorted;
-                    break;
-                  }
-
-                  const sum = sorted.reduce((a, b) => a + b, 0);
-                  const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
-                  const primes = sorted.filter((n) => PRIMES_SET.has(n)).length;
-                  const rows = Array.of(0, 0, 0, 0, 0);
-                  const cols = Array.of(0, 0, 0, 0, 0);
-                  for (const n of sorted) {
-                    rows[getRow(n)]++;
-                    cols[getCol(n)]++;
-                  }
-                  if (
-                    sum >= 168 &&
-                    sum <= 225 &&
-                    frame >= 8 &&
-                    frame <= 11 &&
-                    primes >= 3 &&
-                    primes <= 8 &&
-                    !rows.some((c) => c === 0 || c === 5) &&
-                    !cols.some((c) => c === 0 || c === 5)
-                  ) {
-                    chosenCard = sorted;
-                    break;
-                  }
-                }
-                if (chosenCard) break;
+        let valid = nVars >= rVars;
+        while (valid) {
+          const picked = cIdx.map((idx) => varsAll.at(idx)!);
+          const sorted = [...fixedNumbers, ...picked].sort((a, b) => a - b);
+          const key = sorted.join('-');
+          if (sorted.length === 15 && !selectedKeys.has(key)) {
+            const maxRun = getMaxConsecutive(sorted);
+            if (
+              maxRun >= 3 &&
+              maxRun <= rule.maxR &&
+              !selected.some((prev) => getHammingDistance(sorted, prev) < rule.minH)
+            ) {
+              if (!rule.strictGeom) {
+                chosenCard = sorted;
+                break;
               }
-              if (chosenCard) break;
-            }
-            if (chosenCard) break;
-          }
-              } else {
-          const groupIdx = slot % 3;
-          const includedBlocks =
-            groupIdx === 0
-              ? [b1, b2, b3]
-              : groupIdx === 1
-              ? [b1, b2, b4]
-              : [b1, b3, b4];
-          const omittedBlock =
-            groupIdx === 0
-              ? [...b4, ...extra17]
-              : groupIdx === 1
-              ? [...b3, ...extra17]
-              : [...b2, ...extra17];
-          const cascadePool = [...includedBlocks.flat(), ...omittedBlock];
-          const nVars = cascadePool.length;
-          const rVars = varsNeeded;
-          const cIdx: number[] = Array.from({ length: rVars }, (_, idx) => idx);
-          const stepComb = (): boolean => {
-            let i = rVars - 1;
-            while (i >= 0 && cIdx[i] === nVars - rVars + i) i--;
-            if (i < 0) return false;
-            cIdx[i]++;
-            for (let j = i + 1; j < rVars; j++) cIdx[j] = cIdx[j - 1] + 1;
-            return true;
-          };
-
-          let valid = true;
-          while (valid) {
-            const picked = cIdx.map((idx) => cascadePool.at(idx)!);
-
-            const sorted = [...fixedNumbers, ...picked].sort((a, b) => a - b);
-            const key = sorted.join('-');
-            if (sorted.length === 15 && !selectedKeys.has(key)) {
-              const maxRun = getMaxConsecutive(sorted);
+              const sum = sorted.reduce((a, b) => a + b, 0);
+              const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
+              const primes = sorted.filter((n) => PRIMES_SET.has(n)).length;
+              const rows = Array.of(0, 0, 0, 0, 0);
+              const cols = Array.of(0, 0, 0, 0, 0);
+              for (const n of sorted) {
+                rows[getRow(n)]++;
+                cols[getCol(n)]++;
+              }
               if (
-                maxRun >= 3 &&
-                maxRun <= rule.maxR &&
-                !selected.some((prev) => getHammingDistance(sorted, prev) < rule.minH)
+                sum >= 168 &&
+                sum <= 225 &&
+                frame >= 8 &&
+                frame <= 11 &&
+                primes >= 3 &&
+                primes <= 8 &&
+                !rows.some((c) => c === 0 || c === 5) &&
+                !cols.some((c) => c === 0 || c === 5)
               ) {
-                if (!rule.strictGeom) {
-                  chosenCard = sorted;
-                  break;
-                }
-                const sum = sorted.reduce((a, b) => a + b, 0);
-                const frame = sorted.filter((n) => FRAME_SET.has(n)).length;
-                const primes = sorted.filter((n) => PRIMES_SET.has(n)).length;
-                const rows = Array.of(0, 0, 0, 0, 0);
-                const cols = Array.of(0, 0, 0, 0, 0);
-                for (const n of sorted) {
-                  rows[getRow(n)]++;
-                  cols[getCol(n)]++;
-                }
-                if (
-                  sum >= 168 &&
-                  sum <= 225 &&
-                  frame >= 8 &&
-                  frame <= 11 &&
-                  primes >= 3 &&
-                  primes <= 8 &&
-                  !rows.some((c) => c === 0 || c === 5) &&
-                  !cols.some((c) => c === 0 || c === 5)
-                ) {
-                  chosenCard = sorted;
-                  break;
-                }
+                chosenCard = sorted;
+                break;
               }
             }
-            valid = stepComb();
           }
+          valid = stepComb();
         }
         if (chosenCard) break;
       }
@@ -587,12 +546,7 @@ export function runElasticEngineV5(
 
     const finalCard =
       chosenCard ||
-      [
-        ...fixedNumbers,
-        ...(isBridge
-          ? buildBridgeVars(slot - cascataCount, rng, 6, false).slice(0, varsNeeded)
-          : varsAll.slice(0, varsNeeded)),
-      ].sort((a, b) => a - b);
+      [...fixedNumbers, ...varsAll.slice(0, varsNeeded)].sort((a, b) => a - b);
 
     const runLen = getMaxConsecutive(finalCard);
     if (runLen === 5 || runLen === 6) currentLongSeqCount++;
@@ -619,11 +573,11 @@ export function runElasticEngineV5(
   const appliedBlocks =
     ponteCount > 0
       ? [
-          `Elastic Supreme v2+ M${matrixRes.matrix19.length} (${k})`,
-          `Cascata Ortogonal (${cascataCount})`,
-          `Ponte 3-3-3-3 (${ponteCount})`,
+          `Elastic v6.0 Áureo M${matrixRes.matrix19.length} (${k})`,
+          `Núcleo Top-12 (${cascataCount}) + Cauda (${ponteCount})`,
+          `Malha 2×2 + Cruz + Diagonais`,
         ]
-      : [`Elastic Supreme v2+ • Cascata (${k})`];
+      : [`Elastic v6.0 Áureo (${k})`];
 
   return {
     tickets: selected,

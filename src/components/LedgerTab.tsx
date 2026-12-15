@@ -34,6 +34,8 @@ interface LedgerTabProps {
   canUseLedger: boolean;
   onOpenPlans: () => void;
   activeCycle: CycleSummary | null;
+  activeCycleLf?: CycleSummary | null;
+  activeCycleLm?: CycleSummary | null;
   closedCycles?: CycleSummary[];
   recentTickets: TicketItem[];
   drawnNumbersMap: Record<number, number[]>;
@@ -42,14 +44,20 @@ interface LedgerTabProps {
   cycleGoalInput: number;
   setCycleGoalInput: (val: number) => void;
   updatingCycle: boolean;
-  onCycleAction: (action: 'update_goal' | 'close_cycle') => Promise<void>;
+  onCycleAction: (
+    action: 'update_goal' | 'close_cycle',
+    modality?: 'lotofacil' | 'lotomania',
+    cycleId?: string,
+    targetContests?: number
+  ) => Promise<void>;
   onDeleteTicket: (ticketId: string) => Promise<void>;
-  onDeleteContestTickets: (contestNum: number) => Promise<void>;
+  onDeleteContestTickets: (contestNum: number, cycleId?: string) => Promise<void>;
 }
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
+
 function getModeDisplay(
   rawMode?: string,
   sampleTicketSize?: number
@@ -63,7 +71,7 @@ function getModeDisplay(
 
   const isLotomania = baseMode.includes('lotomania') || (sampleTicketSize || 15) === 50;
 
-    if (isLotomania) {
+  if (isLotomania) {
     return {
       badge: '🟠 Lotomania v1.8',
       scenarioTag,
@@ -116,11 +124,12 @@ function getModeDisplay(
     bg: '#f4f4f5',
   };
 }
-
 export function LedgerTab({
   canUseLedger,
   onOpenPlans,
   activeCycle,
+  activeCycleLf,
+  activeCycleLm,
   closedCycles = [],
   recentTickets,
   drawnNumbersMap,
@@ -139,7 +148,7 @@ export function LedgerTab({
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [goalText, setGoalText] = useState(String(cycleGoalInput));
   const [goalSavedFeedback, setGoalSavedFeedback] = useState(false);
-    const [showSavesModal, setShowSavesModal] = useState(false);
+  const [showSavesModal, setShowSavesModal] = useState(false);
   const [ledgerPage, setLedgerPage] = useState(1);
   const [copiedContestKey, setCopiedContestKey] = useState<string | null>(null);
   const [caixaSendPayload, setCaixaSendPayload] = useState<{
@@ -153,9 +162,15 @@ export function LedgerTab({
   } | null>(null);
   const LEDGER_PAGE_SIZE = 10;
 
+  const isLmTab = modalityFilter === 'lotomania';
+  const resolvedLfCycle = activeCycleLf !== undefined ? activeCycleLf : activeCycle;
+  const resolvedLmCycle = activeCycleLm !== undefined ? activeCycleLm : null;
+  const currentModalCycle = isLmTab ? resolvedLmCycle : resolvedLfCycle;
+
   useEffect(() => {
-    setGoalText(String(cycleGoalInput));
-  }, [cycleGoalInput]);
+    const nextGoal = Number(currentModalCycle?.target_contests || cycleGoalInput || 24);
+    setGoalText(String(nextGoal));
+  }, [modalityFilter, currentModalCycle?.id, currentModalCycle?.target_contests, cycleGoalInput]);
 
   if (!canUseLedger) {
     return (
@@ -197,11 +212,24 @@ export function LedgerTab({
       </div>
     );
   }
-  const invested = Number(activeCycle?.total_invested || 0);
-  const won = Number(activeCycle?.total_won || 0);
+
+  // Resumo Consolidado Geral (Lotofácil + Lotomania)
+  const grandInvested =
+    Number(resolvedLfCycle?.total_invested || 0) + Number(resolvedLmCycle?.total_invested || 0);
+  const grandWon =
+    Number(resolvedLfCycle?.total_won || 0) + Number(resolvedLmCycle?.total_won || 0);
+  const grandNet = grandWon - grandInvested;
+
+  // Dados Individuais do Ciclo da Modalidade Selecionada
+  const invested = Number(currentModalCycle?.total_invested || 0);
+  const won = Number(currentModalCycle?.total_won || 0);
   const netProfit = won - invested;
-  const contestsPlayed = Number(activeCycle?.contests_played || 0);
-  const targetContests = Number(activeCycle?.target_contests || cycleGoalInput || 24);
+  const contestsPlayed = Number(currentModalCycle?.contests_played || 0);
+  const targetContests = Number(currentModalCycle?.target_contests || Number(goalText) || cycleGoalInput || 24);
+
+  const filteredClosedCycles = closedCycles.filter((c) =>
+    isLmTab ? Number(c.start_contest) === -2 : Number(c.start_contest ?? 0) !== -2
+  );
 
   const groupedMap = new Map<
     string,
@@ -244,26 +272,138 @@ export function LedgerTab({
     (safeLedgerPage - 1) * LEDGER_PAGE_SIZE,
     safeLedgerPage * LEDGER_PAGE_SIZE
   );
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+      {/* TARJA FIXA SUPERIOR: TOTAL GERAL DAS 2 BANCAS (LOTOFÁCIL + LOTOMANIA) */}
+      <div
+        style={{
+          padding: '0.68rem 0.85rem',
+          borderRadius: '0.8rem',
+          backgroundColor: '#120d18',
+          border: '1.5px solid #d8b4fe',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.35rem',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <strong style={{ fontSize: '0.76rem', color: '#6b21a8', fontWeight: 900 }}>
+            💼 Total Geral Consolidado (Lotofácil + Lotomania)
+          </strong>
+          <span style={{ fontSize: '0.66rem', color: '#52525b', fontWeight: 700 }}>
+            Ciclos Ativos
+          </span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.4rem', textAlign: 'center' }}>
+          <div style={{ padding: '0.38rem 0.25rem', borderRadius: '0.45rem', backgroundColor: '#fef2f2', border: '1px solid #fca5a5' }}>
+            <span style={{ display: 'block', fontSize: '0.62rem', color: '#991b1b', fontWeight: 700 }}>Investido Total</span>
+            <strong style={{ fontSize: '0.8rem', color: '#dc2626' }}>{formatBRL(grandInvested)}</strong>
+          </div>
+          <div style={{ padding: '0.38rem 0.25rem', borderRadius: '0.45rem', backgroundColor: '#f0fdf4', border: '1px solid #86efac' }}>
+            <span style={{ display: 'block', fontSize: '0.62rem', color: '#166534', fontWeight: 700 }}>Prêmios Total</span>
+            <strong style={{ fontSize: '0.8rem', color: '#16a34a' }}>{formatBRL(grandWon)}</strong>
+          </div>
+          <div
+            style={{
+              padding: '0.38rem 0.25rem',
+              borderRadius: '0.45rem',
+              backgroundColor: grandNet >= 0 ? '#fefce8' : '#fff1f2',
+              border: grandNet >= 0 ? '1px solid #facc15' : '1px solid #fda4af',
+            }}
+          >
+            <span style={{ display: 'block', fontSize: '0.62rem', color: grandNet >= 0 ? '#854d0e' : '#9f1239', fontWeight: 700 }}>
+              Saldo Geral
+            </span>
+            <strong style={{ fontSize: '0.8rem', color: grandNet >= 0 ? '#ca8a04' : '#e11d48' }}>
+              {grandNet >= 0 ? `+${formatBRL(grandNet)}` : formatBRL(grandNet)}
+            </strong>
+          </div>
+        </div>
+      </div>
+
+      {/* SELETOR DE BANCA INDIVIDUAL: LOTOFÁCIL | LOTOMANIA */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '0.5rem',
+          padding: '0.35rem',
+          borderRadius: '0.85rem',
+          backgroundColor: '#ffffff',
+          border: '1.5px solid #d8b4fe',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setModalityFilter('lotofacil');
+            setLedgerPage(1);
+            setExpandedContestKey(null);
+            setShowSavesModal(false);
+          }}
+          style={{
+            padding: '0.62rem 0.45rem',
+            borderRadius: '0.6rem',
+            border: modalityFilter === 'lotofacil' ? '2px solid #facc15' : '1px solid #e9d5ff',
+            background:
+              modalityFilter === 'lotofacil'
+                ? 'linear-gradient(135deg, #6b21a8 0%, #930089 100%)'
+                : '#faf5ff',
+            color: modalityFilter === 'lotofacil' ? '#ffffff' : '#6b21a8',
+            fontSize: '0.78rem',
+            fontWeight: 900,
+            cursor: 'pointer',
+          }}
+        >
+          🟣 LOTOFÁCIL ({lfContestGroups.length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setModalityFilter('lotomania');
+            setLedgerPage(1);
+            setExpandedContestKey(null);
+            setShowSavesModal(false);
+          }}
+          style={{
+            padding: '0.62rem 0.45rem',
+            borderRadius: '0.6rem',
+            border: modalityFilter === 'lotomania' ? '2px solid #fde047' : '1px solid #fed7aa',
+            background:
+              modalityFilter === 'lotomania'
+                ? 'linear-gradient(135deg, #c2410c 0%, #ea580c 100%)'
+                : '#fff7ed',
+            color: modalityFilter === 'lotomania' ? '#ffffff' : '#c2410c',
+            fontSize: '0.78rem',
+            fontWeight: 900,
+            cursor: 'pointer',
+          }}
+        >
+          🟠 LOTOMANIA ({lmContestGroups.length})
+        </button>
+      </div>
+
+      {/* PLANEJAMENTO DE CICLO INDIVIDUAL DA MODALIDADE SELECIONADA */}
       <div
         style={{
           padding: '0.95rem',
           borderRadius: '0.85rem',
           backgroundColor: '#120d18',
-          border: '1.5px solid #930089',
+          border: isLmTab ? '1.5px solid #ea580c' : '1.5px solid #930089',
           display: 'flex',
           flexDirection: 'column',
           gap: '0.65rem',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-          <strong style={{ fontSize: '0.92rem', color: '#f0abfc' }}>
-            🎯 Planejamento de Ciclo ({activeCycle ? `Ciclo #${activeCycle.cycle_number}` : 'Novo Ciclo'})
+          <strong style={{ fontSize: '0.9rem', color: isLmTab ? '#c2410c' : '#6b21a8' }}>
+            {isLmTab
+              ? `🟠 Ciclo Lotomania (${currentModalCycle ? `#${currentModalCycle.cycle_number}` : 'Novo'})`
+              : `🟣 Ciclo Lotofácil (${currentModalCycle ? `#${currentModalCycle.cycle_number}` : 'Novo'})`}
           </strong>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-            <span style={{ fontSize: '0.75rem', color: '#a1a1aa', fontWeight: 700 }}>
+            <span style={{ fontSize: '0.75rem', color: '#3f3f46', fontWeight: 800 }}>
               {contestsPlayed} / {targetContests} concursos
             </span>
             <button
@@ -280,11 +420,10 @@ export function LedgerTab({
                 cursor: 'pointer',
               }}
             >
-              📁 Saves ({closedCycles.length})
+              📁 Saves ({filteredClosedCycles.length})
             </button>
           </div>
         </div>
-
         {showSavesModal && (
           <div
             style={{
@@ -298,24 +437,24 @@ export function LedgerTab({
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ fontSize: '0.8rem', color: '#e879f9' }}>
-                📁 Histórico de Ciclos Concluídos ({closedCycles.length})
+              <strong style={{ fontSize: '0.8rem', color: '#6b21a8' }}>
+                📁 Saves {isLmTab ? 'Lotomania' : 'Lotofácil'} ({filteredClosedCycles.length})
               </strong>
               <button
                 type="button"
                 onClick={() => setShowSavesModal(false)}
-                style={{ background: 'none', border: 'none', color: '#a1a1aa', fontWeight: 800, cursor: 'pointer', fontSize: '0.78rem' }}
+                style={{ background: 'none', border: 'none', color: '#52525b', fontWeight: 800, cursor: 'pointer', fontSize: '0.78rem' }}
               >
                 ✕
               </button>
             </div>
-            {closedCycles.length === 0 ? (
-              <span style={{ fontSize: '0.74rem', color: '#a1a1aa' }}>
-                Nenhum ciclo encerrado ainda.
+            {filteredClosedCycles.length === 0 ? (
+              <span style={{ fontSize: '0.74rem', color: '#52525b' }}>
+                Nenhum ciclo encerrado nesta modalidade ainda.
               </span>
             ) : (
               <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                {closedCycles.map((c) => {
+                {filteredClosedCycles.map((c) => {
                   const cInv = Number(c.total_invested || 0);
                   const cWon = Number(c.total_won || 0);
                   const cNet = cWon - cInv;
@@ -330,7 +469,7 @@ export function LedgerTab({
                         fontSize: '0.72rem',
                       }}
                     >
-                      <strong style={{ color: '#f0abfc' }}>🏁 Ciclo #{c.cycle_number}</strong> • Inv: {formatBRL(cInv)} | Prêm: {formatBRL(cWon)} | Saldo: {formatBRL(cNet)}
+                      <strong style={{ color: isLmTab ? '#c2410c' : '#6b21a8' }}>🏁 Ciclo #{c.cycle_number}</strong> • Inv: {formatBRL(cInv)} | Prêm: {formatBRL(cWon)} | Saldo: {formatBRL(cNet)}
                     </div>
                   );
                 })}
@@ -338,6 +477,7 @@ export function LedgerTab({
             )}
           </div>
         )}
+
         <div
           style={{
             display: 'flex',
@@ -350,7 +490,9 @@ export function LedgerTab({
             border: '1px solid #3b1747',
           }}
         >
-          <label style={{ fontSize: '0.8rem', color: '#e4e4e7' }}>Alterar alvo do ciclo:</label>
+          <label style={{ fontSize: '0.8rem', color: '#18181b', fontWeight: 700 }}>
+            Meta {isLmTab ? 'Lotomania' : 'Lotofácil'}:
+          </label>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <input
               type="text"
@@ -378,48 +520,50 @@ export function LedgerTab({
                 fontWeight: 800,
               }}
             />
-            {activeCycle && (
-              <button
-                type="button"
-                disabled={updatingCycle}
-                onClick={async () => {
-                  const valid = Math.min(200, Math.max(1, Number(goalText) || 24));
-                  setCycleGoalInput(valid);
-                  setGoalText(String(valid));
-                  await onCycleAction('update_goal');
-                  setGoalSavedFeedback(true);
-                  setTimeout(() => setGoalSavedFeedback(false), 2500);
-                }}
-                style={{
-                  padding: '0.38rem 0.65rem',
-                  borderRadius: '0.4rem',
-                  border: 'none',
-                  backgroundColor: '#930089',
-                  color: '#fff',
-                  fontSize: '0.74rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {updatingCycle ? '...' : 'Atualizar Alvo'}
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={updatingCycle}
+              onClick={async () => {
+                const valid = Math.min(200, Math.max(1, Number(goalText) || 24));
+                setCycleGoalInput(valid);
+                setGoalText(String(valid));
+                await onCycleAction('update_goal', modalityFilter, currentModalCycle?.id, valid);
+                setGoalSavedFeedback(true);
+                setTimeout(() => setGoalSavedFeedback(false), 2500);
+              }}
+              style={{
+                padding: '0.38rem 0.65rem',
+                borderRadius: '0.4rem',
+                border: 'none',
+                backgroundColor: isLmTab ? '#ea580c' : '#930089',
+                color: '#fff',
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              {updatingCycle ? '...' : 'Atualizar Alvo'}
+            </button>
           </div>
         </div>
 
         {goalSavedFeedback && (
-          <div style={{ textAlign: 'right', fontSize: '0.72rem', color: '#86efac', fontWeight: 700 }}>
-            ✅ Alvo atualizado para {targetContests} concursos!
+          <div style={{ textAlign: 'right', fontSize: '0.72rem', color: '#15803d', fontWeight: 800 }}>
+            ✅ Alvo {isLmTab ? 'Lotomania' : 'Lotofácil'} atualizado para {targetContests} concursos!
           </div>
         )}
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.45rem', textAlign: 'center' }}>
           <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#fef2f2', border: '1px solid #fca5a5' }}>
-            <span style={{ display: 'block', fontSize: '0.68rem', color: '#991b1b', fontWeight: 700 }}>Investido (Geral)</span>
+            <span style={{ display: 'block', fontSize: '0.68rem', color: '#991b1b', fontWeight: 700 }}>
+              Investido ({isLmTab ? 'LM' : 'LF'})
+            </span>
             <strong style={{ fontSize: '0.86rem', color: '#dc2626' }}>{formatBRL(invested)}</strong>
           </div>
           <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#f0fdf4', border: '1px solid #86efac' }}>
-            <span style={{ display: 'block', fontSize: '0.68rem', color: '#166534', fontWeight: 700 }}>Prêmios (Geral)</span>
+            <span style={{ display: 'block', fontSize: '0.68rem', color: '#166534', fontWeight: 700 }}>
+              Prêmios ({isLmTab ? 'LM' : 'LF'})
+            </span>
             <strong style={{ fontSize: '0.86rem', color: '#16a34a' }}>{formatBRL(won)}</strong>
           </div>
           <div
@@ -431,7 +575,7 @@ export function LedgerTab({
             }}
           >
             <span style={{ display: 'block', fontSize: '0.68rem', color: netProfit >= 0 ? '#854d0e' : '#9f1239', fontWeight: 700 }}>
-              Saldo Líquido
+              Saldo ({isLmTab ? 'LM' : 'LF'})
             </span>
             <strong style={{ fontSize: '0.86rem', color: netProfit >= 0 ? '#ca8a04' : '#e11d48' }}>
               {formatBRL(netProfit)}
@@ -439,88 +583,28 @@ export function LedgerTab({
           </div>
         </div>
 
-        {activeCycle && (
+        {currentModalCycle && (
           <button
             type="button"
             disabled={updatingCycle}
-            onClick={() => onCycleAction('close_cycle')}
+            onClick={() => onCycleAction('close_cycle', modalityFilter, currentModalCycle.id)}
             style={{
               width: '100%',
               padding: '0.5rem',
               borderRadius: '0.45rem',
               border: '1px solid #52525b',
               backgroundColor: 'transparent',
-              color: '#d4d4d8',
+              color: '#3f3f46',
               fontSize: '0.75rem',
-              fontWeight: 700,
+              fontWeight: 800,
               cursor: 'pointer',
             }}
           >
-            🏁 Encerrar Ciclo Atual e Salvar em Saves
+            🏁 Encerrar Ciclo {isLmTab ? 'Lotomania' : 'Lotofácil'} e Salvar em Saves
           </button>
         )}
       </div>
 
-      {/* SELETOR DE CATEGORIA NO CONTROLE DE BANCA: LOTOFÁCIL | LOTOMANIA */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: '0.5rem',
-          padding: '0.35rem',
-          borderRadius: '0.85rem',
-          backgroundColor: '#ffffff',
-          border: '1.5px solid #d8b4fe',
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => {
-            setModalityFilter('lotofacil');
-            setLedgerPage(1);
-            setExpandedContestKey(null);
-          }}
-          style={{
-            padding: '0.62rem 0.45rem',
-            borderRadius: '0.6rem',
-            border: modalityFilter === 'lotofacil' ? '2px solid #facc15' : '1px solid #e9d5ff',
-            background:
-              modalityFilter === 'lotofacil'
-                ? 'linear-gradient(135deg, #6b21a8 0%, #930089 100%)'
-                : '#faf5ff',
-            color: modalityFilter === 'lotofacil' ? '#ffffff' : '#6b21a8',
-            fontSize: '0.78rem',
-            fontWeight: 900,
-            cursor: 'pointer',
-          }}
-        >
-          🟣 LOTOFÁCIL ({lfContestGroups.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setModalityFilter('lotomania');
-            setLedgerPage(1);
-            setExpandedContestKey(null);
-          }}
-          style={{
-            padding: '0.62rem 0.45rem',
-            borderRadius: '0.6rem',
-            border: modalityFilter === 'lotomania' ? '2px solid #fde047' : '1px solid #fed7aa',
-            background:
-              modalityFilter === 'lotomania'
-                ? 'linear-gradient(135deg, #c2410c 0%, #ea580c 100%)'
-                : '#fff7ed',
-            color: modalityFilter === 'lotomania' ? '#ffffff' : '#c2410c',
-            fontSize: '0.78rem',
-            fontWeight: 900,
-            cursor: 'pointer',
-          }}
-        >
-          🟠 LOTOMANIA ({lmContestGroups.length})
-        </button>
-      </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
           <h3 style={{ fontSize: '0.92rem', margin: 0, color: modalityFilter === 'lotomania' ? '#c2410c' : '#6b21a8', fontWeight: 900 }}>
@@ -536,7 +620,7 @@ export function LedgerTab({
         </div>
 
         {contestGroups.length === 0 ? (
-          <div style={{ padding: '1rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem', color: '#d4d4d8', textAlign: 'center' }}>
+          <div style={{ padding: '1rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem', color: '#3f3f46', textAlign: 'center' }}>
             Nenhum bilhete salvo nesta modalidade ainda. Gere seus jogos na aba <strong>Gerador</strong> e clique em <strong>Salvar em Banca</strong>.
           </div>
         ) : (
@@ -549,7 +633,7 @@ export function LedgerTab({
               (acc, t) => acc + Number(t.prize_won || 0),
               0
             );
-                 const maxHits = ticketsInContest.reduce(
+            const maxHits = ticketsInContest.reduce(
               (best, t) => Math.max(best, Number(t.hits || 0)),
               0
             );
@@ -559,7 +643,6 @@ export function LedgerTab({
               return acc + combos * 3.5;
             }, 0);
             const netContest = totalPrizeContest - totalInvestedContest;
-
             const subGroupsMap = new Map<
               string,
               { idKey: string; modeKey: string; timeTag: string; matrix: number[]; tickets: TicketItem[] }
@@ -641,7 +724,7 @@ export function LedgerTab({
                         Concurso #{contestNum} • {ticketsInContest.length} bilhete(s)
                       </strong>
                     </div>
-                                      <span style={{ display: 'block', marginTop: '0.2rem', fontSize: '0.72rem', fontWeight: 700, color: anyChecked ? '#15803d' : '#b45309' }}>
+                    <span style={{ display: 'block', marginTop: '0.2rem', fontSize: '0.72rem', fontWeight: 700, color: anyChecked ? '#15803d' : '#b45309' }}>
                       {anyChecked
                         ? `✅ Conferido • Melhor: ${maxHits} pts`
                         : '⏳ Aguardando resultado oficial'}
@@ -685,7 +768,7 @@ export function LedgerTab({
                           type="button"
                           disabled={updatingCycle}
                           onClick={async () => {
-                            await onDeleteContestTickets(contestNum);
+                            await onDeleteContestTickets(contestNum, currentModalCycle?.id);
                             setConfirmDeleteKey(null);
                           }}
                           style={{ padding: '0.25rem 0.45rem', borderRadius: '0.35rem', border: 'none', backgroundColor: '#dc2626', color: '#fff', fontSize: '0.66rem', fontWeight: 800, cursor: 'pointer' }}
@@ -713,12 +796,13 @@ export function LedgerTab({
                     <button
                       type="button"
                       onClick={() => setExpandedContestKey(isOpen ? null : groupKey)}
-                      style={{ background: 'none', border: 'none', fontSize: '0.76rem', color: '#e879f9', fontWeight: 800, cursor: 'pointer', padding: '0.2rem' }}
+                      style={{ background: 'none', border: 'none', fontSize: '0.76rem', color: '#6b21a8', fontWeight: 800, cursor: 'pointer', padding: '0.2rem' }}
                     >
                       {isOpen ? '▲' : '▼'}
                     </button>
                   </div>
                 </div>
+
                 {isOpen && (
                   <div style={{ padding: '0 0.85rem 0.85rem 0.85rem', borderTop: '1px solid #3b1747', display: 'flex', flexDirection: 'column', gap: '0.55rem', paddingTop: '0.75rem' }}>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
@@ -744,7 +828,7 @@ export function LedgerTab({
                         🌐 Enviar Loterias Caixa ({ticketsInContest.length})
                       </button>
 
-                                           <button
+                      <button
                         type="button"
                         onClick={() =>
                           setFastVolantePayload({
@@ -768,7 +852,7 @@ export function LedgerTab({
                       </button>
                     </div>
 
-                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.35rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.35rem' }}>
                       <button
                         type="button"
                         onClick={() => {
@@ -897,7 +981,6 @@ export function LedgerTab({
                         (acc, t) => acc + Number(t.prize_won || 0),
                         0
                       );
-
                       return (
                         <div
                           key={sg.idKey}

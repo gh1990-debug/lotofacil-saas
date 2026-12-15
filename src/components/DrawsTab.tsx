@@ -685,8 +685,7 @@ export function DrawsTab({
                           )}
                         </div>
                       </div>
-
-                                           <input
+                      <input
                         type="number"
                         placeholder="Concurso..."
                         value={row.contest}
@@ -749,62 +748,8 @@ export function DrawsTab({
                       <textarea
                         rows={2}
                         placeholder={`Cole ou digite as ${reqCount} dezenas (ex: 010203... ou 01 02 03...)`}
-
-                      {manualModality === 'lotofacil' && (
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-                          <div>
-                            <label style={{ display: 'block', fontSize: '0.68rem', color: '#86efac', fontWeight: 700, marginBottom: '0.22rem' }}>
-                              💰 Prêmio 14 pts (R$)
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              placeholder="Ex: 1.850,45"
-                              value={row.prize14Text}
-                              onChange={(e) => updateRow(row.id, 'prize14Text', e.target.value)}
-                              style={{
-                                width: '100%',
-                                padding: '0.52rem 0.6rem',
-                                borderRadius: '0.5rem',
-                                border: '1px solid #16a34a',
-                                backgroundColor: '#09060d',
-                                color: '#86efac',
-                                fontSize: '0.82rem',
-                                fontWeight: 800,
-                                boxSizing: 'border-box',
-                              }}
-                            />
-                          </div>
-
-                          <div>
-                            <label style={{ display: 'block', fontSize: '0.68rem', color: '#fde047', fontWeight: 700, marginBottom: '0.22rem' }}>
-                              🏆 Prêmio 15 pts (R$)
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              placeholder="Ex: 1.500.000,00"
-                              value={row.prize15Text}
-                              onChange={(e) => updateRow(row.id, 'prize15Text', e.target.value)}
-                              style={{
-                                width: '100%',
-                                padding: '0.52rem 0.6rem',
-                                borderRadius: '0.5rem',
-                                border: '1px solid #eab308',
-                                backgroundColor: '#09060d',
-                                color: '#fde047',
-                                fontSize: '0.82rem',
-                                fontWeight: 800,
-                                boxSizing: 'border-box',
-                              }}
-                            />
-                          </div>
-                        </div>
-                      )}
-                      <textarea
-                        rows={2}
-                        placeholder={`Cole ou digite as ${reqCount} dezenas (ex: 010203... ou 01 02 03...)`}
                         value={row.numbersText}
+                        
                         onChange={(e) => {
                           const raw = e.target.value;
                           const onlyDigits = raw.replace(/\D/g, '');

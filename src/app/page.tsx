@@ -21,6 +21,7 @@ import {
 } from '@/lib/engine/audit-report';
 import { EntryAdvisory } from '@/lib/engine/engine-core';
 import {
+  APP_VERSION,
   getPlanById,
   SUPPORT_CONTACTS,
   TICKET_SIZE_METRICS,

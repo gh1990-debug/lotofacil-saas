@@ -9,6 +9,7 @@ import {
   getCol,
   getHammingDistance,
   getRow,
+  getTopologyMetrics,
   hashSeed,
   PRIMES_SET,
 } from './core';
@@ -47,6 +48,9 @@ export function runPureEngineV5(
   const lastDrawSet = new Set(drawsDesc.at(0)?.numbers || []);
   const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
 
+  // Top-10 líderes da Matriz 20 para concentração assimétrica no Núcleo Áureo (61.8%)
+  const top10MatrixSet = new Set(matrixRes.matrix19.slice(0, 10));
+
   const quadrants = Array.of(
     grid2x10.b1,
     grid2x10.b2,
@@ -55,40 +59,54 @@ export function runPureEngineV5(
     grid2x10.b5
   );
 
+  const goldenCoreCount = k >= 4 ? Math.max(2, Math.round(k * 0.618)) : k;
   const maxAllowedLongSeq = Math.max(1, Math.floor(0.2 * k));
   let currentLongSeqCount = 0;
 
-  const maxVarCap = k <= 3 ? k : Math.ceil(0.85 * k);
+  const totalDemand = blockedKeys.size + k;
+  const maxVarCap =
+    k <= 3 ? k : totalDemand >= 30 ? Math.ceil(0.95 * k) : Math.ceil(0.88 * k);
   const varFreq = new Map<number, number>();
   const selected: number[][] = [];
   const selectedKeys = new Set<string>(blockedKeys);
-  const baseMinHamming = blockedKeys.size > 0 ? 2 : 3;
+  const baseMinHamming = totalDemand >= 45 ? 1 : blockedKeys.size > 0 || k >= 20 ? 2 : 3;
 
   const asymTargetCount = k >= 8 ? Math.max(2, Math.round(k * 0.3)) : 0;
   const asymIndices = new Set<number>();
   if (asymTargetCount > 0) {
+    for (let idx = goldenCoreCount; idx < k && asymIndices.size < asymTargetCount; idx++) {
+      asymIndices.add(idx);
+    }
     const candidateSlots = Array.of(2, 4, 6, 8, 1, 5, 7, 9, 10, 11).filter(
       (idx) => idx < k
     );
-    for (const s of candidateSlots.slice(0, asymTargetCount)) {
+    for (const s of candidateSlots) {
+      if (asymIndices.size >= asymTargetCount) break;
       asymIndices.add(s);
     }
   }
 
-  // Quebra natural de sequências durante a escolha dos 3 números de cada quadrante da Grade 2×10
+  // Escolha assimétrica na Grade 2x10: no Núcleo Áureo dá prioridade às dezenas Top-10 da matriz
   const pickFromQuadrant = (
     quad: number[],
     rng: () => number,
     currentCard: number[],
-    maxChainAllowed: number
+    maxChainAllowed: number,
+    preferTopLeaders: boolean
   ): number[] => {
     const picked: number[] = [];
-    const rem = [...quad].sort(
-      (a, b) =>
+    const rem = [...quad].sort((a, b) => {
+      if (preferTopLeaders) {
+        const aTop = top10MatrixSet.has(a) ? 1 : 0;
+        const bTop = top10MatrixSet.has(b) ? 1 : 0;
+        if (aTop !== bTop && rng() < 0.72) return bTop - aTop;
+      }
+      return (
         (varFreq.get(a) || 0) - (varFreq.get(b) || 0) ||
         rng() - 0.5 ||
         (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0)
-    );
+      );
+    });
 
     for (const n of rem) {
       if (picked.length >= 3) break;
@@ -104,8 +122,9 @@ export function runPureEngineV5(
     return picked;
   };
   for (let slot = 0; slot < k; slot++) {
+    const isGoldenCore = slot < goldenCoreCount;
     const rng = createMulberry32(
-      hashSeed([seed, 'pure-supreme-v53', blockedKeys.size, slot])
+      hashSeed([seed, 'pure-v60-golden', blockedKeys.size, slot, isGoldenCore ? 'core' : 'tail'])
     );
     const requireAsymmetry = asymIndices.has(slot);
 
@@ -147,7 +166,13 @@ export function runPureEngineV5(
 
       const built: number[] = [];
       for (const q of quadrants) {
-        const pQ = pickFromQuadrant(q, rng, built, maxChainAllowed);
+        const pQ = pickFromQuadrant(
+          q,
+          rng,
+          built,
+          maxChainAllowed,
+          isGoldenCore && attempt <= 1600
+        );
         built.push(...pQ);
       }
 
@@ -159,6 +184,19 @@ export function runPureEngineV5(
 
       const maxRun = getMaxConsecutive(sorted);
       if (maxRun < 3 || maxRun > maxChainAllowed) continue;
+
+      // Vistoria Geométrica v6.0 (Malha 2x2 + Cruz Central + Diagonais + Anti-Crowd na cauda)
+      if (attempt <= 1800) {
+        const topo = getTopologyMetrics(sorted);
+        if (isGoldenCore) {
+          if (topo.corners.some((c) => c < 1 || c > 3)) continue;
+          if (topo.crossCount < 4 || topo.crossCount > 7) continue;
+          if (topo.diagCount < 3 || topo.diagCount > 7) continue;
+        } else {
+          if (topo.crossCount < 3 || topo.crossCount > 8) continue;
+          if (attempt <= 900 && topo.highAntiCrowdCount < 7) continue;
+        }
+      }
 
       if (strictCap && k >= 4) {
         let capOk = true;
@@ -188,7 +226,6 @@ export function runPureEngineV5(
     }
 
     if (!chosenCard) {
-      // Fallback Determinístico Exaustivo sobre as 4^5 = 1.024 combinações exatas da Grade 2×10 (3-3-3-3-3)
       const triples = (arr: number[]): number[][] => [
         [arr[0], arr[1], arr[2]],
         [arr[0], arr[1], arr[3]],
@@ -285,9 +322,9 @@ export function runPureEngineV5(
   }
 
   const appliedBlocks = [
-    `Pure Supreme M20 (${k})`,
-    `Grade 2×10 (3-3-3-3-3)`,
-    `Densidade Uniforme`,
+    `Pure v6.0 Áureo M20 (${k})`,
+    `Grade 2×10 Assimétrica (3-3-3-3-3)`,
+    `Malha 2×2 + Cruz Central`,
   ];
 
   return {

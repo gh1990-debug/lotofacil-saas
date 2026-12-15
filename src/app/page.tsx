@@ -610,7 +610,7 @@ export default function LotoEngineApp() {
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.35rem' }}>
             <h1 style={{ fontSize: '1.05rem', fontWeight: 900, margin: 0, color: '#e879f9' }}>LOTO ENGINE</h1>
-            <span style={{ fontSize: '0.58rem', color: '#c084fc', fontWeight: 700 }}>v5.9</span>
+            <span style={{ fontSize: '0.58rem', color: '#c084fc', fontWeight: 700 }}>v6.0</span>
           </div>
           <span style={{ display: 'block', fontSize: '0.7rem', color: '#a1a1aa' }}>
             {latestDraw ? `Base: #${latestDraw.contest_number} • Alvo: #${nextContestNum}` : 'Aguardando sorteios'}
@@ -1327,7 +1327,8 @@ export default function LotoEngineApp() {
                   {currentResult.analysis.lotQuality && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem', paddingTop: '0.4rem', borderTop: '1px solid #3b1747', fontSize: '0.72rem' }}>
                       <strong style={{ color: currentResult.analysis.lotQuality.score === 10.0 ? '#4ade80' : '#fbbf24' }}>
-                        🏅 Auditoria Engine v5.9: {currentResult.analysis.lotQuality.score.toFixed(1)} / 10.0 • Hamming ≥ 3 • Cruzadores L×C Ativos
+                        • 🏅 Auditoria Engine v6.0: {currentResult.analysis.lotQuality.score.toFixed(1)} / 10.0 • Malha 2×2 + Cruz Central + Áureo
+
                       </strong>
 
                       {currentResult.analysis.lotQuality.warnings.length > 0 && (

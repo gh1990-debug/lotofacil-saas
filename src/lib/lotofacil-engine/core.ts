@@ -335,7 +335,7 @@ export function computeNumberMetrics(
 
   const rowHitsLast = Array.of(0, 0, 0, 0, 0);
   const colHitsLast = Array.of(0, 0, 0, 0, 0);
-  const cornerHitsLast =;
+  const cornerHitsLast = Array.of(0, 0, 0, 0);
   for (const n of lastDrawNums) {
     rowHitsLast[getRow(n)]++;
     colHitsLast[getCol(n)]++;

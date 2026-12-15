@@ -199,7 +199,7 @@ export function runSniperEngineV5(
       const withF1 = [...activeFixed, ...pF1];
       const pF2 = pickFromBand(f2, qF2, rng, withF1, [], maxChainAllowed);
       const withF2 = [...withF1, ...pF2];
-      const p3 = pickFromBand(f3, qF3, rng, withF2, [], maxChainAllowed);
+      const pF3 = pickFromBand(f3, qF3, rng, withF2, [], maxChainAllowed);
 
       const sorted = [...withF2, ...pF3].sort((a, b) => a - b);
       if (sorted.length !== 15) continue;

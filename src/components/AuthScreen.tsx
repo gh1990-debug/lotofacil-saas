@@ -1,6 +1,8 @@
 'use client';
 
+
 import { useEffect, useState } from 'react';
+import { APP_VERSION } from '@/lib/config/plans';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { LegalModal } from '@/components/LegalModal';
 import { InstallAppBanner } from '@/components/InstallAppBanner';

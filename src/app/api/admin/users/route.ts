@@ -144,6 +144,8 @@ export async function GET(request: Request) {
         totalTicketsSystem,
         totalLfTickets,
         totalLmTickets,
+        totalWinningTicketsSystem,
+        totalPrizeWonSystem: Number(totalPrizeWonSystem.toFixed(2)),
         latestLfContest: latestLf?.contest_number || null,
         latestLfDate: latestLf?.draw_date || null,
         latestLmContest: latestLm?.contest_number || null,

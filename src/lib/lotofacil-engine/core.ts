@@ -15,6 +15,70 @@ export const FRAME_SET = new Set(
 
 export const PRIMES_SET = new Set(Array.of(2, 3, 5, 7, 11, 13, 17, 19, 23));
 
+// --- MALHA GEOMÉTRICA v6.0 + ESPIRAL DE FIBONACCI ---
+export const CORNER_Q1_SET = new Set([1, 2, 6, 7]);
+export const CORNER_Q2_SET = new Set([4, 5, 9, 10]);
+export const CORNER_Q3_SET = new Set([16, 17, 21, 22]);
+export const CORNER_Q4_SET = new Set([19, 20, 24, 25]);
+export const CORNER_SETS = [CORNER_Q1_SET, CORNER_Q2_SET, CORNER_Q3_SET, CORNER_Q4_SET];
+
+export const CENTRAL_CROSS_SET = new Set([3, 8, 11, 12, 13, 14, 15, 18, 23]);
+export const DIAGONAL_D1_SET = new Set([1, 7, 13, 19, 25]);
+export const DIAGONAL_D2_SET = new Set([5, 9, 13, 17, 21]);
+export const DIAGONALS_UNION_SET = new Set([1, 5, 7, 9, 13, 17, 19, 21, 25]);
+export const FIBONACCI_SPIRAL_SET = new Set([1, 2, 3, 5, 8, 13, 21]);
+
+export const GOLDEN_WEIGHTS = {
+  w4: 0.4472,
+  w8: 0.2764,
+  w15: 0.1708,
+  w30: 0.1056,
+};
+
+export function getCornerIndex(n: number): number {
+  if (CORNER_Q1_SET.has(n)) return 0;
+  if (CORNER_Q2_SET.has(n)) return 1;
+  if (CORNER_Q3_SET.has(n)) return 2;
+  if (CORNER_Q4_SET.has(n)) return 3;
+  return -1;
+}
+
+export function getTopologyMetrics(ticket: number[]): {
+  corners: [number, number, number, number];
+  crossCount: number;
+  diagCount: number;
+  fibCount: number;
+  highAntiCrowdCount: number;
+} {
+  let q1 = 0;
+  let q2 = 0;
+  let q3 = 0;
+  let q4 = 0;
+  let crossCount = 0;
+  let diagCount = 0;
+  let fibCount = 0;
+  let highAntiCrowdCount = 0;
+
+  for (const n of ticket) {
+    if (CORNER_Q1_SET.has(n)) q1++;
+    else if (CORNER_Q2_SET.has(n)) q2++;
+    else if (CORNER_Q3_SET.has(n)) q3++;
+    else if (CORNER_Q4_SET.has(n)) q4++;
+
+    if (CENTRAL_CROSS_SET.has(n)) crossCount++;
+    if (DIAGONALS_UNION_SET.has(n)) diagCount++;
+    if (FIBONACCI_SPIRAL_SET.has(n)) fibCount++;
+    if (n >= 14) highAntiCrowdCount++;
+  }
+
+  return {
+    corners: [q1, q2, q3, q4],
+    crossCount,
+    diagCount,
+    fibCount,
+    highAntiCrowdCount,
+  };
+}
 export function getRow(n: number): number {
   return Math.floor((n - 1) / 5);
 }
@@ -107,8 +171,8 @@ export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
       lastRep: 9,
       prevRep: 9,
       avgRep2: 9.0,
-      stateReason: 'Base inicial em equilíbrio estatístico (9P / 6A).',
-      weights: { w4: 0.25, w8: 0.25, w15: 0.25, w30: 0.25 },
+      stateReason: 'Base inicial em equilíbrio áureo (12P / 7A).',
+      weights: { ...GOLDEN_WEIGHTS },
       targetPresentInMatrix: 12,
       targetAbsentInMatrix: 7,
       targetCrossers: 7,
@@ -133,23 +197,23 @@ export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
       lastRep,
       prevRep,
       avgRep2,
-      stateReason: `Saturação extrema (${lastRep} rep em #${d0.contest_number}; média ${avgRep2}). Compressão 12P+7A ativa.`,
-      weights: { w4: 0.4, w8: 0.35, w15: 0.15, w30: 0.1 },
+      stateReason: `Saturação extrema (${lastRep} rep em #${d0.contest_number}; média ${avgRep2}). Malha v6.0 + Decaimento Áureo (12P+7A).`,
+      weights: { w4: 0.46, w8: 0.28, w15: 0.16, w30: 0.1 },
       targetPresentInMatrix: 12,
       targetAbsentInMatrix: 7,
       targetCrossers: 6,
     };
   }
 
-    if (lastRep <= 7 || (lastRep === 8 && avgRep2 <= 7.5)) {
+  if (lastRep <= 7 || (lastRep === 8 && avgRep2 <= 7.5)) {
     return {
       regime: 'REBOTE-DE-FUNDO',
       legacyState: 'CACA',
       lastRep,
       prevRep,
       avgRep2,
-      stateReason: `Renovação violenta (${lastRep} rep em #${d0.contest_number}; ${15 - lastRep} ausentes entraram). Matriz equilibrada 12P+7A ativa.`,
-      weights: { w4: 0.45, w8: 0.3, w15: 0.15, w30: 0.1 },
+      stateReason: `Renovação violenta (${lastRep} rep em #${d0.contest_number}; ${15 - lastRep} ausentes entraram). Malha v6.0 + Rebote 2×2 (12P+7A).`,
+      weights: { w4: 0.48, w8: 0.28, w15: 0.15, w30: 0.09 },
       targetPresentInMatrix: 12,
       targetAbsentInMatrix: 7,
       targetCrossers: 8,
@@ -163,8 +227,8 @@ export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
       lastRep,
       prevRep,
       avgRep2,
-      stateReason: `Compressão térmica plena (${lastRep} rep em #${d0.contest_number}; média ${avgRep2}). Matriz otimizada 13P+6A.`,
-      weights: { w4: 0.3, w8: 0.3, w15: 0.25, w30: 0.15 },
+      stateReason: `Compressão térmica plena (${lastRep} rep em #${d0.contest_number}; média ${avgRep2}). Matriz otimizada 13P+6A + Malha v6.0.`,
+      weights: { w4: 0.42, w8: 0.28, w15: 0.18, w30: 0.12 },
       targetPresentInMatrix: 13,
       targetAbsentInMatrix: 6,
       targetCrossers: 8,
@@ -178,8 +242,8 @@ export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
       lastRep,
       prevRep,
       avgRep2,
-      stateReason: `Pós-rebote / Contra-ataque (${lastRep} rep em #${d0.contest_number}; média ${avgRep2}): lente curta 4/8 + matriz 12P+7A.`,
-      weights: { w4: 0.45, w8: 0.3, w15: 0.15, w30: 0.1 },
+      stateReason: `Pós-rebote / Contra-ataque (${lastRep} rep em #${d0.contest_number}; média ${avgRep2}): decaimento áureo + matriz 12P+7A.`,
+      weights: { w4: 0.46, w8: 0.28, w15: 0.16, w30: 0.1 },
       targetPresentInMatrix: 12,
       targetAbsentInMatrix: 7,
       targetCrossers: 8,
@@ -192,8 +256,8 @@ export function detectRegime5(drawsDesc: HistoricalDraw[]): RegimeDetection {
     lastRep,
     prevRep,
     avgRep2,
-    stateReason: `Equilíbrio estatístico (${lastRep} rep em #${d0.contest_number}; média ${avgRep2}). Matriz 12P+7A.`,
-    weights: { w4: 0.25, w8: 0.25, w15: 0.25, w30: 0.25 },
+    stateReason: `Equilíbrio áureo (${lastRep} rep em #${d0.contest_number}; média ${avgRep2}). Malha 2×2 + Cruz Central (12P+7A).`,
+    weights: { ...GOLDEN_WEIGHTS },
     targetPresentInMatrix: 12,
     targetAbsentInMatrix: 7,
     targetCrossers: 7,
@@ -209,7 +273,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'amber',
       recommendedMotors: ['v4_1_elastic_full', 'sniper_15', 'v4_1_pure'],
       primaryEngineTip:
-        'Saturação extrema detectada: use Elastic Supreme v2+ ou Sniper15 Supreme (Matriz 18 • Tridente 2+1/1) para capturar a ressaca, ou Pure Supreme para alta recorrência.',
+        'Saturação extrema detectada: use Elastic Supreme v6.0 (Núcleo Áureo Top-12) ou Sniper15 (Tridente Espacial) para capturar a ressaca.',
       lastRep,
       avgRep2,
     };
@@ -221,7 +285,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'cyan',
       recommendedMotors: ['sniper_15', 'v4_1_elastic_full', 'v4_1_pure'],
       primaryEngineTip:
-        'Rebote de fundo ativo: ataque com Sniper15 Supreme (Tridente 2+1/1 na Grade 3×5) ou Pure Supreme (Matriz 20 • Grade 2×10).',
+        'Rebote de fundo ativo: ataque com Sniper15 v6.0 (Tridente Cruz + Cantos 2×2) ou Elastic Supreme v6.0.',
       lastRep,
       avgRep2,
     };
@@ -233,7 +297,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'emerald',
       recommendedMotors: ['sniper_15', 'v4_1_elastic_full', 'v4_1_pure'],
       primaryEngineTip:
-        'Cenário Caça Plena: opere Sniper15 Supreme (teto 14/15 pts) + Elastic Supreme v2+ (motor de caixa) + Pure Supreme (Matriz 20 • Grade 2×10).',
+        'Cenário Caça Plena: opere Sniper15 v6.0 (teto 14/15 pts) + Elastic Supreme v6.0 (caixa áureo) + Pure Supreme v6.0.',
       lastRep,
       avgRep2,
     };
@@ -245,7 +309,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
       badgeColor: 'indigo',
       recommendedMotors: ['v4_1_elastic_full', 'v4_1_pure', 'sniper_15'],
       primaryEngineTip:
-        'Cruzeiro Profundo (Contra-Ataque): ativada lente curta 4/8 + inversão. Use Elastic Supreme v2+ (3 âncoras jovens) ou Pure Supreme.',
+        'Cruzeiro Profundo (Contra-Ataque): ativado decaimento áureo + Malha 2×2. Use Elastic Supreme v6.0 ou Pure Supreme v6.0.',
       lastRep,
       avgRep2,
     };
@@ -256,7 +320,7 @@ export function buildGenerationAdvice(info: RegimeDetection): GenerationAdvice {
     badgeColor: 'slate',
     recommendedMotors: ['v4_1_pure', 'v4_1_elastic_full'],
     primaryEngineTip:
-      'Cruzeiro Neutro (Equilíbrio): priorize Pure Supreme (Matriz 20 • Grade 2×10 • 0 fixas) para alta recorrência e cobertura uniforme.',
+      'Cruzeiro Neutro (Equilíbrio): priorize Pure Supreme v6.0 (Matriz 20 • Grade 2×10 Assimétrica • 0 fixas) para alta recorrência.',
     lastRep,
     avgRep2,
   };
@@ -271,9 +335,12 @@ export function computeNumberMetrics(
 
   const rowHitsLast = Array.of(0, 0, 0, 0, 0);
   const colHitsLast = Array.of(0, 0, 0, 0, 0);
+  const cornerHitsLast =;
   for (const n of lastDrawNums) {
     rowHitsLast[getRow(n)]++;
     colHitsLast[getCol(n)]++;
+    const cIdx = getCornerIndex(n);
+    if (cIdx >= 0) cornerHitsLast[cIdx]++;
   }
 
   const { w4, w8, w15, w30 } = regimeInfo.weights;
@@ -318,6 +385,7 @@ export function computeNumberMetrics(
 
     const r = getRow(num);
     const c = getCol(num);
+    const cornerIdx = getCornerIndex(num);
     const spatialLc = rowHitsLast[r] + colHitsLast[c];
 
     const r4 = freq4 / Math.max(1, Math.min(4, ordered.length));
@@ -345,6 +413,14 @@ export function computeNumberMetrics(
     } else {
       if (streak === 2) score += 0.07;
       if (!wasPresent && (jejum === 1 || jejum === 2)) score += 0.07;
+    }
+
+    // Rebote Térmico de Canto 2x2 Frio (0 ou 1 acerto no sorteio anterior) + Vértices Fibonacci
+    if (cornerIdx >= 0 && cornerHitsLast[cornerIdx] <= 1 && !wasPresent) {
+      score += cornerHitsLast[cornerIdx] === 0 ? 0.035 : 0.02;
+    }
+    if (FIBONACCI_SPIRAL_SET.has(num)) {
+      score += 0.014;
     }
 
     if (leaderImmune) score += 0.06;
@@ -379,7 +455,6 @@ export function validateRotatedStructure(
   metricsDesc: NumberMetrics[]
 ): boolean {
   if (matrix.length < 18) return false;
-
   const rowCounts = Array.of(0, 0, 0, 0, 0);
   const colCounts = Array.of(0, 0, 0, 0, 0);
   let oddCount = 0;
@@ -392,26 +467,17 @@ export function validateRotatedStructure(
     sumAll += n;
   }
 
-  if (rowCounts.some((c) => c < 2) || colCounts.some((c) => c < 2)) {
-    return false;
-  }
-
+  if (rowCounts.some((c) => c < 2) || colCounts.some((c) => c < 2)) return false;
   for (let r = 0; r < 4; r++) {
-    if (rowCounts[r] + rowCounts[r + 1] >= 10) {
-      return false;
-    }
+    if (rowCounts[r] + rowCounts[r + 1] >= 10) return false;
   }
 
   const minOdd = Math.floor(matrix.length * 0.4);
   const maxOdd = Math.ceil(matrix.length * 0.62);
-  if (oddCount < minOdd || oddCount > maxOdd) {
-    return false;
-  }
+  if (oddCount < minOdd || oddCount > maxOdd) return false;
 
   const avgNum = sumAll / matrix.length;
-  if (avgNum < 11.2 || avgNum > 14.8) {
-    return false;
-  }
+  if (avgNum < 11.2 || avgNum > 14.8) return false;
 
   if (fixedNumbers.length >= 2) {
     const metricsMap = new Map(metricsDesc.map((m) => [m.num, m]));
@@ -421,11 +487,8 @@ export function validateRotatedStructure(
       if (m && m.streak >= 4 && !m.leaderImmune) return false;
       fixedRows.add(getRow(f));
     }
-    if (fixedRows.size < Math.min(fixedNumbers.length, 3)) {
-      return false;
-    }
+    if (fixedRows.size < Math.min(fixedNumbers.length, 3)) return false;
   }
-
   return true;
 }
 export function buildOptimizedMatrix19(
@@ -648,7 +711,6 @@ export function buildPureMatrix20(
     ],
   };
 }
-
 export function buildGrid2x10(matrix20: number[]): Grid2x10 {
   const all20 = matrix20.slice(0, 20);
   const pick = (idxs: number[]) =>
@@ -711,6 +773,7 @@ function pickWeightedItem<T>(
   }
   return items[items.length - 1];
 }
+
 export function buildSniperTridentAndPools18(
   drawsDesc: HistoricalDraw[],
   regimeInfo: RegimeDetection,
@@ -728,6 +791,7 @@ export function buildSniperTridentAndPools18(
       let bonus = 0;
       if (!m.wasPresent && m.freq30 >= 18 && m.jejum === 2) bonus += 0.22;
       else if (!m.wasPresent && m.jejum === 1) bonus += 0.14;
+      if (CENTRAL_CROSS_SET.has(m.num) || DIAGONALS_UNION_SET.has(m.num)) bonus += 0.012;
       return { ...m, score: Number((m.score + bonus).toFixed(5)) };
     })
     .sort((a, b) => b.score - a.score || a.num - b.num);
@@ -749,7 +813,7 @@ export function buildSniperTridentAndPools18(
 
   const hasOrganicSeed = userSeed !== undefined || clickSeed !== undefined;
   const sniperRng = createMulberry32(
-    hashSeed([userSeed ?? 0, clickSeed ?? 0, ordered.at(0)?.contest_number ?? 0, 'sniper15-trident-pool'])
+    hashSeed([userSeed ?? 0, clickSeed ?? 0, ordered.at(0)?.contest_number ?? 0, 'sniper15-trident-v60'])
   );
 
   const fACandidates = pool.slice(0, Math.min(3, pool.length));
@@ -757,8 +821,14 @@ export function buildSniperTridentAndPools18(
     ? pickWeightedItem(fACandidates, (m, idx) => (m.score + 0.2) * (1.35 - idx * 0.2), sniperRng)
     : fACandidates.at(0)!;
 
+  const fACorner = getCornerIndex(fAItem.num);
+  // Diversificação Espacial v6.0: fB não pode ficar no mesmo canto 2x2 de fA
   const fBOrthogonalPool = pool.filter(
-    (m) => m.num !== fAItem.num && m.row !== fAItem.row && m.col !== fAItem.col
+    (m) =>
+      m.num !== fAItem.num &&
+      m.row !== fAItem.row &&
+      m.col !== fAItem.col &&
+      (fACorner === -1 || getCornerIndex(m.num) !== fACorner)
   );
   const fBRowPool = pool.filter((m) => m.num !== fAItem.num && m.row !== fAItem.row);
   const fBCandidatesRaw =
@@ -774,7 +844,9 @@ export function buildSniperTridentAndPools18(
 
   const fA = fAItem.num;
   const fB = fBItem.num;
+  const fBCorner = getCornerIndex(fB);
   const pairOdd = (fA % 2 !== 0 ? 1 : 0) + (fB % 2 !== 0 ? 1 : 0);
+  const pairHasCross = CENTRAL_CROSS_SET.has(fA) || CENTRAL_CROSS_SET.has(fB);
 
   const coOccur10 = (cand: number): number => {
     let hits = 0;
@@ -798,11 +870,19 @@ export function buildSniperTridentAndPools18(
         (pairOdd + (m.num % 2 !== 0 ? 1 : 0) === 1 ||
           pairOdd + (m.num % 2 !== 0 ? 1 : 0) === 2)
     )
-    .sort(
-      (a, b) =>
-        b.score + coOccur10(b.num) * 0.02 - (a.score + coOccur10(a.num) * 0.02) ||
+    .sort((a, b) => {
+      const aCrossBoost = !pairHasCross && CENTRAL_CROSS_SET.has(a.num) ? 0.04 : 0;
+      const bCrossBoost = !pairHasCross && CENTRAL_CROSS_SET.has(b.num) ? 0.04 : 0;
+      const aDiffCorner =
+        getCornerIndex(a.num) !== fACorner && getCornerIndex(a.num) !== fBCorner ? 0.02 : 0;
+      const bDiffCorner =
+        getCornerIndex(b.num) !== fACorner && getCornerIndex(b.num) !== fBCorner ? 0.02 : 0;
+      return (
+        b.score + coOccur10(b.num) * 0.02 + bCrossBoost + bDiffCorner -
+        (a.score + coOccur10(a.num) * 0.02 + aCrossBoost + aDiffCorner) ||
         a.num - b.num
-    );
+      );
+    });
 
   const fallbackC = pool.filter((m) => m.num !== fA && m.num !== fB);
   const cPool = cCandidates.length >= 2 ? cCandidates : fallbackC;

@@ -22,12 +22,16 @@ interface ManagedUser {
   tickets_total?: number;
   tickets_lf?: number;
   tickets_lm?: number;
+  winning_tickets?: number;
+  total_prize_won?: number;
 }
 
 interface SystemStats {
   totalTicketsSystem: number;
   totalLfTickets: number;
   totalLmTickets: number;
+  totalWinningTicketsSystem?: number;
+  totalPrizeWonSystem?: number;
   latestLfContest: number | null;
   latestLfDate: string | null;
   latestLmContest: number | null;
@@ -57,7 +61,7 @@ export function AdminUsersPanel({ adminId }: { adminId: string }) {
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [systemStats, setSystemStats] = useState<SystemStats | null>(null);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'free' | 'expiring'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'winners' | 'free' | 'expiring'>('all');
   const [busyUser, setBusyUser] = useState<string | null>(null);
   const [customDaysMap, setCustomDaysMap] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState('');
@@ -210,6 +214,7 @@ export function AdminUsersPanel({ adminId }: { adminId: string }) {
       u.subscription_status === 'active' &&
       (!u.subscription_expires_at || new Date(u.subscription_expires_at).getTime() > Date.now())
   );
+  const winnersUsers = nonAdminUsers.filter((u) => (u.winning_tickets ?? 0) > 0);
   const expiringUsers = activeUsers.filter((u) => {
     if (!u.subscription_expires_at) return false;
     const days = Math.ceil(
@@ -234,6 +239,7 @@ export function AdminUsersPanel({ adminId }: { adminId: string }) {
       (!u.subscription_expires_at || new Date(u.subscription_expires_at).getTime() > Date.now());
 
     if (statusFilter === 'active') return isAct;
+    if (statusFilter === 'winners') return (u.winning_tickets ?? 0) > 0;
     if (statusFilter === 'free') return !isAct;
     if (statusFilter === 'expiring') {
       if (!isAct || !u.subscription_expires_at) return false;
@@ -280,7 +286,6 @@ export function AdminUsersPanel({ adminId }: { adminId: string }) {
 
       {expanded && (
         <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-          {/* RESUMO FINANCEIRO E CONTAS */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.35rem', textAlign: 'center' }}>
             <div style={{ padding: '0.45rem 0.25rem', borderRadius: '0.45rem', backgroundColor: '#09060d', border: '1px solid #2e1538' }}>
               <span style={{ display: 'block', fontSize: '0.62rem', color: '#a1a1aa' }}>Contas</span>
@@ -291,8 +296,8 @@ export function AdminUsersPanel({ adminId }: { adminId: string }) {
               <strong style={{ color: '#4ade80', fontSize: '0.82rem' }}>{activeUsers.length}</strong>
             </div>
             <div style={{ padding: '0.45rem 0.25rem', borderRadius: '0.45rem', backgroundColor: '#09060d', border: '1px solid #2e1538' }}>
-              <span style={{ display: 'block', fontSize: '0.62rem', color: '#a1a1aa' }}>Venc. ≤5d</span>
-              <strong style={{ color: '#fbbf24', fontSize: '0.82rem' }}>{expiringUsers.length}</strong>
+              <span style={{ display: 'block', fontSize: '0.62rem', color: '#a1a1aa' }}>Premiados</span>
+              <strong style={{ color: '#fbbf24', fontSize: '0.82rem' }}>{winnersUsers.length}</strong>
             </div>
             <div style={{ padding: '0.45rem 0.25rem', borderRadius: '0.45rem', backgroundColor: '#09060d', border: '1px solid #2e1538' }}>
               <span style={{ display: 'block', fontSize: '0.62rem', color: '#a1a1aa' }}>Receita Ativa</span>
@@ -300,7 +305,6 @@ export function AdminUsersPanel({ adminId }: { adminId: string }) {
             </div>
           </div>
 
-          {/* ABAS INTERNAS DO PAINEL ADM */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', backgroundColor: '#09060d', padding: '0.28rem', borderRadius: '0.55rem', border: '1px solid #3b1747' }}>
             <button
               type="button"
@@ -335,17 +339,18 @@ export function AdminUsersPanel({ adminId }: { adminId: string }) {
               ⚙️ Sistema & Alertas
             </button>
           </div>
-
           {feedback && (
             <div style={{ padding: '0.5rem 0.65rem', borderRadius: '0.45rem', backgroundColor: feedback.startsWith('❌') ? '#450a0a' : '#14532d', color: feedback.startsWith('❌') ? '#fca5a5' : '#86efac', fontSize: '0.73rem', fontWeight: 700 }}>
               {feedback}
             </div>
           )}
+
           {adminTab === 'system' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               <div style={{ padding: '0.65rem', borderRadius: '0.55rem', backgroundColor: '#09060d', border: '1px solid #2e1538', display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.74rem', color: '#e4e4e7' }}>
-                <strong style={{ color: '#f0abfc' }}>📊 Telemetria do Banco & Sorteios:</strong>
+                <strong style={{ color: '#f0abfc' }}>📊 Telemetria do Banco & Premiações:</strong>
                 <div>🎟️ Total de bilhetes salvos na banca: <strong>{systemStats?.totalTicketsSystem ?? 0}</strong> (🟣 {systemStats?.totalLfTickets ?? 0} LF • 🟠 {systemStats?.totalLmTickets ?? 0} LM)</div>
+                <div>🏆 Bilhetes premiados no app: <strong>{systemStats?.totalWinningTicketsSystem ?? 0}</strong> • Total ganho: <strong style={{ color: '#4ade80' }}>{formatBRL(systemStats?.totalPrizeWonSystem ?? 0)}</strong></div>
                 <div>🟣 Último concurso Lotofácil: <strong>#{systemStats?.latestLfContest || '—'}</strong> ({systemStats?.latestLfDate || '—'})</div>
                 <div>🟠 Último concurso Lotomania: <strong>#{systemStats?.latestLmContest || '—'}</strong> ({systemStats?.latestLmDate || '—'})</div>
                 <div>💳 Mercado Pago Token: <strong>{systemStats?.mpConfigured ? '✅ Configurado' : '⚠️ Ausente'}</strong></div>
@@ -397,6 +402,7 @@ export function AdminUsersPanel({ adminId }: { adminId: string }) {
                   [
                     { id: 'all', label: `Todos (${nonAdminUsers.length})` },
                     { id: 'active', label: `Ativos (${activeUsers.length})` },
+                    { id: 'winners', label: `🏆 Premiados (${winnersUsers.length})` },
                     { id: 'free', label: `Gratuitos (${nonAdminUsers.length - activeUsers.length})` },
                     { id: 'expiring', label: `Venc. ≤5d (${expiringUsers.length})` },
                   ] as const
@@ -506,16 +512,29 @@ export function AdminUsersPanel({ adminId }: { adminId: string }) {
                         </span>
                       </div>
 
-                      <div style={{ fontSize: '0.66rem', color: '#a1a1aa', display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                      <div style={{ fontSize: '0.66rem', color: '#a1a1aa', display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
                         <span>📅 Cad: {fmtDateShort(u.created_at)}</span>
                         <span>🔑 Login: {fmtDateShort(u.last_sign_in_at)}</span>
                         <span>🎟️ Jogos: {u.tickets_total ?? 0}</span>
+                        {(u.winning_tickets ?? 0) > 0 && (
+                          <span
+                            style={{
+                              padding: '0.1rem 0.42rem',
+                              borderRadius: '0.3rem',
+                              backgroundColor: '#14532d',
+                              border: '1px solid #16a34a',
+                              color: '#86efac',
+                              fontWeight: 800,
+                            }}
+                          >
+                            🏆 {u.winning_tickets} premiado(s) • {formatBRL(u.total_prize_won ?? 0)}
+                          </span>
+                        )}
                         {isActive && u.subscription_expires_at && (
                           <span>⏳ Vence: {fmtDateShort(u.subscription_expires_at)}</span>
                         )}
                       </div>
 
-                      {/* ATALHOS DE PLANOS ATUAIS */}
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.28rem' }}>
                         {PAID_SUBSCRIPTION_PLANS.map((p) => (
                           <button
@@ -539,7 +558,6 @@ export function AdminUsersPanel({ adminId }: { adminId: string }) {
                         ))}
                       </div>
 
-                      {/* ADICIONAR OU REMOVER DIAS LIVRE + ALTERAR NÍVEL + SUSPENDER */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap', paddingTop: '0.2rem', borderTop: '1px solid #1e1b2e' }}>
                         <input
                           type="number"

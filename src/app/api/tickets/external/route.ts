@@ -175,39 +175,83 @@ export async function POST(request: Request) {
       );
     }
 
-    let { data: activeCycle } = await supabase
+        const { data: activeCyclesList } = await supabase
       .from('user_cycles')
-      .select('id')
+      .select('id, target_contests, start_contest, cycle_number')
       .eq('user_id', userId)
       .eq('status', 'active')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
+      .order('created_at', { ascending: false });
+
+    let activeCycle =
+      (activeCyclesList || []).find((c) =>
+        isLotomania ? Number(c.start_contest) === -2 : Number(c.start_contest ?? 0) !== -2
+      ) || null;
+
+    let inheritedGoal = cycleTargetContests;
+
+    if (activeCycle) {
+      const { data: curCycleTickets } = await supabase
+        .from('generated_tickets')
+        .select('target_contest, numbers, cost, bet_cost, prize_won')
+        .eq('cycle_id', activeCycle.id);
+
+      const curContests = new Set<number>();
+      let curInv = 0;
+      let curWon = 0;
+      for (const ct of curCycleTickets || []) {
+        const isLmRow = Array.isArray(ct.numbers) && ct.numbers.length === 50;
+        const unit = isLmRow
+          ? 3.0
+          : (TICKET_SIZE_METRICS[Array.isArray(ct.numbers) ? ct.numbers.length : 15]?.combos ?? 1) * 3.5;
+        curInv += unit;
+        curWon += Number(ct.prize_won ?? 0);
+        if (ct.target_contest) curContests.add(Number(ct.target_contest));
+      }
+
+      const goalLimit = Number(activeCycle.target_contests || cycleTargetContests);
+      if (curContests.size >= goalLimit && !curContests.has(targetContest)) {
+        await supabase
+          .from('user_cycles')
+          .update({
+            contests_played: curContests.size,
+            total_invested: Number(curInv.toFixed(2)),
+            total_won: Number(curWon.toFixed(2)),
+            status: 'completed',
+          })
+          .eq('id', activeCycle.id);
+
+        inheritedGoal = goalLimit;
+        activeCycle = null;
+      }
+    }
 
     if (!activeCycle) {
-      const { data: lastCycle } = await supabase
+      const { data: allModCycles } = await supabase
         .from('user_cycles')
-        .select('cycle_number')
+        .select('cycle_number, start_contest')
         .eq('user_id', userId)
-        .order('cycle_number', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+        .order('cycle_number', { ascending: false });
 
-      const nextCycleNum = (lastCycle?.cycle_number || 0) + 1;
+      const sameModCycles = (allModCycles || []).filter((c) =>
+        isLotomania ? Number(c.start_contest) === -2 : Number(c.start_contest ?? 0) !== -2
+      );
+      const nextCycleNum = (sameModCycles.at(0)?.cycle_number || 0) + 1;
+
       const { data: createdCycle, error: cycleErr } = await supabase
         .from('user_cycles')
         .insert({
           user_id: userId,
           cycle_number: nextCycleNum,
-          start_contest: targetContest,
-          target_contests: cycleTargetContests,
+          start_contest: isLotomania ? -2 : targetContest,
+          target_contests: inheritedGoal,
           contests_played: 0,
           total_invested: 0,
           total_won: 0,
           status: 'active',
         })
-        .select('id')
+        .select('id, target_contests, start_contest, cycle_number')
         .single();
+
 
       if (cycleErr) {
         return NextResponse.json(

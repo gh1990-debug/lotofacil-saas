@@ -179,7 +179,7 @@ export function AuthScreen({ onPendingCheckout }: AuthScreenProps) {
               LOTO ENGINE
             </h1>
             <span style={{ display: 'block', textAlign: 'right', fontSize: '0.62rem', color: '#c084fc', fontWeight: 700, marginTop: '-3px' }}>
-              ${APP_VERSION}
+              {APP_VERSION}
             </span>
           </div>
           <p style={{ fontSize: '0.8rem', color: '#a1a1aa', margin: '0.35rem 0 0 0' }}>

@@ -1,5 +1,7 @@
 'use client';
 
+import { CENTRAL_CROSS_SET, getTopologyMetrics } from '@/lib/lotofacil-engine/core';
+
 interface TicketCardProps {
   index: number;
   ticket: number[];
@@ -23,6 +25,7 @@ export function TicketCard({
   const oddCount = ticket.filter((n) => n % 2 !== 0).length;
   const evenCount = ticket.length - oddCount;
   const sum = ticket.reduce((acc, n) => acc + n, 0);
+  const topo = getTopologyMetrics(ticket);
 
   return (
     <div
@@ -33,7 +36,7 @@ export function TicketCard({
         border: isMirrorCard ? '1.5px solid #0284c7' : '1px solid #3b1747',
         display: 'flex',
         flexDirection: 'column',
-        gap: '0.55rem',
+        gap: '0.52rem',
       }}
     >
       <div
@@ -92,12 +95,46 @@ export function TicketCard({
         </div>
       </div>
 
+      {/* Raio-X Topológico v6.0 (4 Cantos 2x2 • Cruz Central • Diagonais) */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '0.35rem',
+          padding: '0.28rem 0.55rem',
+          borderRadius: '0.42rem',
+          backgroundColor: '#09060d',
+          border: '1px solid #2e1538',
+          fontSize: '0.64rem',
+          color: '#d8b4fe',
+          fontWeight: 700,
+        }}
+      >
+        <span>
+          📐 Cantos 2×2: <strong style={{ color: '#f0abfc' }}>{topo.corners.join('-')}</strong>
+        </span>
+        <span>
+          ✚ Cruz: <strong style={{ color: '#fde047' }}>{topo.crossCount}</strong> • ╲╱ Diag:{' '}
+          <strong style={{ color: '#38bdf8' }}>{topo.diagCount}</strong>
+        </span>
+      </div>
+
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.32rem' }}>
         {ticket.map((num) => {
           const isFixed = fixedSet.has(num);
+          const isCross = CENTRAL_CROSS_SET.has(num);
           return (
             <span
               key={num}
+              title={
+                isFixed
+                  ? 'Dezena Fixa / Âncora'
+                  : isCross
+                  ? 'Eixo Cruz Central'
+                  : 'Canto 2×2'
+              }
               style={{
                 width: '2rem',
                 height: '2rem',
@@ -108,7 +145,11 @@ export function TicketCard({
                 fontSize: '0.78rem',
                 fontWeight: 800,
                 backgroundColor: isFixed ? '#930089' : '#1e1b4b',
-                border: isFixed ? '1.5px solid #f0abfc' : '1px solid #4c1d95',
+                border: isFixed
+                  ? '1.5px solid #f0abfc'
+                  : isCross
+                  ? '1.5px solid #eab308'
+                  : '1px solid #4c1d95',
                 color: '#fff',
               }}
             >

@@ -393,7 +393,7 @@ export function runElasticEngineV5(
             ? [...b3, ...extraBorderVars]
             : [...b2, ...extraBorderVars];
 
-        const baseVars = includedBlocks.flat();
+                const baseVars = includedBlocks.flat();
         if (cyclePass === 0 && batchNumber === 1 && blockedKeys.size === 0 && attempt <= 350) {
           chosenVars = [...baseVars];
         } else {
@@ -404,13 +404,18 @@ export function runElasticEngineV5(
             .sort(() => rng() - 0.5)
             .slice(0, swapCount);
 
-               chosenVars = buildBridgeVars(
-       bridgeIdx,
-       rng,
-       maxChainAllowed,
-       attempt <= 3500
-     );
+          chosenVars = baseVars.filter((n) => !toDrop.has(n)).concat(toAdd);
+        }
+      } else {
+        const bridgeIdx = slot - cascataCount;
+        chosenVars = buildBridgeVars(
+          bridgeIdx,
+          rng,
+          maxChainAllowed,
+          attempt <= 3500
+        );
       }
+
 
       if (chosenVars.length > varsNeeded) {
         chosenVars = chosenVars

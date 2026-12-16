@@ -459,7 +459,7 @@ export function LedgerTab({
               </span>
             ) : (
               <div style={{ maxHeight: '220px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                {filteredClosedCycles.map((c) => {
+                          {filteredClosedCycles.map((c) => {
                   const cInv = Number(c.total_invested || 0);
                   const cWon = Number(c.total_won || 0);
                   const cNet = cWon - cInv;
@@ -472,12 +472,54 @@ export function LedgerTab({
                         backgroundColor: '#120d18',
                         border: '1px solid #3b1747',
                         fontSize: '0.72rem',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'flex-start',
+                        gap: '0.45rem',
                       }}
                     >
-                      <strong style={{ color: isLmTab ? '#c2410c' : '#6b21a8' }}>🏁 Ciclo #{c.cycle_number}</strong> • Inv: {formatBRL(cInv)} | Prêm: {formatBRL(cWon)} | Saldo: {formatBRL(cNet)}
+                      <div>
+                        <strong style={{ color: isLmTab ? '#c2410c' : '#6b21a8' }}>🏁 Ciclo #{c.cycle_number}</strong> • Inv: {formatBRL(cInv)} | Prêm: {formatBRL(cWon)} | Saldo: {formatBRL(cNet)}
+                      </div>
+                      {onDeleteClosedCycle && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0 }}>
+                          {confirmDeleteCycleId === c.id ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={updatingCycle}
+                                onClick={async () => {
+                                  await onDeleteClosedCycle(c.id);
+                                  setConfirmDeleteCycleId(null);
+                                }}
+                                style={{ padding: '0.16rem 0.38rem', borderRadius: '0.28rem', border: 'none', backgroundColor: '#dc2626', color: '#fff', fontSize: '0.62rem', fontWeight: 800, cursor: 'pointer' }}
+                              >
+                                Confirmar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteCycleId(null)}
+                                style={{ padding: '0.16rem 0.32rem', borderRadius: '0.28rem', border: '1px solid #d4d4d8', backgroundColor: '#fff', color: '#52525b', fontSize: '0.62rem', fontWeight: 700, cursor: 'pointer' }}
+                              >
+                                Não
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              title="Excluir relatório deste ciclo salvo"
+                              onClick={() => setConfirmDeleteCycleId(c.id)}
+                              style={{ padding: '0.14rem 0.38rem', borderRadius: '0.28rem', border: '1px solid #fca5a5', backgroundColor: '#fef2f2', color: '#b91c1c', fontSize: '0.64rem', fontWeight: 800, cursor: 'pointer' }}
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
+
               </div>
             )}
           </div>

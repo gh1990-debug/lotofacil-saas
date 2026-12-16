@@ -238,7 +238,7 @@ export function runElasticEngineV5(
   const b4Rotatable2 = b4.slice(2, 4);
 
   // Divisão Áurea do Lote: ~61.8% Núcleo Top-12 / ~38.2% Cauda de Cobertura & Anomalias
-  const goldenCoreCount = k >= 4 ? Math.max(2, Math.round(k * 0.618)) : k;
+  const goldenCoreCount = k >= 4 ? Math.ceil(k * 0.7) : k;
   const ponteCount = k - goldenCoreCount;
   const cascataCount = goldenCoreCount;
 
@@ -404,16 +404,12 @@ export function runElasticEngineV5(
             .sort(() => rng() - 0.5)
             .slice(0, swapCount);
 
-          chosenVars = baseVars.filter((n) => !toDrop.has(n)).concat(toAdd);
-        }
-      } else {
-        const bridgeIdx = slot - cascataCount;
-        chosenVars = buildBridgeVars(
-          bridgeIdx,
-          rng,
-          maxChainAllowed,
-          attempt <= 1500
-        );
+               chosenVars = buildBridgeVars(
+       bridgeIdx,
+       rng,
+       maxChainAllowed,
+       attempt <= 3500
+     );
       }
 
       if (chosenVars.length > varsNeeded) {

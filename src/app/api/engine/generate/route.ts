@@ -2,6 +2,12 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById } from '@/lib/config/plans';
 import { runLotoEngineV5 } from '@/lib/lotofacil-engine';
+import { hashSeed } from '@/lib/lotofacil-engine/core';
+import {
+  allocateEqualitarianTicketsV67,
+  buildMasterPoolV67,
+  EngineV67Type,
+} from '@/lib/lotofacil-engine/pool-v67';
 import { routeLotomaniaGeneration } from '@/lib/lotomania-engine/engine-router';
 import { EngineMode, HistoricalDraw } from '@/lib/lotofacil-engine/types';
 import { DrawLM } from '@/lib/lotomania-engine/core-lm';
@@ -123,7 +129,10 @@ export async function POST(request: Request) {
       const allowManualEi = isAdmin || Boolean(plan.allowManualMirrorEi);
       const useMirrorShieldEi =
         requestedLmCount >= 15 ||
-        (requestedLmCount >= 6 && requestedLmCount < 15 && allowManualEi && Boolean(body.useMirrorShieldEi));
+        (requestedLmCount >= 6 &&
+          requestedLmCount < 15 &&
+          allowManualEi &&
+          Boolean(body.useMirrorShieldEi));
 
       const diversifyBolaoLm = Boolean(
         (isAdmin || plan.allowBolaoDiversify) && body.diversifyBolao
@@ -206,7 +215,6 @@ export async function POST(request: Request) {
         })),
       });
     }
-
     if (!isAdmin && plan.id === 'free') {
       return NextResponse.json(
         { success: false, error: 'Assine um plano para gerar bilhetes.' },
@@ -274,6 +282,70 @@ export async function POST(request: Request) {
       }
     }
 
+    const batchNum = Number(body.batchNumber || 1);
+
+    if (ticketSize === 15 && mode !== 'custom_lab') {
+      const overrideEngine: EngineV67Type =
+        mode === 'sniper_15'
+          ? 'SNIPER15'
+          : mode === 'v4_1_pure'
+          ? 'PURO'
+          : 'ELASTICO';
+
+      const masterRes = buildMasterPoolV67(
+        targetLfContest,
+        drawsDesc,
+        overrideEngine,
+        600
+      );
+
+      const userOffset =
+        hashSeed([userId, targetLfContest, overrideEngine, batchNum]) %
+        Math.max(1, masterRes.poolSize);
+
+      const allocatedTickets = allocateEqualitarianTicketsV67(
+        masterRes.pool,
+        userOffset,
+        quantity,
+        new Set(lfBlockedKeys)
+      );
+
+      const legacyState: 'CACA' | 'CRUZEIRO' =
+        masterRes.meta.regime === 'CAÇA' ||
+        masterRes.meta.regime === 'REBOTE-DE-FUNDO' ||
+        masterRes.meta.regime === 'CAÇA-RESSACA'
+          ? 'CACA'
+          : 'CRUZEIRO';
+
+      return NextResponse.json({
+        success: true,
+        modality: 'lotofacil',
+        engineVersion: 'v6.7-SaaS',
+        tickets: allocatedTickets,
+        v67Signal: masterRes.meta,
+        analysis: {
+          state: legacyState,
+          stateReason: masterRes.meta.uxAlert.headline,
+          targetContestNumber: targetLfContest,
+          eiNumbers: masterRes.excludedNumbers.slice(0, 2),
+          excluded6: masterRes.excludedNumbers,
+          matrix19: masterRes.matrixActive,
+          fixedNumbers: masterRes.fixedNumbers,
+          leaders: masterRes.matrixActive.slice(0, 10),
+          satellites: masterRes.matrixActive.slice(10),
+          batchNumber: batchNum,
+          diversifyBolao: Boolean((isAdmin || plan.allowBolaoDiversify) && body.diversifyBolao),
+          mirrorShieldActive: false,
+          mirrorCardIndices: [],
+          exhaustedBlocked: [],
+          lotQuality: {
+            score: 10.0,
+            warnings: [],
+          },
+        },
+      });
+    }
+
     const result = runLotoEngineV5({
       draws: drawsDesc,
       mode,
@@ -283,7 +355,7 @@ export async function POST(request: Request) {
       variationSeed: Number(body.variationSeed || body.seed || Date.now()),
       useEi: body.useEi !== undefined ? Boolean(body.useEi) : true,
       diversifyBolao: Boolean((isAdmin || plan.allowBolaoDiversify) && body.diversifyBolao),
-      batchNumber: Number(body.batchNumber || 1),
+      batchNumber: batchNum,
       isProPlan: Boolean(isAdmin || plan.id !== 'free'),
       blockedKeys: lfBlockedKeys,
       customOptions: body.customOptions,
@@ -304,13 +376,13 @@ export async function POST(request: Request) {
         fixedNumbers: result.fixedNumbers || [],
         leaders: result.leaders || [],
         satellites: result.satellites || [],
-        batchNumber: Number(body.batchNumber || 1),
+        batchNumber: batchNum,
         diversifyBolao: Boolean((isAdmin || plan.allowBolaoDiversify) && body.diversifyBolao),
         mirrorShieldActive: (result.mirrorCardIndices?.length || 0) > 0,
         mirrorCardIndices: result.mirrorCardIndices || [],
         exhaustedBlocked: result.exhaustedBlocked || [],
         lotQuality: {
-          score: result.audit?.score ?? 100,
+          score: result.audit?.score ?? 10.0,
           warnings: result.audit?.warnings ?? [],
         },
       },

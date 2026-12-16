@@ -77,7 +77,7 @@ export async function GET(request: Request) {
 
     if (drawsError) throw new Error(drawsError.message);
 
-        let activeCycle = null;
+    let activeCycle = null;
     let activeCycleLf = null;
     let activeCycleLm = null;
     let closedCycles: unknown[] = [];
@@ -152,7 +152,6 @@ export async function GET(request: Request) {
       closedCycles = pastCycles || [];
     }
 
-
     const drawnNumbersMap: Record<number, number[]> = {};
     for (const d of draws || []) {
       drawnNumbersMap[d.contest_number] = d.numbers;
@@ -169,7 +168,6 @@ export async function GET(request: Request) {
       lotomaniaDrawnMap[ld.contest_number] = ld.numbers;
     }
 
-    // Auto-confere bilhetes pendentes da Lotomania caso o resultado oficial já esteja cadastrado
     if (Array.isArray(recentTickets) && recentTickets.length > 0) {
       for (const item of recentTickets as Array<{
         id: string;
@@ -202,7 +200,7 @@ export async function GET(request: Request) {
       summary: auditSummary,
     } = buildHistoricalAuditReports(draws || [], 15);
 
-        return NextResponse.json({
+    return NextResponse.json({
       success: true,
       profile,
       settings: settings || { paywall_enabled: false },
@@ -212,7 +210,6 @@ export async function GET(request: Request) {
       activeCycleLm: activeCycleLm || null,
       closedCycles,
       recentTickets,
-
       drawnNumbersMap,
       lotomaniaDrawnMap,
       matrixByContest,
@@ -250,6 +247,7 @@ export async function POST(request: Request) {
       userId &&
       [
         'close_cycle',
+        'delete_closed_cycle',
         'update_target',
         'update_goal',
         'delete_ticket',
@@ -277,7 +275,23 @@ export async function POST(request: Request) {
       if (error) throw new Error(error.message);
     }
 
-        if ((body.action === 'update_target' || body.action === 'update_goal') && body.targetContests) {
+    if (body.action === 'delete_closed_cycle' && userId && body.cycleId) {
+      await supabase
+        .from('generated_tickets')
+        .delete()
+        .eq('user_id', userId)
+        .eq('cycle_id', body.cycleId);
+
+      const { error } = await supabase
+        .from('user_cycles')
+        .delete()
+        .eq('user_id', userId)
+        .eq('id', body.cycleId)
+        .neq('status', 'active');
+      if (error) throw new Error(error.message);
+    }
+
+    if ((body.action === 'update_target' || body.action === 'update_goal') && body.targetContests) {
       const nextTarget = Math.min(200, Math.max(1, Number(body.targetContests)));
       const isLmModality = body.modality === 'lotomania';
 
@@ -312,7 +326,6 @@ export async function POST(request: Request) {
         if (error) throw new Error(error.message);
       }
     }
-
 
     if (body.action === 'delete_ticket' && body.ticketId) {
       const { data: ticket } = await supabase
@@ -360,6 +373,7 @@ export async function POST(request: Request) {
         }
       }
     }
+
     if (body.action === 'add_external_ticket') {
       if (!userId) throw new Error('Usuário não identificado.');
       const targetContest = Number(body.targetContest);

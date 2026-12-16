@@ -27,7 +27,6 @@ import {
   TICKET_SIZE_METRICS,
 } from '@/lib/config/plans';
 import {
-  import {
   
   buildGenerationAdvice,
   detectRegime5,

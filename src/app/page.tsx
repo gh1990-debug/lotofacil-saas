@@ -852,9 +852,10 @@ export default function LotoEngineApp() {
                   fontWeight: 900,
                   cursor: 'pointer',
                 }}
-              >
-                🟣 LOTOFÁCIL (v5.9)
+                 >
+                {`🟣 LOTOFÁCIL (${APP_VERSION})`}
               </button>
+
               <button
                 type="button"
                 onClick={() => setSelectedModality('lotomania')}
@@ -976,9 +977,10 @@ export default function LotoEngineApp() {
                     }}
                   >
                     <div>
-                      <span style={{ display: 'block', fontSize: '0.66rem', color: '#a1a1aa', fontWeight: 700 }}>
-                        🌡️ CENÁRIO TÉRMICO ATUAL (LOTO ENGINE v5.9)
+                                 <span style={{ display: 'block', fontSize: '0.66rem', color: '#a1a1aa', fontWeight: 700 }}>
+                        {`🌡️ CENÁRIO TÉRMICO ATUAL (LOTO ENGINE ${APP_VERSION})`}
                       </span>
+
                       <strong style={{ fontSize: '0.88rem', color: '#f0abfc' }}>
                         {liveAdvice.badgeLabel}
                       </strong>
@@ -1182,7 +1184,8 @@ export default function LotoEngineApp() {
               )}
 
               <button type="button" onClick={handleGenerate} disabled={generating || draws.length === 0} className={generating || draws.length === 0 ? undefined : upcomingEngineState === 'CACA' ? 'btn-aura-caca' : 'btn-aura-cruzeiro'} style={{ width: 'auto', minWidth: '235px', maxWidth: '92%', padding: '0.58rem 1.35rem', borderRadius: '999px', border: 'none', borderBottom: generating || draws.length === 0 ? '4px solid #27272a' : upcomingEngineState === 'CACA' ? '4px solid #78350f' : '4px solid #0c4a6e', background: generating || draws.length === 0 ? '#52525b' : undefined, color: '#ffffff', fontSize: '0.86rem', fontWeight: 900, letterSpacing: '0.02em', cursor: generating || draws.length === 0 ? 'not-allowed' : 'pointer' }}>
-                {generating ? '⚙️ Processando Motor v5.9...' : draws.length === 0 ? '⚠️ Aguardando sorteios' : isFreePlan ? '🔓 Liberar Geração (Ver Planos)' : `🚀 Gerar Bilhetes (${ticketCount}x • ${ticketSize} dez.)`}
+                          {generating ? `⚙️ Processando Motor ${APP_VERSION}...` : draws.length === 0 ? '⚠️ Aguardando sorteios' : isFreePlan ? '🔓 Liberar Geração (Ver Planos)' : `🚀 Gerar Bilhetes (${ticketCount}x • ${ticketSize} dez.)`}
+
               </button>
             </div>
 
@@ -1193,16 +1196,16 @@ export default function LotoEngineApp() {
                 <input type="text" inputMode="numeric" disabled={isFreePlan} value={ticketCountText} onChange={(e) => { const digits = e.target.value.replace(/\D/g, ''); setTicketCountText(digits); if (digits !== '') setTicketCount(Math.max(1, Math.min(maxPerClick, Number(digits)))); }} onBlur={() => { const valid = Math.max(1, Math.min(maxPerClick, Number(ticketCountText) || 1)); setTicketCount(valid); setTicketCountText(String(valid)); }} style={{ width: '3.8rem', padding: '0.32rem', borderRadius: '0.4rem', border: '1.5px solid #930089', backgroundColor: '#ffffff', color: '#581c87', textAlign: 'center', fontSize: '0.86rem', fontWeight: 800 }} />
               </div>
 
-                          {isMirrorOptionalRange && (
-                   <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '0.5rem', borderTop: '1px solid #2e1538', fontSize: '0.78rem', cursor: canDiversifyBolao ? 'pointer' : 'not-allowed', opacity: canDiversifyBolao ? 1 : 0.72 }}>
-                <div>
-                  <strong style={{ color: '#f0abfc', display: 'block' }}>{canDiversifyBolao ? '🛡️ Diversificar Lotes Múltiplos (Bolão)' : '🔒 Diversificar Lotes Múltiplos (Trimestral+)'}</strong>
-                  <span style={{ color: '#a1a1aa', fontSize: '0.68rem' }}>Mantém as térmicas principais e rotaciona fixas de borda a partir do 2º lote no mesmo concurso.</span>
-                </div>
-                <input type="checkbox" checked={canDiversifyBolao && diversifyBolao} onChange={(e) => { if (!canDiversifyBolao) { setShowPlanModal(true); return; } setDiversifyBolao(e.target.checked); }} style={{ width: '1.15rem', height: '1.15rem', accentColor: '#930089', flexShrink: 0, marginLeft: '0.5rem' }} />
-              </label>
-
+                         {isMirrorOptionalRange && (
+                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '0.5rem', borderTop: '1px solid #2e1538', fontSize: '0.78rem', cursor: manualMirrorUnlocked ? 'pointer' : 'not-allowed', opacity: manualMirrorUnlocked ? 1 : 0.72 }}>
+                  <div>
+                    <strong style={{ color: '#38bdf8', display: 'block' }}>{manualMirrorUnlocked ? '🪞 Manobra de Defesa: Escudo Espelho Invertido (ei)' : '🔒 Escudo Espelho Invertido (Trimestral+)'}</strong>
+                    <span style={{ color: '#a1a1aa', fontSize: '0.68rem' }}>Injeta as 2 melhores dezenas da borda de exclusão na cauda contra zebras.</span>
+                  </div>
+                  <input type="checkbox" checked={manualMirrorUnlocked && useMirrorShield} onChange={(e) => { if (!manualMirrorUnlocked) { setShowPlanModal(true); return; } setUseMirrorShield(e.target.checked); }} style={{ width: '1.15rem', height: '1.15rem', accentColor: '#0284c7', flexShrink: 0, marginLeft: '0.5rem' }} />
+                </label>
               )}
+
 
 
               {isMirrorAutoRange && (

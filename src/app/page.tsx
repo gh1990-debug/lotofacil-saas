@@ -1322,13 +1322,14 @@ export default function LotoEngineApp() {
                     <div><strong style={{ color: '#94a3b8' }}>{currentResult.analysis.satellites.length} Satélites: </strong>{currentResult.analysis.satellites.map(pad2).join(' - ')}</div>
                   )}
                                    <div><strong style={{ color: '#f87171' }}>Excluídas ({currentResult.analysis.excluded6.length}): </strong>{currentResult.analysis.excluded6.map(pad2).join(' - ')}</div>
-                  {currentResult.analysis.anomalySummary && (
+                           {currentResult.analysis.anomalySummary && (
                     <div style={{ paddingTop: '0.35rem', borderTop: '1px solid #3b1747', fontSize: '0.72rem', color: '#e9d5ff' }}>
-                      <strong>🧬 Assinatura v5.9: </strong>
+                      <strong>{`🧬 Assinatura ${APP_VERSION}: `}</strong>
                       {currentResult.analysis.anomalySummary.exclusionPattern} •{' '}
                       {currentResult.analysis.anomalySummary.ticketBlocks.join(' | ')}
                     </div>
                   )}
+
                   {currentResult.analysis.lotQuality && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem', paddingTop: '0.4rem', borderTop: '1px solid #3b1747', fontSize: '0.72rem' }}>
                       <strong style={{ color: currentResult.analysis.lotQuality.score === 10.0 ? '#4ade80' : '#fbbf24' }}>
@@ -1408,11 +1409,15 @@ export default function LotoEngineApp() {
                 targetContests: goalVal ?? cycleGoalInput,
               })
             }
-            onDeleteTicket={(tid) => handleDashboardAction({ action: 'delete_ticket', ticketId: tid })}
+                     onDeleteTicket={(tid) => handleDashboardAction({ action: 'delete_ticket', ticketId: tid })}
             onDeleteContestTickets={(cNum, cId) =>
               handleDashboardAction({ action: 'delete_contest_tickets', targetContest: cNum, cycleId: cId })
             }
+            onDeleteClosedCycle={(cId) =>
+              handleDashboardAction({ action: 'delete_closed_cycle', cycleId: cId })
+            }
           />
+
         )}
 
 

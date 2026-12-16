@@ -3,7 +3,8 @@ import {
   CENTRAL_CROSS_SET,
   CORNER_SETS,
   createMulberry32,
-  DIAGONALS_SET,
+  DIAGONAL_D1_SET,
+  DIAGONAL_D2_SET,
   FIBONACCI_SPIRAL_SET,
   FRAME_SET,
   getCol,
@@ -103,7 +104,6 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
   f15Counts.sort((a, b) => b - a);
   const f15Top5 = f15Counts.slice(0, 5).reduce((acc, v) => acc + v, 0);
 
-  // 1. CAÇA-RESSACA -> Sempre ELÁSTICO v6.7
   if (
     lastRep >= 11 ||
     avgRep2 >= 10.5 ||
@@ -126,7 +126,6 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
     };
   }
 
-  // 2. REBOTE-DE-FUNDO -> SNIPER15 v6.7 (se f15Top5 >= 47)
   if ((lastRep <= 7 || (lastRep === 8 && avgRep2 <= 7.5)) && f15Top5 >= 47) {
     return {
       regime: 'REBOTE-DE-FUNDO',
@@ -145,7 +144,6 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
     };
   }
 
-  // 3. CAÇA PLENA -> SNIPER15 v6.7 (se sem anomalia e f15Top5 >= 47)
   if (avgRep2 >= 9.5 && lastRep <= 10 && !d0Anomaly && f15Top5 >= 47) {
     return {
       regime: 'CAÇA',
@@ -164,7 +162,6 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
     };
   }
 
-  // 4. CRUZEIRO-PROFUNDO -> ELÁSTICO v6.7 (se f15Top5 >= 48)
   if (avgRep2 <= 8.5 && lastRep >= 8 && f15Top5 >= 48) {
     return {
       regime: 'CRUZEIRO-PROFUNDO',
@@ -183,7 +180,6 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
     };
   }
 
-  // 5. CRUZEIRO-NEUTRO / BAIXA CONVICÇÃO -> PURO v6.7
   return {
     regime: 'CRUZEIRO-NEUTRO',
     engine: 'PURO',
@@ -283,7 +279,13 @@ export function scoreNumbersV67(
       score += cornerHitsLast[cIdx] === 0 ? 0.035 : 0.02;
     }
     if (FIBONACCI_SPIRAL_SET.has(num)) score += 0.014;
-    if (CENTRAL_CROSS_SET.has(num) || DIAGONALS_SET.has(num)) score += 0.01;
+    if (
+      CENTRAL_CROSS_SET.has(num) ||
+      DIAGONAL_D1_SET.has(num) ||
+      DIAGONAL_D2_SET.has(num)
+    ) {
+      score += 0.01;
+    }
     if (leaderImmune) score += 0.06;
     score += neighbors * 0.015;
 
@@ -338,7 +340,6 @@ export function validCardV67(
 
   const rows = Array.of(0, 0, 0, 0, 0);
   const cols = Array.of(0, 0, 0, 0, 0);
-
   for (const n of card) {
     rows[getRow(n)]++;
     cols[getCol(n)]++;
@@ -408,7 +409,6 @@ export function buildMasterPoolV67(
   let matrixActive: number[] = [];
   let fixedNumbers: number[] = [];
 
-  // Preparação de âncoras e blocos por engine
   let fA = rankedNums[0];
   let others: number[] = rankedNums.slice(1, 4);
   let b1: number[] = [];
@@ -514,7 +514,6 @@ export function buildMasterPoolV67(
     } else if (engine === 'ELASTICO') {
       const isBridge = attempts % 10 >= 7;
       if (isBridge && b4.length >= 4) {
-        // Ponte 3-3-3-3 com b4Pinned2 garantidas
         const p1 = weightedSampleWithoutReplacement(
           rng,
           b1,
@@ -570,7 +569,6 @@ export function buildMasterPoolV67(
     }
   }
 
-  // Embaralhamento determinístico para igualdade absoluta entre 1º e último cliente
   const rngShuffle = createMulberry32(hashSeed([contestNumber + 99991, engine, 'shuffle']));
   for (let i = poolList.length - 1; i > 0; i--) {
     const j = Math.floor(rngShuffle() * (i + 1));
@@ -600,7 +598,7 @@ export function allocateEqualitarianTicketsV67(
 ): number[][] {
   const total = masterPool.length;
   if (total === 0 || k <= 0) return [];
-  const primeStep = 61; // Co-primo de 600
+  const primeStep = 61;
   const selected: number[][] = [];
   const usedLocal = new Set<string>(blockedKeys);
 
@@ -609,7 +607,6 @@ export function allocateEqualitarianTicketsV67(
     const key = candidate.join('-');
     if (usedLocal.has(key)) continue;
 
-    // Garante diversidade entre bilhetes vizinhos (overlap <= 12)
     const candSet = new Set(candidate);
     const tooClose = selected.some(
       (prev) => prev.filter((n) => candSet.has(n)).length > 12

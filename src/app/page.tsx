@@ -27,9 +27,13 @@ import {
   TICKET_SIZE_METRICS,
 } from '@/lib/config/plans';
 import {
+  import {
+  
   buildGenerationAdvice,
   detectRegime5,
 } from '@/lib/lotofacil-engine/core';
+import { detectRegimeV67 } from '@/lib/lotofacil-engine/pool-v67';
+
 
 type GenerationMode = 'v4_1_elastic_full' | 'v4_1_pure' | 'custom_lab' | 'sniper_15';
 type ActiveTab = 'gerador' | 'caixa' | 'sorteios';
@@ -612,7 +616,7 @@ export default function LotoEngineApp() {
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: '0.35rem' }}>
             <h1 style={{ fontSize: '1.05rem', fontWeight: 900, margin: 0, color: '#e879f9' }}>LOTO ENGINE</h1>
-            <span style={{ fontSize: '0.58rem', color: '#c084fc', fontWeight: 700 }}>v6.0</span>
+                <span style={{ fontSize: '0.58rem', color: '#c084fc', fontWeight: 700 }}>{APP_VERSION}</span>
           </div>
           <span style={{ display: 'block', fontSize: '0.7rem', color: '#a1a1aa' }}>
             {latestDraw ? `Base: #${latestDraw.contest_number} • Alvo: #${nextContestNum}` : 'Aguardando sorteios'}

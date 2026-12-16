@@ -336,8 +336,9 @@ export function validCardV67(
     if (frame < 8 || frame > 11) return false;
   }
 
-  const rows =;
-  const cols =;
+  const rows = Array.of(0, 0, 0, 0, 0);
+  const cols = Array.of(0, 0, 0, 0, 0);
+
   for (const n of card) {
     rows[getRow(n)]++;
     cols[getCol(n)]++;

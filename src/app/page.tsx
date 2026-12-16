@@ -964,14 +964,14 @@ export default function LotoEngineApp() {
                   ? `Elástico ${APP_VERSION} (${liveSignalV67.recommendedTickets} bilhetes)`
                   : `Puro ${APP_VERSION} (Mín. ${liveSignalV67.optionalMinimal} bilhetes)`;
 
-              const signalTheme =
+                 const signalTheme =
                 sig === 'VERDE'
-                  ? { bg: '#14532d', border: '#22c55e', text: '#86efac', icon: '🟢' }
+                  ? { bg: '#14532d', border: '#16a34a', text: '#15803d', icon: '🟢' }
                   : sig === 'AMARELO'
-                  ? { bg: '#78350f', border: '#f59e0b', text: '#fde68a', icon: '🟡' }
+                  ? { bg: '#92400e', border: '#d97706', text: '#b45309', icon: '🟡' }
                   : sig === 'LARANJA'
-                  ? { bg: '#7c2d12', border: '#f97316', text: '#fed7aa', icon: '🟠' }
-                  : { bg: '#7f1d1d', border: '#ef4444', text: '#fca5a5', icon: '🔴' };
+                  ? { bg: '#9a3412', border: '#ea580c', text: '#c2410c', icon: '🟠' }
+                  : { bg: '#991b1b', border: '#dc2626', text: '#b91c1c', icon: '🔴' };
 
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
@@ -989,13 +989,14 @@ export default function LotoEngineApp() {
                     }}
                   >
                     <div>
-                      <span style={{ display: 'block', fontSize: '0.66rem', color: signalTheme.text, fontWeight: 800 }}>
+                      <span style={{ display: 'block', fontSize: '0.68rem', color: signalTheme.text, fontWeight: 900 }}>
                         {`${signalTheme.icon} ${liveSignalV67.uxAlert.badge} (${APP_VERSION})`}
                       </span>
-                      <strong style={{ fontSize: '0.88rem', color: '#ffffff' }}>
+                      <strong style={{ fontSize: '0.9rem', color: '#581c87', fontWeight: 900 }}>
                         {liveSignalV67.regime} • {liveSignalV67.uxAlert.headline}
                       </strong>
                     </div>
+
                     <span
                       style={{
                         padding: '0.22rem 0.55rem',

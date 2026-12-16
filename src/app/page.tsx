@@ -482,8 +482,9 @@ export default function LotoEngineApp() {
   if (authLoading) {
     return (
       <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#e879f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' }}>
-        Carregando LOTO ENGINE v5.9...
+        {`Carregando LOTO ENGINE ${APP_VERSION}...`}
       </div>
+
     );
   }
 

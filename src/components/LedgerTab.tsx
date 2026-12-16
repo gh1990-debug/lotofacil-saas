@@ -52,7 +52,9 @@ interface LedgerTabProps {
   ) => Promise<void>;
   onDeleteTicket: (ticketId: string) => Promise<void>;
   onDeleteContestTickets: (contestNum: number, cycleId?: string) => Promise<void>;
+  onDeleteClosedCycle?: (cycleId: string) => Promise<void>;
 }
+
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');

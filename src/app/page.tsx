@@ -992,9 +992,10 @@ export default function LotoEngineApp() {
                       <span style={{ display: 'block', fontSize: '0.68rem', color: signalTheme.text, fontWeight: 900 }}>
                         {`${signalTheme.icon} ${liveSignalV67.uxAlert.badge} (${APP_VERSION})`}
                       </span>
-                      <strong style={{ fontSize: '0.9rem', color: '#581c87', fontWeight: 900 }}>
-                        {liveSignalV67.regime} • {liveSignalV67.uxAlert.headline}
+                               <strong style={{ fontSize: '0.9rem', color: '#581c87', fontWeight: 900 }}>
+                        {liveSignalV67.uxAlert.headline}
                       </strong>
+
                     </div>
 
                     <span

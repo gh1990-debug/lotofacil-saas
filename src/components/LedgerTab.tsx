@@ -1039,6 +1039,7 @@ export function LedgerTab({
                       );
                       return (
                         <div
+                                   <div
                           key={sg.idKey}
                           style={{
                             borderRadius: '0.6rem',
@@ -1047,70 +1048,117 @@ export function LedgerTab({
                             overflow: 'hidden',
                           }}
                         >
-                          <button
-                            type="button"
-                            onClick={() => setExpandedSubGroupKey(isSubOpen ? null : sg.idKey)}
+                          <div
                             style={{
-                              width: '100%',
                               padding: '0.62rem 0.72rem',
-                              background: 'none',
-                              border: 'none',
-                              cursor: 'pointer',
                               display: 'flex',
                               justifyContent: 'space-between',
                               alignItems: 'center',
                               gap: '0.4rem',
-                              textAlign: 'left',
                             }}
                           >
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.24rem', flex: 1 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                                <span
-                                  style={{
-                                    padding: '0.16rem 0.5rem',
-                                    borderRadius: '999px',
-                                    backgroundColor: modeInfo.bg,
-                                    color: modeInfo.color,
-                                    border: '1px solid #7e22ce',
-                                    fontSize: '0.7rem',
-                                    fontWeight: 800,
-                                  }}
-                                >
-                                  Grupo #{sgIdx + 1} • {modeInfo.badge} {sg.timeTag ? `(${sg.timeTag})` : ''} • {sg.tickets.length} jogo(s)
-                                </span>
-                                {modeInfo.scenarioTag && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedSubGroupKey(isSubOpen ? null : sg.idKey)}
+                              style={{
+                                flex: 1,
+                                background: 'none',
+                                border: 'none',
+                                cursor: 'pointer',
+                                padding: 0,
+                                textAlign: 'left',
+                              }}
+                            >
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.24rem' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                                   <span
                                     style={{
-                                      padding: '0.14rem 0.45rem',
+                                      padding: '0.16rem 0.5rem',
                                       borderRadius: '999px',
-                                      backgroundColor: '#fef3c7',
-                                      border: '1px solid #f59e0b',
-                                      color: '#92400e',
-                                      fontSize: '0.64rem',
-                                      fontWeight: 900,
+                                      backgroundColor: modeInfo.bg,
+                                      color: modeInfo.color,
+                                      border: '1px solid #7e22ce',
+                                      fontSize: '0.7rem',
+                                      fontWeight: 800,
                                     }}
                                   >
-                                    🌡️ {modeInfo.scenarioTag}
+                                    Grupo #{sgIdx + 1} • {modeInfo.badge} {sg.timeTag ? `(${sg.timeTag})` : ''} • {sg.tickets.length} jogo(s)
                                   </span>
-                                )}
-                                {matHits !== null && (
-                                  <span style={{ backgroundColor: '#dcfce7', border: '1px solid #86efac', color: '#15803d', padding: '0.12rem 0.45rem', borderRadius: '999px', fontSize: '0.65rem', fontWeight: 800 }}>
-                                    Matriz: {matHits}/{targetMax}
-                                  </span>
-                                )}
+                                  {modeInfo.scenarioTag && (
+                                    <span
+                                      style={{
+                                        padding: '0.14rem 0.45rem',
+                                        borderRadius: '999px',
+                                        backgroundColor: '#fef3c7',
+                                        border: '1px solid #f59e0b',
+                                        color: '#92400e',
+                                        fontSize: '0.64rem',
+                                        fontWeight: 900,
+                                      }}
+                                    >
+                                      🌡️ {modeInfo.scenarioTag}
+                                    </span>
+                                  )}
+                                  {matHits !== null && (
+                                    <span style={{ backgroundColor: '#dcfce7', border: '1px solid #86efac', color: '#15803d', padding: '0.12rem 0.45rem', borderRadius: '999px', fontSize: '0.65rem', fontWeight: 800 }}>
+                                      Matriz: {matHits}/{targetMax}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: sgChecked ? '#15803d' : '#b45309' }}>
+                                  {sgChecked
+                                    ? `✅ ${sgWinningCount}/${sg.tickets.length} premiado(s) • Melhor: ${sgMaxHits} pts • Parcial: ${formatBRL(sgPrize)}`
+                                    : `⏳ ${sg.tickets.length} bilhete(s) aguardando resultado`}
+                                </span>
                               </div>
+                            </button>
 
-                              <span style={{ fontSize: '0.7rem', fontWeight: 700, color: sgChecked ? '#15803d' : '#b45309' }}>
-                                {sgChecked
-                                  ? `✅ ${sgWinningCount}/${sg.tickets.length} premiado(s) • Melhor: ${sgMaxHits} pts • Parcial: ${formatBRL(sgPrize)}`
-                                  : `⏳ ${sg.tickets.length} bilhete(s) aguardando resultado`}
-                              </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
+                              {confirmDeleteSubGroupKey === sg.idKey ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={updatingCycle}
+                                    onClick={async () => {
+                                      for (const item of sg.tickets) {
+                                        await onDeleteTicket(item.id);
+                                      }
+                                      setConfirmDeleteSubGroupKey(null);
+                                    }}
+                                    style={{ padding: '0.2rem 0.42rem', borderRadius: '0.32rem', border: 'none', backgroundColor: '#dc2626', color: '#fff', fontSize: '0.64rem', fontWeight: 800, cursor: 'pointer' }}
+                                  >
+                                    Confirmar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteSubGroupKey(null)}
+                                    style={{ padding: '0.2rem 0.36rem', borderRadius: '0.32rem', border: '1px solid #d4d4d8', backgroundColor: '#fff', color: '#52525b', fontSize: '0.64rem', fontWeight: 700, cursor: 'pointer' }}
+                                  >
+                                    Não
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  title="Excluir todos os bilhetes deste bloco de motor"
+                                  onClick={() => setConfirmDeleteSubGroupKey(sg.idKey)}
+                                  style={{ padding: '0.18rem 0.42rem', borderRadius: '0.32rem', border: '1px solid #fca5a5', backgroundColor: '#fef2f2', color: '#b91c1c', fontSize: '0.66rem', fontWeight: 800, cursor: 'pointer' }}
+                                >
+                                  ✕
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => setExpandedSubGroupKey(isSubOpen ? null : sg.idKey)}
+                                style={{ background: 'none', border: 'none', fontSize: '0.74rem', color: '#6b21a8', fontWeight: 800, cursor: 'pointer', padding: '0.15rem' }}
+                              >
+                                {isSubOpen ? '▲' : '▼'}
+                              </button>
                             </div>
+                          </div>
 
-                            <span style={{ fontSize: '0.74rem', color: '#6b21a8', fontWeight: 800, flexShrink: 0 }}>
-                              {isSubOpen ? '▲' : '▼'}
-                            </span>
-                          </button>
 
                           {isSubOpen && (
                             <div style={{ padding: '0 0.72rem 0.72rem 0.72rem', borderTop: '1px solid #2e1538', display: 'flex', flexDirection: 'column', gap: '0.5rem', paddingTop: '0.6rem' }}>

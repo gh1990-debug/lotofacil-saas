@@ -1,5 +1,5 @@
 export type PlanTier = 'free' | 'weekly' | 'monthly' | 'quarterly' | 'quarterly_pro';
-export const APP_VERSION = 'v6.0';
+export const APP_VERSION = 'v6.7';
 
 export const PLAN_RANK: Record<PlanTier, number> = {
   free: 0,

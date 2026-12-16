@@ -533,18 +533,23 @@ export default function LotoEngineApp() {
 
   const liveRegimeInfo = detectRegime5(draws);
   const liveAdvice = buildGenerationAdvice(liveRegimeInfo);
-  const upcomingEngineState: 'CACA' | 'CRUZEIRO' = liveRegimeInfo.legacyState;
+  const liveSignalV67 = detectRegimeV67(draws);
+  const sniperAllowedV67 = liveSignalV67.engine === 'SNIPER15';
+  const upcomingEngineState: 'CACA' | 'CRUZEIRO' =
+    liveSignalV67.signal === 'VERDE' || liveSignalV67.signal === 'AMARELO'
+      ? 'CACA'
+      : 'CRUZEIRO';
 
   const modeHumanLabel =
     mode === 'sniper_15'
-      ? 'Sniper15 Supreme (Tridente Grade 3×5)'
+      ? 'Sniper15 v6.7 (Âncora Suave + Ponte)'
       : mode === 'v4_1_elastic_full'
-      ? 'Elastic Supreme v2+'
+      ? 'Elástico v6.7 (Polarização + Ponte)'
       : mode === 'v4_1_pure'
-      ? 'Pure Supreme (Alta Recorrência)'
+      ? 'Puro v6.7 (Grade 2×10)'
       : 'Laboratório Autoral';
 
-    const isMirrorOptionalRange = ticketCount >= 6 && ticketCount < 15;
+  const isMirrorOptionalRange = ticketCount >= 6 && ticketCount < 15;
   const isMirrorAutoRange = ticketCount >= 15;
   const mirrorActiveForBatch =
     isMirrorAutoRange || (isMirrorOptionalRange && manualMirrorUnlocked && useMirrorShield);
@@ -553,7 +558,7 @@ export default function LotoEngineApp() {
     ? Math.max(1, Math.floor(ticketCount * mirrorRatioForPreview))
     : 0;
 
-    function handleSelectSniperTab() {
+  function handleSelectSniperTab() {
     setGenError('');
     if (!sniperUnlocked) {
       setSniperAlert('🔒 Modo Sniper15 exclusivo para assinantes do Trimestral Pro. Toque em Upgrade para liberar!');
@@ -561,18 +566,23 @@ export default function LotoEngineApp() {
       return;
     }
 
-    if (upcomingEngineState !== 'CACA') {
-      setSniperAlert('⏳ Sniper15 bloqueado: aguarde a ativação de cenário CAÇA, CAÇA-RESSACA ou REBOTE-DE-FUNDO.');
+    if (!sniperAllowedV67) {
+      setSniperAlert(
+        liveSignalV67.signal === 'AMARELO'
+          ? '⚠️ Sinal Amarelo (Ressaca/Anomalia): Sniper15 pausado para proteger seu caixa. Use o Elástico v6.7!'
+          : '⏳ Sniper15 bloqueado: aguarde Sinal Verde (Caça Plena ou Rebote de Fundo com líderes firmes).'
+      );
       return;
     }
 
     setSniperAlert('');
     setMode('sniper_15');
-    if (ticketCount > 12) {
-      setTicketCount(12);
-      setTicketCountText('12');
+    if (ticketCount > 10) {
+      setTicketCount(10);
+      setTicketCountText('10');
     }
   }
+
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#07050a', color: '#fafafa', fontFamily: 'sans-serif', paddingBottom: '5.5rem' }}>
      <InstallAppBanner triggerKey={userId || 'guest'} />
@@ -945,34 +955,33 @@ export default function LotoEngineApp() {
               </div>
             )}
 
-            {draws.length >= 2 && (() => {
-              const primaryRec = liveAdvice.recommendedMotors.at(0) || 'v4_1_pure';
+                  {draws.length >= 2 && (() => {
+              const sig = liveSignalV67.signal;
+              const primaryRec = liveSignalV67.legacyMode;
               const recLabel =
                 primaryRec === 'sniper_15'
-                  ? 'Sniper15 (Matador)'
+                  ? `Sniper15 ${APP_VERSION} (${liveSignalV67.recommendedTickets} bilhetes)`
                   : primaryRec === 'v4_1_elastic_full'
-                  ? 'Elástico Full (Matador)'
-                  : 'Modo Puro (Alta Recorrência)';
+                  ? `Elástico ${APP_VERSION} (${liveSignalV67.recommendedTickets} bilhetes)`
+                  : `Puro ${APP_VERSION} (Mín. ${liveSignalV67.optionalMinimal} bilhetes)`;
 
-              const badgeBg =
-                liveAdvice.badgeColor === 'emerald'
-                  ? '#14532d'
-                  : liveAdvice.badgeColor === 'amber'
-                  ? '#78350f'
-                  : liveAdvice.badgeColor === 'cyan'
-                  ? '#164e63'
-                  : liveAdvice.badgeColor === 'indigo'
-                  ? '#312e81'
-                  : '#27272a';
+              const signalTheme =
+                sig === 'VERDE'
+                  ? { bg: '#14532d', border: '#22c55e', text: '#86efac', icon: '🟢' }
+                  : sig === 'AMARELO'
+                  ? { bg: '#78350f', border: '#f59e0b', text: '#fde68a', icon: '🟡' }
+                  : sig === 'LARANJA'
+                  ? { bg: '#7c2d12', border: '#f97316', text: '#fed7aa', icon: '🟠' }
+                  : { bg: '#7f1d1d', border: '#ef4444', text: '#fca5a5', icon: '🔴' };
 
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                   <div
                     style={{
-                      padding: '0.72rem 0.85rem',
+                      padding: '0.75rem 0.85rem',
                       borderRadius: '0.75rem',
                       backgroundColor: '#120d18',
-                      border: '1.5px solid #930089',
+                      border: `1.5px solid ${signalTheme.border}`,
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
@@ -981,76 +990,83 @@ export default function LotoEngineApp() {
                     }}
                   >
                     <div>
-                                 <span style={{ display: 'block', fontSize: '0.66rem', color: '#a1a1aa', fontWeight: 700 }}>
-                        {`🌡️ CENÁRIO TÉRMICO ATUAL (LOTO ENGINE ${APP_VERSION})`}
+                      <span style={{ display: 'block', fontSize: '0.66rem', color: signalTheme.text, fontWeight: 800 }}>
+                        {`${signalTheme.icon} ${liveSignalV67.uxAlert.badge} (${APP_VERSION})`}
                       </span>
-
-                      <strong style={{ fontSize: '0.88rem', color: '#f0abfc' }}>
-                        {liveAdvice.badgeLabel}
+                      <strong style={{ fontSize: '0.88rem', color: '#ffffff' }}>
+                        {liveSignalV67.regime} • {liveSignalV67.uxAlert.headline}
                       </strong>
                     </div>
                     <span
                       style={{
                         padding: '0.22rem 0.55rem',
                         borderRadius: '999px',
-                        backgroundColor: badgeBg,
-                        border: '1px solid #c084fc',
+                        backgroundColor: signalTheme.bg,
+                        border: `1px solid ${signalTheme.border}`,
                         color: '#ffffff',
-                        fontSize: '0.68rem',
+                        fontSize: '0.66rem',
                         fontWeight: 800,
                       }}
                     >
-                      Último: {liveRegimeInfo.lastRep} rep • Média 2C: {liveRegimeInfo.avgRep2}
+                      Rep: {liveSignalV67.lastRep} • Méd 2C: {liveSignalV67.avgRep2} • Top5: {liveSignalV67.f15Top5}
                     </span>
                   </div>
 
                   <div
                     style={{
-                      padding: '0.72rem 0.85rem',
+                      padding: '0.75rem 0.85rem',
                       borderRadius: '0.75rem',
                       backgroundColor: '#faf5ff',
-                      border: '1.5px solid #930089',
+                      border: `1.5px solid ${signalTheme.border}`,
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '0.45rem',
+                      gap: '0.42rem',
                     }}
                   >
-                    <div style={{ margin: 0, fontSize: '0.76rem', color: '#3b0764', fontWeight: 600, lineHeight: 1.45 }}>
-                      <strong style={{ color: '#930089', fontWeight: 900 }}>💡 Orientação do Motor: </strong>
-                      {liveAdvice.primaryEngineTip}
+                    <p style={{ margin: 0, fontSize: '0.75rem', color: '#27272a', fontWeight: 600, lineHeight: 1.45 }}>
+                      {liveSignalV67.uxAlert.description}
+                    </p>
+                    <div style={{ fontSize: '0.74rem', color: '#581c87', fontWeight: 800 }}>
+                      💰 {liveSignalV67.uxAlert.bankrollAdvice}
                     </div>
 
-                    {mode !== primaryRec && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (primaryRec === 'sniper_15') {
-                            handleSelectSniperTab();
-                          } else {
-                            setMode(primaryRec);
-                            setGenError('');
-                            setSniperAlert('');
-                          }
-                        }}
-                        style={{
-                          alignSelf: 'flex-start',
-                          padding: '0.32rem 0.7rem',
-                          borderRadius: '0.45rem',
-                          border: 'none',
-                          background: 'linear-gradient(90deg, #930089, #7e22ce)',
-                          color: '#ffffff',
-                          fontSize: '0.7rem',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        ⚡ Aplicar Motor Recomendado: {recLabel}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetQty =
+                          liveSignalV67.recommendedTickets > 0
+                            ? liveSignalV67.recommendedTickets
+                            : liveSignalV67.optionalMinimal;
+                        const safeQty = isAdmin ? targetQty : Math.min(maxPerClick, targetQty);
+                        if (primaryRec === 'sniper_15') {
+                          handleSelectSniperTab();
+                        } else {
+                          setMode(primaryRec);
+                          setGenError('');
+                          setSniperAlert('');
+                        }
+                        setTicketCount(safeQty);
+                        setTicketCountText(String(safeQty));
+                      }}
+                      style={{
+                        alignSelf: 'flex-start',
+                        padding: '0.35rem 0.72rem',
+                        borderRadius: '0.45rem',
+                        border: 'none',
+                        background: 'linear-gradient(90deg, #930089, #7e22ce)',
+                        color: '#ffffff',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ⚡ Aplicar Configuração Recomendada: {recLabel}
+                    </button>
                   </div>
                 </div>
               );
             })()}
+
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.28rem', backgroundColor: '#120d18', padding: '0.32rem', borderRadius: '0.75rem', border: '1px solid #3b1747' }}>
               <button type="button" onClick={() => { setMode('v4_1_elastic_full'); setGenError(''); setSniperAlert(''); }} style={{ padding: '0.48rem 0.2rem', borderRadius: '0.5rem', border: 'none', fontSize: '0.68rem', fontWeight: 700, cursor: 'pointer', backgroundColor: mode === 'v4_1_elastic_full' ? '#930089' : 'transparent', color: mode === 'v4_1_elastic_full' ? '#fff' : '#a1a1aa', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.12rem' }}>
                 <span>{elasticUnlocked ? '⚡ Elástico' : '🔒 Elástico'}</span>
@@ -1082,7 +1098,7 @@ export default function LotoEngineApp() {
                   gap: '0.12rem',
                 }}
               >
-                <span>{!sniperUnlocked ? '🔒 Sniper15' : upcomingEngineState === 'CACA' ? '🎯 Sniper15' : '⏳ Sniper15'}</span>
+                <span>{!sniperUnlocked ? '🔒 Sniper15' : sniperAllowedV67 ? '🎯 Sniper15' : '⏳ Sniper15'}</span>
                 <span style={{ fontSize: '0.56rem', padding: '0.05rem 0.32rem', borderRadius: '999px', backgroundColor: '#78350f', color: '#fde68a', fontWeight: 800 }}>Matador</span>
               </button>
             </div>

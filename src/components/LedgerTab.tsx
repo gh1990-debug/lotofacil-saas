@@ -143,11 +143,14 @@ export function LedgerTab({
   onCycleAction,
   onDeleteTicket,
   onDeleteContestTickets,
+  onDeleteClosedCycle,
 }: LedgerTabProps) {
   const [modalityFilter, setModalityFilter] = useState<'lotofacil' | 'lotomania'>('lotofacil');
   const [expandedContestKey, setExpandedContestKey] = useState<string | null>(null);
   const [expandedSubGroupKey, setExpandedSubGroupKey] = useState<string | null>(null);
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
+  const [confirmDeleteSubGroupKey, setConfirmDeleteSubGroupKey] = useState<string | null>(null);
+  const [confirmDeleteCycleId, setConfirmDeleteCycleId] = useState<string | null>(null);
   const [goalText, setGoalText] = useState(String(cycleGoalInput));
   const [goalSavedFeedback, setGoalSavedFeedback] = useState(false);
   const [showSavesModal, setShowSavesModal] = useState(false);

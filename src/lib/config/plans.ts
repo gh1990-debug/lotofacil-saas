@@ -41,10 +41,9 @@ export interface PlanConfig {
 export const SUPPORT_CONTACTS = {
   supportEmail: 'lotoenginesupport@gmail.com',
   salesEmail: 'lotoenginesupport@gmail.com',
-  whatsappGroupUrl: 'https://chat.whatsapp.com/DSs5KFGwuIPAvGLyF5LZbe?s=cl&p=a&iam=2',
+  whatsappGroupUrl: 'https://whatsapp.com',
   whatsappInviteCode: 'DSs5KFGwuIPAvGLyF5LZbe',
 };
-
 
 export const SOCIAL_LINKS = {
   tiktok: 'https://tiktok.com',
@@ -155,12 +154,12 @@ export const PLANS_LIST: PlanConfig[] = [
     initialSpotsMin: 14,
     initialSpotsMax: 22,
     perksSummary: [
-      'Puro ${APP_VERSION} (Matriz 20 • Grade 2×10 • Alta Recorrência)',
+      `Puro ${APP_VERSION} (Matriz 20 • Grade 2×10 • Alta Recorrência)`,
       'Cartões Lotofácil de 15 dezenas (até 10 por clique)',
       'Volante Rápido + Conferidor Inteligente',
     ],
     features: [
-      'Puro ${APP_VERSION} (Matriz 20 • Grade 2×10 • Alta Recorrência)',
+      `Puro ${APP_VERSION} (Matriz 20 • Grade 2×10 • Alta Recorrência)`,
       'Cartões Lotofácil de 15 dezenas (até 10 por clique)',
       'Volante Rápido + Conferidor Inteligente',
     ],
@@ -191,13 +190,13 @@ export const PLANS_LIST: PlanConfig[] = [
     initialSpotsMin: 10,
     initialSpotsMax: 16,
     perksSummary: [
-      'Motor Elástico ${APP_VERSION} + Puro + Repescagem Moldura',
+      `Motor Elástico ${APP_VERSION} + Puro + Malha 2×2 & Cruz Central`,
       'Lotomania Jackpot v1.8 Liberada (Malha Fina 2×5 + Espelho)',
       'Cartões Lotofácil de 15 até 17 dezenas (até 15 por clique)',
       'Escudo Espelho (ei) Automático em 15 cartões + Controle de Banca',
     ],
     features: [
-      'Motor Elástico ${APP_VERSION} + Puro + Repescagem Moldura',
+      `Motor Elástico ${APP_VERSION} + Puro + Malha 2×2 & Cruz Central`,
       'Lotomania Jackpot v1.8 Liberada (Malha Fina 2×5 + Espelho)',
       'Cartões Lotofácil de 15 até 17 dezenas (até 15 por clique)',
       'Escudo Espelho (ei) Automático em 15 cartões + Controle de Banca',
@@ -232,13 +231,13 @@ export const PLANS_LIST: PlanConfig[] = [
       '🪞 Escudo Espelho Invertido (ei) Total (Opcional 6–14 + Auto ≥15)',
       'Diversificação de Lotes Múltiplos (Bolão) + Extensão Loterias Caixa',
       'Cartões Lotofácil de 15 até 18 dezenas (até 25 por clique)',
-      'Motor Elástico ${APP_VERSION} + Lotomania Jackpot v1.8 + Grupo VIP',
+      `Motor Elástico ${APP_VERSION} + Lotomania Jackpot v1.8 + Grupo VIP`,
     ],
     features: [
       '🪞 Escudo Espelho Invertido (ei) Total (Opcional 6–14 + Auto ≥15)',
       'Diversificação de Lotes Múltiplos (Bolão) + Extensão Loterias Caixa',
       'Cartões Lotofácil de 15 até 18 dezenas (até 25 por clique)',
-      'Motor Elástico ${APP_VERSION} + Lotomania Jackpot v1.8 + Grupo VIP',
+      `Motor Elástico ${APP_VERSION} + Lotomania Jackpot v1.8 + Grupo VIP`,
     ],
   },
   {
@@ -267,13 +266,13 @@ export const PLANS_LIST: PlanConfig[] = [
     initialSpotsMin: 5,
     initialSpotsMax: 9,
     perksSummary: [
-      '🎯 Sniper15 ${APP_VERSION} - APEX (Extrator 19→15) + Escudo Espelho (ei) Total',
+      `🎯 Sniper15 ${APP_VERSION} - Áureo (Tridente Espacial + Malha 2×2) + Escudo (ei)`,
       '🟠 Lotomania Jackpot v1.8 Completa (Overdrive Supernova + Espelho 0 Pt)',
       'Cartões Lotofácil de 15 até 20 dezenas (até 25 por clique)',
       'Extensão Loterias Caixa + Diversificação de Bolão + Comunidade VIP',
     ],
     features: [
-      '🎯 Sniper15 ${APP_VERSION} - APEX (Extrator 19→15) + Escudo Espelho (ei) Total',
+      `🎯 Sniper15 ${APP_VERSION} - Áureo (Tridente Espacial + Malha 2×2) + Escudo (ei)`,
       '🟠 Lotomania Jackpot v1.8 Completa (Overdrive Supernova + Espelho 0 Pt)',
       'Cartões Lotofácil de 15 até 20 dezenas (até 25 por clique)',
       'Extensão Loterias Caixa + Diversificação de Bolão + Comunidade VIP',

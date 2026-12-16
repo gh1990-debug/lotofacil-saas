@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { SUPPORT_CONTACTS } from '@/lib/config/plans';
+import { APP_VERSION, SUPPORT_CONTACTS } from '@/lib/config/plans';
 
 interface LegalModalProps {
   isOpen: boolean;
@@ -56,7 +56,7 @@ export function LegalModal({
           }}
         >
           <strong style={{ fontSize: '0.98rem', color: '#f0abfc' }}>
-            ⚖️ Informações Legais & Transparência
+            ⚖️ Informações Legais & Transparência ({APP_VERSION})
           </strong>
           <button
             type="button"
@@ -135,7 +135,7 @@ export function LegalModal({
           </button>
         </div>
 
-                <div
+        <div
           style={{
             fontSize: '0.78rem',
             color: '#d4d4d8',
@@ -153,7 +153,7 @@ export function LegalModal({
             <>
               <strong style={{ color: '#f0abfc' }}>1. Natureza do Serviço</strong>
               <p style={{ margin: 0 }}>
-                O <strong>LOTO ENGINE</strong> é uma plataforma independente de análise estatística, combinatória e gestão de banca (Livro-Caixa). Não possuímos qualquer vínculo, patrocínio ou afiliação com a Caixa Econômica Federal ou casas lotéricas.
+                O <strong>LOTO ENGINE ({APP_VERSION})</strong> é uma plataforma independente de análise estatística, combinatória e gestão de banca (Livro-Caixa). Não possuímos qualquer vínculo, patrocínio ou afiliação com a Caixa Econômica Federal ou casas lotéricas.
               </p>
               <strong style={{ color: '#f0abfc' }}>2. Ausência de Garantia de Premiação</strong>
               <p style={{ margin: 0 }}>
@@ -161,7 +161,7 @@ export function LegalModal({
               </p>
               <strong style={{ color: '#f0abfc' }}>3. Assinatura & Uso Pessoal</strong>
               <p style={{ margin: 0 }}>
-                O acesso é pessoal e intransferível, liberado conforme o plano contratado (Semanal, Mensal, Trimestral, Semestral ou Anual). O registro efetivo das apostas oficiais deve ser feito pelo próprio usuário nos canais autorizados.
+                O acesso é pessoal e intransferível, liberado conforme o plano contratado (Semanal, Mensal, Trimestral ou Trimestral Pro). O registro efetivo das apostas oficiais deve ser feito pelo próprio usuário nos canais autorizados.
               </p>
             </>
           )}

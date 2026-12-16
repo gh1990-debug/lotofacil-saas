@@ -167,10 +167,10 @@ export function LedgerTab({
   const resolvedLmCycle = activeCycleLm !== undefined ? activeCycleLm : null;
   const currentModalCycle = isLmTab ? resolvedLmCycle : resolvedLfCycle;
 
-  useEffect(() => {
-    const nextGoal = Number(currentModalCycle?.target_contests || cycleGoalInput || 24);
+    useEffect(() => {
+    const nextGoal = Number(currentModalCycle?.target_contests || 24);
     setGoalText(String(nextGoal));
-  }, [modalityFilter, currentModalCycle?.id, currentModalCycle?.target_contests, cycleGoalInput]);
+  }, [modalityFilter, currentModalCycle?.id, currentModalCycle?.target_contests]);
 
   if (!canUseLedger) {
     return (
@@ -661,19 +661,28 @@ export function LedgerTab({
                 : '';
               const matSig = savedMat.length > 0 ? savedMat.join('-') : 'no_mat';
               const subKey = `${groupKey}::${modeKey}::${batchMinute}::${matSig}`;
-              const existing = subGroupsMap.get(subKey);
+                            const existing = subGroupsMap.get(subKey);
               if (existing) {
                 existing.tickets.push(t);
+                if (!isLotomania && existing.matrix.length > 0) {
+                  const merged = new Set([...existing.matrix, ...t.numbers]);
+                  existing.matrix = Array.from(merged).sort((a, b) => a - b);
+                }
               } else {
+                const initialMat =
+                  !isLotomania && savedMat.length > 0
+                    ? Array.from(new Set([...savedMat, ...t.numbers])).sort((a, b) => a - b)
+                    : savedMat;
                 subGroupsMap.set(subKey, {
                   idKey: subKey,
                   modeKey,
                   timeTag,
-                  matrix: savedMat,
+                  matrix: initialMat,
                   tickets: [t],
                 });
               }
             }
+
             const subGroups = Array.from(subGroupsMap.values());
             const allSortedTickets = ticketsInContest.map((t) =>
               [...t.numbers].sort((a, b) => a - b)

@@ -1039,7 +1039,7 @@ export function LedgerTab({
                       );
                       return (
                         <div
-                                   <div
+                      
                           key={sg.idKey}
                           style={{
                             borderRadius: '0.6rem',

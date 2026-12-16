@@ -47,9 +47,11 @@ export const SIGNAL_UX_COPY_V67: Record<SignalColorV67, SignalUxCopyItem> = {
     headline: 'Cruzeiro Profundo — Operação Reduzida',
     description:
       'Tendência lateral moderada sustentada apenas pelas líderes de 15 concursos. A engine ELÁSTICO v6.7 está operando com âncoras filtradas de alta inércia.',
-    bankrollAdvice: 'Recomendação de Banca: Reduzir exposição para 5 bilhetes (R$ 17,50).',
+    bankrollAdvice:
+      'Recomendação de Banca: Pausa opcional (0 bilhetes) ou entrada mínima de 3 bilhetes (R$ 10,50).',
     allowDefaultGeneration: true,
   },
+
   VERMELHO: {
     badge: 'SINAL VERMELHO • PAUSA TÁTICA RECOMENDADA',
     headline: 'Baixa Previsibilidade Estatística — Proteja seu Caixa',
@@ -169,8 +171,9 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
       legacyMode: 'v4_1_elastic_full',
       signal: 'LARANJA',
       action: 'OPERACAO_REDUZIDA',
-      recommendedTickets: 5,
+      recommendedTickets: 3,
       optionalMinimal: 2,
+
       lastRep,
       avgRep2,
       d0Sum,

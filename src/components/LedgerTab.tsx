@@ -53,7 +53,9 @@ interface LedgerTabProps {
   onDeleteTicket: (ticketId: string) => Promise<void>;
   onDeleteContestTickets: (contestNum: number, cycleId?: string) => Promise<void>;
   onDeleteClosedCycle?: (cycleId: string) => Promise<void>;
+  onReopenClosedCycle?: (cycleId: string) => Promise<void>;
 }
+
 
 
 function pad2(n: number): string {
@@ -144,6 +146,7 @@ export function LedgerTab({
   onDeleteTicket,
   onDeleteContestTickets,
   onDeleteClosedCycle,
+  onReopenClosedCycle,
 }: LedgerTabProps) {
   const [modalityFilter, setModalityFilter] = useState<'lotofacil' | 'lotomania'>('lotofacil');
   const [expandedContestKey, setExpandedContestKey] = useState<string | null>(null);
@@ -481,8 +484,67 @@ export function LedgerTab({
                       <div>
                         <strong style={{ color: isLmTab ? '#c2410c' : '#6b21a8' }}>🏁 Ciclo #{c.cycle_number}</strong> • Inv: {formatBRL(cInv)} | Prêm: {formatBRL(cWon)} | Saldo: {formatBRL(cNet)}
                       </div>
-                      {onDeleteClosedCycle && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexShrink: 0 }}>
+                 {(onReopenClosedCycle || onDeleteClosedCycle) && (
+                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}>
+                     {onReopenClosedCycle && confirmDeleteCycleId !== c.id && (
+                       <button
+                         type="button"
+                         disabled={updatingCycle}
+                         title="Restaurar este ciclo de volta para o ciclo atual"
+                         onClick={async () => {
+                           await onReopenClosedCycle(c.id);
+                           setShowSavesModal(false);
+                         }}
+                         style={{
+                           padding: '0.16rem 0.45rem',
+                           borderRadius: '0.28rem',
+                           border: '1px solid #86efac',
+                           backgroundColor: '#f0fdf4',
+                           color: '#15803d',
+                           fontSize: '0.62rem',
+                           fontWeight: 800,
+                           cursor: 'pointer',
+                         }}
+                       >
+                         ↩️ Restaurar
+                       </button>
+                     )}
+                     {onDeleteClosedCycle && (
+                       confirmDeleteCycleId === c.id ? (
+                         <>
+                           <button
+                             type="button"
+                             disabled={updatingCycle}
+                             onClick={async () => {
+                               await onDeleteClosedCycle(c.id);
+                               setConfirmDeleteCycleId(null);
+                             }}
+                             style={{ padding: '0.16rem 0.38rem', borderRadius: '0.28rem', border: 'none', backgroundColor: '#dc2626', color: '#fff', fontSize: '0.62rem', fontWeight: 800, cursor: 'pointer' }}
+                           >
+                             Confirmar
+                           </button>
+                           <button
+                             type="button"
+                             onClick={() => setConfirmDeleteCycleId(null)}
+                             style={{ padding: '0.16rem 0.32rem', borderRadius: '0.28rem', border: '1px solid #d4d4d8', backgroundColor: '#fff', color: '#52525b', fontSize: '0.62rem', fontWeight: 700, cursor: 'pointer' }}
+                           >
+                             Não
+                           </button>
+                         </>
+                       ) : (
+                         <button
+                           type="button"
+                           title="Excluir relatório deste ciclo salvo"
+                           onClick={() => setConfirmDeleteCycleId(c.id)}
+                           style={{ padding: '0.14rem 0.38rem', borderRadius: '0.28rem', border: '1px solid #fca5a5', backgroundColor: '#fef2f2', color: '#b91c1c', fontSize: '0.64rem', fontWeight: 800, cursor: 'pointer' }}
+                         >
+                           ✕
+                         </button>
+                       )
+                     )}
+                   </div>
+                 )}
+
                           {confirmDeleteCycleId === c.id ? (
                             <>
                               <button

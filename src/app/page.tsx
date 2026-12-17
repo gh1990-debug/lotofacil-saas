@@ -1436,7 +1436,11 @@ export default function LotoEngineApp() {
             onDeleteClosedCycle={(cId) =>
               handleDashboardAction({ action: 'delete_closed_cycle', cycleId: cId })
             }
+            onReopenClosedCycle={(cId) =>
+              handleDashboardAction({ action: 'reopen_closed_cycle', cycleId: cId })
+            }
           />
+
 
         )}
 

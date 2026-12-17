@@ -248,7 +248,9 @@ export async function POST(request: Request) {
       [
         'close_cycle',
         'delete_closed_cycle',
+        'reopen_closed_cycle',
         'update_target',
+
         'update_goal',
         'delete_ticket',
         'delete_contest_tickets',
@@ -289,6 +291,51 @@ export async function POST(request: Request) {
         .eq('id', body.cycleId)
         .neq('status', 'active');
       if (error) throw new Error(error.message);
+    }
+
+    if (body.action === 'reopen_closed_cycle' && userId && body.cycleId) {
+      const { data: targetCycle } = await supabase
+        .from('user_cycles')
+        .select('id, start_contest')
+        .eq('user_id', userId)
+        .eq('id', body.cycleId)
+        .maybeSingle();
+
+      if (!targetCycle) throw new Error('Ciclo salvo não encontrado.');
+
+      const isLmTarget = Number(targetCycle.start_contest) === -2;
+
+      const { data: currentActives } = await supabase
+        .from('user_cycles')
+        .select('id, start_contest, total_invested, contests_played')
+        .eq('user_id', userId)
+        .eq('status', 'active');
+
+      for (const act of currentActives || []) {
+        const sameModality = isLmTarget
+          ? Number(act.start_contest) === -2
+          : Number(act.start_contest ?? 0) !== -2;
+
+        if (sameModality && act.id !== targetCycle.id) {
+          if (Number(act.total_invested || 0) === 0 && Number(act.contests_played || 0) === 0) {
+            await supabase.from('user_cycles').delete().eq('id', act.id);
+          } else {
+            await supabase
+              .from('user_cycles')
+              .update({ status: 'completed' })
+              .eq('id', act.id);
+          }
+        }
+      }
+
+      const { error: reopenErr } = await supabase
+        .from('user_cycles')
+        .update({ status: 'active' })
+        .eq('id', targetCycle.id)
+        .eq('user_id', userId);
+      if (reopenErr) throw new Error(reopenErr.message);
+
+      await recalculateCycleFromTickets(supabase, targetCycle.id);
     }
 
     if ((body.action === 'update_target' || body.action === 'update_goal') && body.targetContests) {

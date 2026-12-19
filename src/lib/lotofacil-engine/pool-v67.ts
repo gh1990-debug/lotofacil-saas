@@ -1,5 +1,9 @@
 import { getMaxConsecutive } from './anomaly-mutator';
 import {
+  allocateChaosTicketsForUser,
+  buildControlledChaosPool,
+} from './controlled-chaos';
+import {
   CENTRAL_CROSS_SET,
   CORNER_SETS,
   createMulberry32,
@@ -13,6 +17,7 @@ import {
   hashSeed,
 } from './core';
 import { HistoricalDraw } from './types';
+
 
 export type SignalColorV67 = 'VERDE' | 'AMARELO' | 'LARANJA' | 'VERMELHO';
 export type EngineV67Type = 'SNIPER15' | 'ELASTICO' | 'PURO';

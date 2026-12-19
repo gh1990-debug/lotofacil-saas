@@ -407,9 +407,28 @@ export function buildMasterPoolV67(
   const rankedNums = scored.map((x) => x.num);
   const weightsMap = new Map(scored.map((x) => [x.num, Math.max(0.05, x.score)]));
 
+  if (engine === 'PURO' && (meta.signal === 'LARANJA' || meta.signal === 'VERMELHO')) {
+    const pastArrays = pastDrawsDesc.map((d) => d.numbers);
+    const chaosPool = buildControlledChaosPool(
+      contestNumber,
+      rankedNums,
+      pastArrays,
+      poolSize
+    );
+    return {
+      meta,
+      matrixActive: rankedNums,
+      fixedNumbers: [],
+      excludedNumbers: [],
+      poolSize: chaosPool.length,
+      pool: chaosPool,
+    };
+  }
+
   const rng = createMulberry32(hashSeed([contestNumber, engine, 'v67-master-pool']));
   const poolSet = new Set<string>();
   const poolList: number[][] = [];
+
   let attempts = 0;
   const maxAttempts = poolSize * 45;
 
@@ -601,13 +620,18 @@ export function allocateEqualitarianTicketsV67(
   masterPool: number[][],
   userOffset: number,
   k: number,
-  blockedKeys: Set<string> = new Set()
+  blockedKeys: Set<string> = new Set(),
+  useChaosOverlap = false
 ): number[][] {
+  if (useChaosOverlap) {
+    return allocateChaosTicketsForUser(masterPool, userOffset, k, blockedKeys);
+  }
   const total = masterPool.length;
   if (total === 0 || k <= 0) return [];
   const primeStep = 61;
   const selected: number[][] = [];
   const usedLocal = new Set<string>(blockedKeys);
+
 
   for (let i = 0; i < total && selected.length < k; i++) {
     const candidate = masterPool[(userOffset + i * primeStep) % total];

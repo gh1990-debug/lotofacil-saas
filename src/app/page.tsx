@@ -539,13 +539,18 @@ export default function LotoEngineApp() {
       ? 'CACA'
       : 'CRUZEIRO';
 
+  const isChaosActiveForPure =
+    liveSignalV67.signal === 'LARANJA' || liveSignalV67.signal === 'VERMELHO';
+
   const modeHumanLabel =
     mode === 'sniper_15'
       ? 'Sniper15 v6.7 (Âncora Suave + Ponte)'
       : mode === 'v4_1_elastic_full'
       ? 'Elástico v6.7 (Polarização + Ponte)'
       : mode === 'v4_1_pure'
-      ? 'Puro v6.7 (Grade 2×10)'
+      ? isChaosActiveForPure
+        ? 'Puro v6.7 • Caos Controlado (4-6-5)'
+        : 'Puro v6.7 (Grade 2×10)'
       : 'Laboratório Autoral';
 
   const isMirrorOptionalRange = ticketCount >= 6 && ticketCount < 15;

@@ -303,12 +303,18 @@ export async function POST(request: Request) {
         hashSeed([userId, targetLfContest, overrideEngine, batchNum]) %
         Math.max(1, masterRes.poolSize);
 
+      const useChaosOverlap =
+        overrideEngine === 'PURO' &&
+        (masterRes.meta.signal === 'LARANJA' || masterRes.meta.signal === 'VERMELHO');
+
       const allocatedTickets = allocateEqualitarianTicketsV67(
         masterRes.pool,
         userOffset,
         quantity,
-        new Set(lfBlockedKeys)
+        new Set(lfBlockedKeys),
+        useChaosOverlap
       );
+
 
       const legacyState: 'CACA' | 'CRUZEIRO' =
         masterRes.meta.regime === 'CAÇA' ||

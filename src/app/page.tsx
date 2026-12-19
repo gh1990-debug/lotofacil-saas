@@ -1145,17 +1145,35 @@ export default function LotoEngineApp() {
                 </>
               )}
 
-              {mode === 'v4_1_pure' && (
+                       {mode === 'v4_1_pure' && (
                 <>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ color: '#e879f9' }}>🎯 Pure Supreme (Matriz 20 • Grade 2×10)</strong>
-                    <span style={{ backgroundColor: '#14532d', color: '#86efac', padding: '0.15rem 0.45rem', borderRadius: '0.3rem', fontSize: '0.68rem', fontWeight: 800 }}>Alta Recorrência</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    <strong style={{ color: '#e879f9' }}>
+                      {isChaosActiveForPure
+                        ? '🌀 Puro v6.7 • Caos Controlado (Cota 4-6-5)'
+                        : '🎯 Pure Supreme (Matriz 20 • Grade 2×10)'}
+                    </strong>
+                    <span
+                      style={{
+                        backgroundColor: isChaosActiveForPure ? '#7c2d12' : '#14532d',
+                        color: isChaosActiveForPure ? '#fed7aa' : '#86efac',
+                        padding: '0.15rem 0.45rem',
+                        borderRadius: '0.3rem',
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                      }}
+                    >
+                      {isChaosActiveForPure ? 'Fechamento de Ciclo • Overlap ≤10' : 'Alta Recorrência'}
+                    </span>
                   </div>
                   <span style={{ color: '#d4d4d8' }}>
-                    Elimina as 5 dezenas mortas e preserva 20 vivas (imunidade de líderes), distribuídas na Grade 2×10 com cota 3-3-3-3-3 e densidade uniforme.
+                    {isChaosActiveForPure
+                      ? 'Modo anti-entropia ativado pelo Semáforo Laranja/Vermelho: combina 4 favoritas + 6 intermediárias + 5 de zona fria/atrasadas do ciclo com dispersão máxima entre bilhetes.'
+                      : 'Elimina as 5 dezenas mortas e preserva 20 vivas (imunidade de líderes), distribuídas na Grade 2×10 com cota 3-3-3-3-3 e densidade uniforme.'}
                   </span>
                 </>
               )}
+
 
               {mode === 'custom_lab' && (
                 <>

@@ -47,25 +47,24 @@ export const SIGNAL_UX_COPY_V67: Record<SignalColorV67, SignalUxCopyItem> = {
     bankrollAdvice: 'Recomendação de Banca: Jogar 8 a 10 bilhetes (R$ 28,00 a R$ 35,00).',
     allowDefaultGeneration: true,
   },
-  LARANJA: {
-    badge: 'SINAL LARANJA • MERCADO SELETIVO',
-    headline: 'Cruzeiro Profundo — Operação Reduzida',
+    LARANJA: {
+    badge: 'SINAL LARANJA • CAOS CONTROLADO (4-6-5)',
+    headline: 'Mercado Lateral — Operação Cirúrgica de Cobertura',
     description:
-      'Tendência lateral moderada sustentada apenas pelas líderes de 15 concursos. A engine ELÁSTICO v6.7 está operando com âncoras filtradas de alta inércia.',
-    bankrollAdvice:
-      'Recomendação de Banca: Pausa opcional (0 bilhetes) ou entrada mínima de 3 bilhetes (R$ 10,50).',
+      'Concurso com achatamento do topo do ranking. Ativamos o Motor Puro em modo Caos Controlado (4 favoritas + 6 intermediárias + 5 de zona fria/fechamento de ciclo) com dispersão máxima entre bilhetes.',
+    bankrollAdvice: 'Recomendação de Banca: Jogar 3 bilhetes (R$ 10,50).',
     allowDefaultGeneration: true,
   },
-
   VERMELHO: {
     badge: 'SINAL VERMELHO • PAUSA TÁTICA RECOMENDADA',
-    headline: 'Baixa Previsibilidade Estatística — Proteja seu Caixa',
+    headline: 'Alta Entropia — Proteja seu Caixa ou Jogue no Modo Mínimo',
     description:
-      'Concurso sem padrão direcional claro (Cruzeiro Neutro ou líderes enfraquecidas). Pular concursos com sinal vermelho é o principal segredo para preservar seu capital de giro para os dias de Sinal Verde e Amarelo.',
+      'Concurso sem tendência direcional. A recomendação oficial para preservar seu capital de giro para os dias de Sinal Verde e Amarelo é pular este concurso (0 bilhetes). Caso queira participar hoje, utilize o Motor Puro (Caos Controlado mínimo).',
     bankrollAdvice:
-      'Recomendação de Banca: Não jogar hoje (0 bilhetes) ou gerar no máximo 2 bilhetes simbólicos na engine PURO v6.7.',
+      'Recomendação de Banca: Oficial: 0 bilhetes (Não jogar) | Opcional diário: 2 bilhetes (R$ 7,00).',
     allowDefaultGeneration: false,
   },
+
 };
 
 export interface RegimeMetaV67 {
@@ -172,13 +171,12 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
   if (avgRep2 <= 8.5 && lastRep >= 8 && f15Top5 >= 48) {
     return {
       regime: 'CRUZEIRO-PROFUNDO',
-      engine: 'ELASTICO',
-      legacyMode: 'v4_1_elastic_full',
+      engine: 'PURO',
+      legacyMode: 'v4_1_pure',
       signal: 'LARANJA',
-      action: 'OPERACAO_REDUZIDA',
+      action: 'CAOS_CONTROLADO_3',
       recommendedTickets: 3,
       optionalMinimal: 2,
-
       lastRep,
       avgRep2,
       d0Sum,
@@ -203,6 +201,7 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
     f15Top5,
     uxAlert: SIGNAL_UX_COPY_V67.VERMELHO,
   };
+
 }
 interface ScoredNumV67 {
   num: number;

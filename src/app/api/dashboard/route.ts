@@ -2,6 +2,11 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById, TICKET_SIZE_METRICS } from '@/lib/config/plans';
 import { buildHistoricalAuditReports } from '@/lib/engine/audit-report';
+import {
+  adjustCycleBankroll,
+  getRolloverOpeningBankroll,
+  resequenceModalityCycles,
+} from '@/lib/bankroll/cycle-bankroll';
 
 async function recalculateCycleFromTickets(
   supabase: ReturnType<typeof createAdminClient>,
@@ -250,8 +255,8 @@ export async function POST(request: Request) {
         'delete_closed_cycle',
         'reopen_closed_cycle',
         'update_target',
-
         'update_goal',
+        'adjust_bankroll',
         'delete_ticket',
         'delete_contest_tickets',
         'add_external_ticket',
@@ -277,7 +282,27 @@ export async function POST(request: Request) {
       if (error) throw new Error(error.message);
     }
 
+    if (body.action === 'adjust_bankroll' && userId) {
+      await adjustCycleBankroll(supabase, {
+        userId,
+        modality: body.modality === 'lotomania' ? 'lotomania' : 'lotofacil',
+        cycleId: body.cycleId || null,
+        operation: body.operation === 'withdraw' ? 'withdraw' : 'deposit',
+        amount: Number(body.amount || 0),
+        defaultGoal: Number(body.targetContests || 24),
+      });
+    }
+
     if (body.action === 'delete_closed_cycle' && userId && body.cycleId) {
+      const { data: targetToDelete } = await supabase
+        .from('user_cycles')
+        .select('id, start_contest')
+        .eq('user_id', userId)
+        .eq('id', body.cycleId)
+        .maybeSingle();
+
+      const isLmDel = Number(targetToDelete?.start_contest) === -2;
+
       await supabase
         .from('generated_tickets')
         .delete()
@@ -291,6 +316,10 @@ export async function POST(request: Request) {
         .eq('id', body.cycleId)
         .neq('status', 'active');
       if (error) throw new Error(error.message);
+
+      if (targetToDelete) {
+        await resequenceModalityCycles(supabase, userId, isLmDel);
+      }
     }
 
     if (body.action === 'reopen_closed_cycle' && userId && body.cycleId) {
@@ -336,6 +365,7 @@ export async function POST(request: Request) {
       if (reopenErr) throw new Error(reopenErr.message);
 
       await recalculateCycleFromTickets(supabase, targetCycle.id);
+      await resequenceModalityCycles(supabase, userId, isLmTarget);
     }
 
     if ((body.action === 'update_target' || body.action === 'update_goal') && body.targetContests) {
@@ -349,6 +379,12 @@ export async function POST(request: Request) {
           .eq('id', body.cycleId);
         if (error) throw new Error(error.message);
       } else if (userId) {
+        const openingBankroll = await getRolloverOpeningBankroll(
+          supabase,
+          userId,
+          isLmModality
+        );
+
         const { data: allModCycles } = await supabase
           .from('user_cycles')
           .select('cycle_number, start_contest')
@@ -368,11 +404,14 @@ export async function POST(request: Request) {
           contests_played: 0,
           total_invested: 0,
           total_won: 0,
+          opening_bankroll: openingBankroll,
+          bankroll_adjustments: 0,
           status: 'active',
         });
         if (error) throw new Error(error.message);
       }
     }
+
 
     if (body.action === 'delete_ticket' && body.ticketId) {
       const { data: ticket } = await supabase

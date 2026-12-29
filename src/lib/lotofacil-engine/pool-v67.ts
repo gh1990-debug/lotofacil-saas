@@ -1,9 +1,5 @@
 import { getMaxConsecutive } from './anomaly-mutator';
 import {
-  allocateChaosTicketsForUser,
-  buildControlledChaosPool,
-} from './controlled-chaos';
-import {
   CENTRAL_CROSS_SET,
   CORNER_SETS,
   createMulberry32,
@@ -17,7 +13,6 @@ import {
   hashSeed,
 } from './core';
 import { HistoricalDraw } from './types';
-
 
 export type SignalColorV67 = 'VERDE' | 'AMARELO' | 'LARANJA' | 'VERMELHO';
 export type EngineV67Type = 'SNIPER15' | 'ELASTICO' | 'PURO';
@@ -47,11 +42,11 @@ export const SIGNAL_UX_COPY_V67: Record<SignalColorV67, SignalUxCopyItem> = {
     bankrollAdvice: 'Recomendação de Banca: Jogar 8 a 10 bilhetes (R$ 28,00 a R$ 35,00).',
     allowDefaultGeneration: true,
   },
-    LARANJA: {
-    badge: 'SINAL LARANJA • CAOS CONTROLADO (4-6-5)',
-    headline: 'Mercado Lateral — Operação Cirúrgica de Cobertura',
+  LARANJA: {
+    badge: 'SINAL LARANJA • MATRIZ 20 GRADE 3-3-3-3-3',
+    headline: 'Mercado Lateral — Operação Cirúrgica de Alta Recorrência',
     description:
-      'Concurso com achatamento do topo do ranking. Ativamos o Motor Puro em modo Caos Controlado (4 favoritas + 6 intermediárias + 5 de zona fria/fechamento de ciclo) com dispersão máxima entre bilhetes.',
+      'Concurso com achatamento do topo do ranking. Ativamos o Motor Puro v6.8.1 sobre a Matriz 20 Imune (Grade 3-3-3-3-3 + Rebote de Ciclo + Proteção Anti-Buraco) com dispersão máxima entre bilhetes.',
     bankrollAdvice: 'Recomendação de Banca: Jogar 3 bilhetes (R$ 10,50).',
     allowDefaultGeneration: true,
   },
@@ -59,12 +54,11 @@ export const SIGNAL_UX_COPY_V67: Record<SignalColorV67, SignalUxCopyItem> = {
     badge: 'SINAL VERMELHO • PAUSA TÁTICA RECOMENDADA',
     headline: 'Alta Entropia — Proteja seu Caixa ou Jogue no Modo Mínimo',
     description:
-      'Concurso sem tendência direcional. A recomendação oficial para preservar seu capital de giro para os dias de Sinal Verde e Amarelo é pular este concurso (0 bilhetes). Caso queira participar hoje, utilize o Motor Puro (Caos Controlado mínimo).',
+      'Concurso sem tendência direcional. A recomendação oficial para preservar seu capital de giro para os dias de Sinal Verde e Amarelo é pular este concurso (0 bilhetes). Caso queira participar hoje, utilize o Motor Puro v6.8.1 (Matriz 20 Grade 3-3-3-3-3).',
     bankrollAdvice:
       'Recomendação de Banca: Oficial: 0 bilhetes (Não jogar) | Opcional diário: 2 bilhetes (R$ 7,00).',
     allowDefaultGeneration: false,
   },
-
 };
 
 export interface RegimeMetaV67 {
@@ -174,7 +168,7 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
       engine: 'PURO',
       legacyMode: 'v4_1_pure',
       signal: 'LARANJA',
-      action: 'CAOS_CONTROLADO_3',
+      action: 'MATRIZ20_GRADE_3',
       recommendedTickets: 3,
       optionalMinimal: 2,
       lastRep,
@@ -201,8 +195,8 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
     f15Top5,
     uxAlert: SIGNAL_UX_COPY_V67.VERMELHO,
   };
-
 }
+
 interface ScoredNumV67 {
   num: number;
   score: number;
@@ -273,12 +267,16 @@ export function scoreNumbersV67(
       if (!wasPresent && jejum === 1) score += 0.09;
     } else if (regime === 'CRUZEIRO-PROFUNDO') {
       if (!wasPresent && jejum === 1) score += 0.05;
+      if (!wasPresent && jejum >= 3 && f15 >= 7) score += 0.065;
       if (f8 >= 4 && f8 <= 6) score += 0.08;
       if (wasPresent && streak === 1) score += 0.12;
-      if (streak >= 3 && !leaderImmune) score *= 0.65;
+      if (streak >= 3 && f15 < 10) score -= 0.05;
+      else if (streak >= 3 && !leaderImmune) score *= 0.65;
     } else {
       if (streak === 2) score += 0.07;
       if (!wasPresent && (jejum === 1 || jejum === 2)) score += 0.07;
+      if (!wasPresent && jejum >= 3 && f15 >= 7) score += 0.065;
+      if (streak >= 3 && f15 < 10) score -= 0.05;
     }
 
     const cIdx = getCornerIndex(num);
@@ -312,13 +310,14 @@ export function scoreNumbersV67(
   scored.sort((a, b) => b.score - a.score || a.num - b.num);
   return scored;
 }
-
 export function validCardV67(
   card: number[],
   lastSet: Set<number>,
   regime: RegimeMetaV67['regime'],
   d0Odd: number,
-  strictFrame: boolean
+  strictFrame: boolean,
+  isPureCruzeiro = false,
+  lastRep = 9
 ): boolean {
   if (card.length !== 15) return false;
   const sum = card.reduce((acc, n) => acc + n, 0);
@@ -326,6 +325,29 @@ export function validCardV67(
   const rep = card.filter((n) => lastSet.has(n)).length;
   const frame = card.filter((n) => FRAME_SET.has(n)).length;
   const run = getMaxConsecutive(card);
+
+  if (isPureCruzeiro) {
+    const minRep = lastRep >= 10 ? 7 : 8;
+    const maxRep = lastRep >= 10 ? 9 : 10;
+    if (sum < 176 || sum > 216 || rep < minRep || rep > maxRep || run < 3 || run > 4) {
+      return false;
+    }
+    if (d0Odd >= 10 && odd !== 6 && odd !== 7) return false;
+    if (d0Odd <= 5 && odd !== 8 && odd !== 9) return false;
+    if (odd < 6 || odd > 9) return false;
+    if (frame < 8 || frame > 11) return false;
+
+    const rows =;
+    const cols =;
+    for (const n of card) {
+      rows[getRow(n)]++;
+      cols[getCol(n)]++;
+    }
+    if (rows.some((r) => r < 2 || r > 4) || cols.some((c) => c < 2 || c > 4)) {
+      return false;
+    }
+    return true;
+  }
 
   if (sum < 168 || sum > 225 || rep < 7 || rep > 10 || run < 3 || run > 5) {
     return false;
@@ -345,8 +367,8 @@ export function validCardV67(
     if (frame < 8 || frame > 11) return false;
   }
 
-  const rows = Array.of(0, 0, 0, 0, 0);
-  const cols = Array.of(0, 0, 0, 0, 0);
+  const rows =;
+  const cols =;
   for (const n of card) {
     rows[getRow(n)]++;
     cols[getCol(n)]++;
@@ -407,30 +429,17 @@ export function buildMasterPoolV67(
   const rankedNums = scored.map((x) => x.num);
   const weightsMap = new Map(scored.map((x) => [x.num, Math.max(0.05, x.score)]));
 
-  if (engine === 'PURO' && (meta.signal === 'LARANJA' || meta.signal === 'VERMELHO')) {
-    const pastArrays = pastDrawsDesc.map((d) => d.numbers);
-    const chaosPool = buildControlledChaosPool(
-      contestNumber,
-      rankedNums,
-      pastArrays,
-      poolSize
-    );
-    return {
-      meta,
-      matrixActive: rankedNums,
-      fixedNumbers: [],
-      excludedNumbers: [],
-      poolSize: chaosPool.length,
-      pool: chaosPool,
-    };
-  }
+  const isPureCruzeiro =
+    engine === 'PURO' && (meta.signal === 'LARANJA' || meta.signal === 'VERMELHO');
 
-  const rng = createMulberry32(hashSeed([contestNumber, engine, 'v67-master-pool']));
+  const rng = createMulberry32(
+    hashSeed([contestNumber, engine, isPureCruzeiro ? 'v681-pure-m20' : 'v67-master-pool'])
+  );
   const poolSet = new Set<string>();
   const poolList: number[][] = [];
 
   let attempts = 0;
-  const maxAttempts = poolSize * 45;
+  const maxAttempts = poolSize * 55;
 
   let matrixActive: number[] = [];
   let fixedNumbers: number[] = [];
@@ -443,6 +452,7 @@ export function buildMasterPoolV67(
   let b4: number[] = [];
   let b4Pinned2: number[] = [];
   let mat20: number[] = [];
+  let pureBands: number[][] = [];
 
   if (engine === 'SNIPER15') {
     const validAnchors = scored.filter((x) => x.streak <= 3);
@@ -497,6 +507,18 @@ export function buildMasterPoolV67(
     b3 = varsAll.slice(8, 12);
     b4 = varsAll.slice(12, 16);
     b4Pinned2 = b4.slice(0, 2);
+  } else if (isPureCruzeiro) {
+    // Motor Puro v6.8.1: Top-20 Imune estratificado em 5 faixas de 4 dezenas (cota 3-3-3-3-3)
+    mat20 = rankedNums.slice(0, 20);
+    pureBands = [
+      mat20.slice(0, 4),
+      mat20.slice(4, 8),
+      mat20.slice(8, 12),
+      mat20.slice(12, 16),
+      mat20.slice(16, 20),
+    ];
+    matrixActive = mat20;
+    fixedNumbers = [];
   } else {
     const present = scored.filter((x) => x.wasPresent).slice(0, 12).map((x) => x.num);
     const absent = scored.filter((x) => !x.wasPresent).slice(0, 8).map((x) => x.num);
@@ -580,6 +602,14 @@ export function buildMasterPoolV67(
         );
         card = [...fixedNumbers, ...picked].sort((a, b) => a - b);
       }
+    } else if (isPureCruzeiro) {
+      const picked: number[] = [];
+      for (const band of pureBands) {
+        const bandWeights = band.map((n) => weightsMap.get(n) || 0.1);
+        const chosen3 = weightedSampleWithoutReplacement(rng, band, bandWeights, 3);
+        picked.push(...chosen3);
+      }
+      card = picked.sort((a, b) => a - b);
     } else {
       const wCand = mat20.map((n) => weightsMap.get(n) || 0.1);
       card = weightedSampleWithoutReplacement(rng, mat20, wCand, 15).sort((a, b) => a - b);
@@ -588,7 +618,15 @@ export function buildMasterPoolV67(
     const key = card.join('-');
     if (
       !poolSet.has(key) &&
-      validCardV67(card, lastSet, regime, meta.d0Odd, strictFrame)
+      validCardV67(
+        card,
+        lastSet,
+        regime,
+        meta.d0Odd,
+        strictFrame,
+        isPureCruzeiro,
+        meta.lastRep
+      )
     ) {
       poolSet.add(key);
       poolList.push(card);
@@ -623,15 +661,12 @@ export function allocateEqualitarianTicketsV67(
   blockedKeys: Set<string> = new Set(),
   useChaosOverlap = false
 ): number[][] {
-  if (useChaosOverlap) {
-    return allocateChaosTicketsForUser(masterPool, userOffset, k, blockedKeys);
-  }
   const total = masterPool.length;
   if (total === 0 || k <= 0) return [];
   const primeStep = 61;
+  const maxOverlap = useChaosOverlap ? 10 : 12;
   const selected: number[][] = [];
   const usedLocal = new Set<string>(blockedKeys);
-
 
   for (let i = 0; i < total && selected.length < k; i++) {
     const candidate = masterPool[(userOffset + i * primeStep) % total];
@@ -640,9 +675,9 @@ export function allocateEqualitarianTicketsV67(
 
     const candSet = new Set(candidate);
     const tooClose = selected.some(
-      (prev) => prev.filter((n) => candSet.has(n)).length > 12
+      (prev) => prev.filter((n) => candSet.has(n)).length > maxOverlap
     );
-    if (tooClose && i < total * 0.7) continue;
+    if (tooClose && i < total * 0.75) continue;
 
     selected.push(candidate);
     usedLocal.add(key);

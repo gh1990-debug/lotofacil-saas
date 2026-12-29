@@ -14,7 +14,7 @@ async function recalculateCycleFromTickets(
 ) {
   const { data: cycleTickets } = await supabase
     .from('generated_tickets')
-    .select('target_contest, cost, bet_cost, prize_won')
+    .select('target_contest, numbers, cost, bet_cost, prize_won')
     .eq('cycle_id', cycleId);
 
   const list = cycleTickets || [];
@@ -23,12 +23,15 @@ async function recalculateCycleFromTickets(
   const distinctContests = new Set<number>();
 
   for (const t of list) {
-    totalInvested += Number(t.cost ?? t.bet_cost ?? 0);
+    const isLm = Array.isArray(t.numbers) && t.numbers.length === 50;
+    const unitCost = isLm ? 3.0 : Number(t.cost ?? t.bet_cost ?? 3.5);
+    totalInvested += unitCost;
     totalWon += Number(t.prize_won ?? 0);
     if (t.target_contest) {
       distinctContests.add(Number(t.target_contest));
     }
   }
+
 
   const cleanInvested = Number(totalInvested.toFixed(2));
   const cleanWon = Number(totalWon.toFixed(2));

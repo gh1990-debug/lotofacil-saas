@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById, TICKET_SIZE_METRICS } from '@/lib/config/plans';
+import { getRolloverOpeningBankroll } from '@/lib/bankroll/cycle-bankroll';
 
 export async function POST(request: Request) {
   try {
@@ -226,6 +227,12 @@ export async function POST(request: Request) {
     }
 
     if (!activeCycle) {
+      const openingBankroll = await getRolloverOpeningBankroll(
+        supabase,
+        userId,
+        isLotomania
+      );
+
       const { data: allModCycles } = await supabase
         .from('user_cycles')
         .select('cycle_number, start_contest')
@@ -247,10 +254,13 @@ export async function POST(request: Request) {
           contests_played: 0,
           total_invested: 0,
           total_won: 0,
+          opening_bankroll: openingBankroll,
+          bankroll_adjustments: 0,
           status: 'active',
         })
         .select('id, target_contests, start_contest, cycle_number')
         .single();
+
 
 
       if (cycleErr) {

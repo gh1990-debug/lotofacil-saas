@@ -5,6 +5,11 @@ import {
   AuditPerformanceSummary,
   ContestAuditReport,
 } from '@/lib/engine/audit-report';
+import {
+  LotomaniaAuditReport,
+  LotomaniaAuditSummary,
+} from '@/lib/lotomania-engine/audit-report-lm';
+import { AnalysisSection } from '@/components/AnalysisSection';
 
 interface DrawItem {
   contest_number: number;
@@ -31,8 +36,11 @@ interface DrawsTabProps {
   draws: DrawItem[];
   auditReports: ContestAuditReport[];
   auditSummary: AuditPerformanceSummary | null;
+  lmAuditReports?: LotomaniaAuditReport[];
+  lmAuditSummary?: LotomaniaAuditSummary | null;
   onRefresh: () => Promise<void>;
 }
+
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
@@ -75,14 +83,13 @@ export function DrawsTab({
   draws,
   auditReports,
   auditSummary,
+  lmAuditReports = [],
+  lmAuditSummary = null,
   onRefresh,
 }: DrawsTabProps) {
   const [subTab, setSubTab] = useState<'resultados' | 'analises'>('resultados');
-  const [analysisEngine, setAnalysisEngine] = useState<'elastic' | 'pure'>('elastic');
-  const [expandedAuditContest, setExpandedAuditContest] = useState<number | null>(
-    auditReports.at(0)?.contestNumber ?? null
-  );
   const [copiedContest, setCopiedContest] = useState<number | null>(null);
+
 
   const [manualModality, setManualModality] = useState<'lotofacil' | 'lotomania'>('lotofacil');
   const [openDrawer, setOpenDrawer] = useState<'lotofacil' | 'lotomania' | null>('lotofacil');
@@ -342,86 +349,13 @@ export function DrawsTab({
       </div>
 
       {subTab === 'analises' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
-          {auditSummary && auditSummary.totalAudited > 0 && (
-            <div style={{ padding: '0.9rem', borderRadius: '0.85rem', backgroundColor: '#120d18', border: '1.5px solid #930089', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong style={{ fontSize: '0.88rem', color: '#6b21a8' }}>
-                  🏆 Performance Auditada ({auditSummary.totalAudited} Concursos)
-                </strong>
-                <span style={{ backgroundColor: '#dcfce7', border: '1px solid #86efac', color: '#15803d', padding: '0.15rem 0.5rem', borderRadius: '999px', fontSize: '0.66rem', fontWeight: 800 }}>
-                  100% Transparente
-                </span>
-              </div>
+        <AnalysisSection
+          auditReports={auditReports}
+          lmAuditReports={lmAuditReports}
+          lmAuditSummary={lmAuditSummary}
+        />
+      ) : (
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem', textAlign: 'center' }}>
-                <div style={{ padding: '0.5rem', borderRadius: '0.5rem', backgroundColor: '#faf5ff', border: '1px solid #d8b4fe' }}>
-                  <span style={{ display: 'block', fontSize: '0.66rem', color: '#581c87', fontWeight: 700 }}>Média Matriz Dinâmica</span>
-                  <strong style={{ fontSize: '0.9rem', color: '#6b21a8' }}>
-                    {analysisEngine === 'elastic' ? auditSummary.elasticAvgMatrixHits : auditSummary.pureAvgMatrixHits} / 15 pts
-                  </strong>
-                </div>
-                <div style={{ padding: '0.5rem', borderRadius: '0.5rem', backgroundColor: '#f0fdf4', border: '1px solid #86efac' }}>
-                  <span style={{ display: 'block', fontSize: '0.66rem', color: '#166534', fontWeight: 700 }}>Retenção 12+ pts</span>
-                  <strong style={{ fontSize: '0.9rem', color: '#15803d' }}>
-                    {analysisEngine === 'elastic' ? auditSummary.elastic12PlusRate : auditSummary.pure12PlusRate}% dos sorteios
-                  </strong>
-                </div>
-                <div style={{ padding: '0.5rem', borderRadius: '0.5rem', backgroundColor: '#fefce8', border: '1px solid #facc15' }}>
-                  <span style={{ display: 'block', fontSize: '0.66rem', color: '#854d0e', fontWeight: 700 }}>Caça vs. Cruzeiro</span>
-                  <strong style={{ fontSize: '0.82rem', color: '#b45309' }}>
-                    🔥 {auditSummary.cacaAvgHits} pts • 🌊 {auditSummary.cruzeiroAvgHits} pts
-                  </strong>
-                </div>
-                <div style={{ padding: '0.5rem', borderRadius: '0.5rem', backgroundColor: '#eff6ff', border: '1px solid #93c5fd' }}>
-                  <span style={{ display: 'block', fontSize: '0.66rem', color: '#1e40af', fontWeight: 700 }}>Acerto das Fixas</span>
-                  <strong style={{ fontSize: '0.9rem', color: '#0369a1' }}>
-                    {auditSummary.fixedHitRate}% cravadas
-                  </strong>
-                </div>
-              </div>
-            </div>
-          )}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem', backgroundColor: '#faf5ff', padding: '0.28rem', borderRadius: '0.6rem', border: '1px solid #d8b4fe' }}>
-            <button
-              type="button"
-              onClick={() => setAnalysisEngine('elastic')}
-              style={{
-                padding: '0.45rem',
-                borderRadius: '0.42rem',
-                border: 'none',
-                fontSize: '0.74rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-                backgroundColor: analysisEngine === 'elastic' ? '#930089' : 'transparent',
-                color: analysisEngine === 'elastic' ? '#fff' : '#581c87',
-              }}
-            >
-              ⚡ Motor 4.1 Elástico
-            </button>
-            <button
-              type="button"
-              onClick={() => setAnalysisEngine('pure')}
-              style={{
-                padding: '0.45rem',
-                borderRadius: '0.42rem',
-                border: 'none',
-                fontSize: '0.74rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-                backgroundColor: analysisEngine === 'pure' ? '#7e22ce' : 'transparent',
-                color: analysisEngine === 'pure' ? '#fff' : '#581c87',
-              }}
-            >
-              🎯 Motor 4.1 Puro
-            </button>
-          </div>
-
-          {auditReports.length === 0 ? (
-            <div style={{ padding: '1rem', borderRadius: '0.75rem', backgroundColor: '#120d18', border: '1px solid #3b1747', fontSize: '0.8rem', textAlign: 'center' }}>
-              Aguardando histórico mínimo de 3 concursos para gerar auditoria comparativa.
-            </div>
-          ) : (
             auditReports.map((rep) => {
               const detail = analysisEngine === 'elastic' ? rep.elastic : rep.pure;
               const isOpen = expandedAuditContest === rep.contestNumber;

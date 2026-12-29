@@ -396,7 +396,7 @@ export default function LotoEngineApp() {
           : mode === 'v4_1_pure'
           ? 'v4_1_pure'
           : 'v4_1_elastic_full';
-      const btCount = mode === 'sniper_15' ? 12 : 10;
+      const btCount = mode === 'v4_1_pure' ? 3 : 10;
 
       const res = await fetch('/api/engine/backtest', {
         method: 'POST',
@@ -406,6 +406,7 @@ export default function LotoEngineApp() {
           ticketsPerContest: btCount,
         }),
       });
+
       const data = await res.json();
       if (!data.success) throw new Error(data.error);
       setBacktestData({ summary: data.summary, rounds: data.rounds });
@@ -1293,8 +1294,8 @@ export default function LotoEngineApp() {
             )}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
-              <button type="button" disabled={backtestLoading || draws.length < 13} onClick={handleRunBacktest} style={{ padding: '0.6rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #930089', backgroundColor: '#ffffff', color: '#6b21a8', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}>
-                {backtestLoading ? '⏳ Simulando...' : `🧪 Backtest Cego (${mode === 'sniper_15' ? '12 • Sniper15' : '10'})`}
+                <button type="button" disabled={backtestLoading || draws.length < 15} onClick={handleRunBacktest} style={{ padding: '0.6rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #930089', backgroundColor: '#ffffff', color: '#6b21a8', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}>
+                {backtestLoading ? '⏳ Simulando 50C...' : `🧪 Backtest50 (${mode === 'sniper_15' ? '🟢 Sniper15' : mode === 'v4_1_pure' ? '🟠🔴 Puro' : '🟡 Elástico'})`}
               </button>
               <button type="button" onClick={() => setShowQuickChecker(true)} style={{ padding: '0.6rem 0.4rem', borderRadius: '0.6rem', border: '1px solid #16a34a', backgroundColor: '#f0fdf4', color: '#15803d', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}>
                 ✅ Conferir Bilhetes
@@ -1304,9 +1305,10 @@ export default function LotoEngineApp() {
             {backtestData && (
               <div style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#ffffff', border: '1.5px solid #930089', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong style={{ color: '#6b21a8' }}>📊 Auditoria Cega ({backtestData.summary.testedContests} Concursos)</strong>
+                  <strong style={{ color: '#6b21a8' }}>📊 Backtest50 • {backtestData.summary.testedContests} Concursos no Cenário Forte</strong>
                   <button type="button" onClick={() => setBacktestData(null)} style={{ background: 'none', border: 'none', color: '#52525b', fontWeight: 700, cursor: 'pointer' }}>✕</button>
                 </div>
+
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem', textAlign: 'center' }}>
                   <div style={{ padding: '0.4rem', borderRadius: '0.4rem', backgroundColor: '#faf5ff', border: '1px solid #d8b4fe' }}>
                     <span style={{ display: 'block', fontSize: '0.64rem', color: '#3f3f46' }}>Média Matriz</span>

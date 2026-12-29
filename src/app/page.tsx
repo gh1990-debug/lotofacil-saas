@@ -899,6 +899,7 @@ export default function LotoEngineApp() {
               <LotomaniaPanel
                 userId={userId}
                 isProOrAdmin={Boolean(isAdmin || currentPlan?.allowLotomaniaEngine)}
+                supernovaUnlocked={sniperUnlocked}
                 manualMirrorUnlocked={manualMirrorUnlocked}
                 bolaoUnlocked={canDiversifyBolao}
                 maxTicketsPerClick={maxPerClick}

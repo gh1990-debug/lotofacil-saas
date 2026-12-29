@@ -19,6 +19,11 @@ import {
   AuditPerformanceSummary,
   ContestAuditReport,
 } from '@/lib/engine/audit-report';
+import {
+  LotomaniaAuditReport,
+  LotomaniaAuditSummary,
+} from '@/lib/lotomania-engine/audit-report-lm';
+
 import { EntryAdvisory } from '@/lib/engine/engine-core';
 import {
   APP_VERSION,
@@ -100,6 +105,9 @@ export default function LotoEngineApp() {
   const [matrixByContest, setMatrixByContest] = useState<Record<number, number[]>>({});
   const [auditReports, setAuditReports] = useState<ContestAuditReport[]>([]);
   const [auditSummary, setAuditSummary] = useState<AuditPerformanceSummary | null>(null);
+  const [lmAuditReports, setLmAuditReports] = useState<LotomaniaAuditReport[]>([]);
+  const [lmAuditSummary, setLmAuditSummary] = useState<LotomaniaAuditSummary | null>(null);
+
   const [activeCycle, setActiveCycle] = useState<{ id: string; cycle_number: number; target_contests: number; contests_played: number; total_invested: number; total_won: number } | null>(null);
   const [activeCycleLf, setActiveCycleLf] = useState<{ id: string; cycle_number: number; target_contests: number; contests_played: number; total_invested: number; total_won: number } | null>(null);
   const [activeCycleLm, setActiveCycleLm] = useState<{ id: string; cycle_number: number; target_contests: number; contests_played: number; total_invested: number; total_won: number } | null>(null);
@@ -246,6 +254,9 @@ export default function LotoEngineApp() {
         setMatrixByContest(data.matrixByContest || {});
         setAuditReports(data.auditReports || []);
         setAuditSummary(data.auditSummary || null);
+        setLmAuditReports(data.lmAuditReports || []);
+        setLmAuditSummary(data.lmAuditSummary || null);
+
         setActiveCycle(data.activeCycle || null);
         setActiveCycleLf(data.activeCycleLf || null);
         setActiveCycleLm(data.activeCycleLm || null);
@@ -1486,9 +1497,12 @@ export default function LotoEngineApp() {
             draws={draws}
             auditReports={auditReports}
             auditSummary={auditSummary}
+            lmAuditReports={lmAuditReports}
+            lmAuditSummary={lmAuditSummary}
             onRefresh={() => loadDashboard(userId)}
           />
         )}
+
 
         <footer style={{ marginTop: '1.75rem', paddingTop: '0.9rem', borderTop: '1px solid #d8b4fe', textAlign: 'center', fontSize: '0.72rem', color: '#a1a1aa', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
           <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>

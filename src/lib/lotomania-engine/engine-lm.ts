@@ -12,11 +12,14 @@ export type TicketTagLM =
   | 'OVERDRIVE-SUPERNOVA'
   | 'ESPELHO-VACUO';
 
+export type EngineModeLM = 'DYNAMIC_124' | 'FIXED_10' | 'CONSERVATIVE_5STAR';
+
 export interface EngineOptionsLM {
   k: number;
   baseSeed: number;
   userId: string;
   clickEpoch: number;
+  bankrollMode?: EngineModeLM;
   diversifyBolao?: boolean;
   blockedKeys?: Set<string>;
 }
@@ -57,7 +60,7 @@ function weightedSampleWithoutReplacement(
       if (m.zeroRowColRebound || (!m.wasPresent && m.jejum >= 1)) biasMult = 1.38;
       else if (m.streak >= 2) biasMult = 0.72;
     } else {
-      if (m.zeroRowColRebound || m.leaderImmune) biasMult = 1.45;
+      if (m.zeroRowColRebound || m.leaderImmune) biasMult = 1.52;
     }
 
     return {
@@ -147,24 +150,37 @@ export function generateLotomaniaTickets(
   const metricsByNum = new Map<number, NumberMetricLM>(
     rankedMetrics.map((m) => [m.num, m])
   );
+  const mode = options.bankrollMode ?? 'DYNAMIC_124';
   const diversifyBolao = Boolean(options.diversifyBolao);
+  const isProtectedMode = mode === 'FIXED_10';
+  const isSupernovaEngine = mode === 'CONSERVATIVE_5STAR';
 
   const combinedSeed =
     (options.baseSeed ^
-      hashStringSeed(`${options.userId}:${targetConcurso}`) ^
+      hashStringSeed(`${options.userId}:${targetConcurso}:${mode}`) ^
       Math.imul(options.clickEpoch + 1, 2654435761)) >>>
     0;
   const rng = mulberry32(combinedSeed);
 
-  // Pool Elite da Malha Fina 2x5 (expande para 78 dezenas no modo Bolão Diversificado)
-  const elitePoolSize = diversifyBolao
-    ? 78
-    : Math.min(74, Math.max(62, config.matrixSize));
+  const basePoolSize = isProtectedMode
+    ? 74
+    : isSupernovaEngine
+    ? Math.min(64, config.matrixSize)
+    : Math.min(72, Math.max(62, config.matrixSize));
+
+  const elitePoolSize = diversifyBolao ? 78 : basePoolSize;
   const elitePool = rankedMetrics.slice(0, elitePoolSize);
 
-  const effectiveAnchorCount = diversifyBolao
-    ? Math.min(3, config.anchorCount)
+  const rawAnchorCount = isProtectedMode
+    ? Math.min(2, config.anchorCount)
+    : isSupernovaEngine
+    ? Math.max(5, config.anchorCount)
     : config.anchorCount;
+
+  const effectiveAnchorCount = diversifyBolao
+    ? Math.min(3, rawAnchorCount)
+    : rawAnchorCount;
+
   const coreAnchorsCount = Math.max(2, effectiveAnchorCount - 2);
   const coreAnchors = elitePool.slice(0, coreAnchorsCount).map((m) => m.num);
   const rotatingCandidates = elitePool.slice(coreAnchorsCount, coreAnchorsCount + 12);
@@ -172,7 +188,7 @@ export function generateLotomaniaTickets(
     rotatingCandidates,
     Math.max(0, effectiveAnchorCount - coreAnchorsCount),
     rng,
-    'INERCIA',
+    isSupernovaEngine ? 'SUPERNOVA' : 'INERCIA',
     diversifyBolao
   );
   const anchorsUsed = Array.from(new Set([...coreAnchors, ...rotatedExtra])).sort(
@@ -193,9 +209,9 @@ export function generateLotomaniaTickets(
   }
   const zeroLines =
     rowLast.filter((c) => c === 0).length + colLast.filter((c) => c === 0).length;
-  const isSupernova = config.stars === 5 && zeroLines >= 3;
+  const isSupernovaScenario = config.stars === 5 && zeroLines >= 3;
 
-  const minHamming = diversifyBolao ? 11 : 8;
+  const minHamming = diversifyBolao ? 11 : isProtectedMode ? 10 : 8;
   let attempts = 0;
   const maxAttempts = targetCount * 50;
 
@@ -206,16 +222,21 @@ export function generateLotomaniaTickets(
     let tag: TicketTagLM = 'HIPOTESE-A-INERCIA';
     let bias: 'INERCIA' | 'REVERSAO' | 'SUPERNOVA' = 'INERCIA';
 
-    if (isSupernova && idx % 3 === 0) {
-      tag = 'OVERDRIVE-SUPERNOVA';
-      bias = 'SUPERNOVA';
+    if (isSupernovaEngine || (isSupernovaScenario && idx % 3 === 0)) {
+      if (isSupernovaEngine && idx % 3 === 2) {
+        tag = 'HIPOTESE-B-REVERSAO';
+        bias = 'REVERSAO';
+      } else {
+        tag = 'OVERDRIVE-SUPERNOVA';
+        bias = 'SUPERNOVA';
+      }
     } else if (idx % 2 === 1) {
       tag = 'HIPOTESE-B-REVERSAO';
       bias = 'REVERSAO';
     }
 
     const activeAnchors =
-      diversifyBolao || bias === 'REVERSAO'
+      diversifyBolao || bias === 'REVERSAO' || isProtectedMode
         ? anchorsUsed.slice(0, Math.max(2, Math.floor(anchorsUsed.length / 2)))
         : anchorsUsed;
 

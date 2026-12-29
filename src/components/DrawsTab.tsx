@@ -41,7 +41,6 @@ interface DrawsTabProps {
   onRefresh: () => Promise<void>;
 }
 
-
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
@@ -90,7 +89,6 @@ export function DrawsTab({
   const [subTab, setSubTab] = useState<'resultados' | 'analises'>('resultados');
   const [copiedContest, setCopiedContest] = useState<number | null>(null);
 
-
   const [manualModality, setManualModality] = useState<'lotofacil' | 'lotomania'>('lotofacil');
   const [openDrawer, setOpenDrawer] = useState<'lotofacil' | 'lotomania' | null>('lotofacil');
   const [lfPage, setLfPage] = useState(1);
@@ -127,6 +125,7 @@ export function DrawsTab({
   useEffect(() => {
     loadLotomaniaPage(lmPage);
   }, [lmPage]);
+
   function handleCopyDraw(contestNum: number, nums: number[]) {
     navigator.clipboard.writeText(nums.map(pad2).join(' '));
     setCopiedContest(contestNum);
@@ -254,6 +253,7 @@ export function DrawsTab({
   ) {
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, [field]: value } : r)));
   }
+
   async function saveAllDraws(e: React.FormEvent) {
     e.preventDefault();
     setImporting(true);
@@ -311,6 +311,8 @@ export function DrawsTab({
     }
   }
 
+  const totalAnalysisCount = auditReports.length + lmAuditReports.length;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem', backgroundColor: '#120d18', padding: '0.32rem', borderRadius: '0.75rem', border: '1px solid #3b1747' }}>
@@ -344,7 +346,7 @@ export function DrawsTab({
             color: subTab === 'analises' ? '#fff' : '#a1a1aa',
           }}
         >
-          📈 Análises ({auditReports.length})
+          📈 Análises ({totalAnalysisCount || auditSummary?.totalAudited || 0})
         </button>
       </div>
 
@@ -356,170 +358,9 @@ export function DrawsTab({
         />
       ) : (
 
-            auditReports.map((rep) => {
-              const detail = analysisEngine === 'elastic' ? rep.elastic : rep.pure;
-              const isOpen = expandedAuditContest === rep.contestNumber;
-              const actualSet = new Set(rep.actualNumbers);
 
-              return (
-                <div
-                  key={rep.contestNumber}
-                  style={{
-                    borderRadius: '0.8rem',
-                    backgroundColor: '#120d18',
-                    border: isOpen ? '1.5px solid #930089' : '1px solid #d8b4fe',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedAuditContest(isOpen ? null : rep.contestNumber)
-                    }
-                    style={{
-                      width: '100%',
-                      padding: '0.82rem 0.9rem',
-                      background: 'none',
-                      border: 'none',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <div>
-                      <strong style={{ fontSize: '0.9rem', color: '#6b21a8', display: 'block' }}>
-                        Concurso #{rep.contestNumber} •{' '}
-                        {detail.state === 'CACA' ? '🔥 Modo Caça' : '🌊 Modo Cruzeiro'}
-                      </strong>
-                      <span style={{ fontSize: '0.74rem', fontWeight: 700, color: detail.matrixHits >= 12 ? '#15803d' : '#b45309' }}>
-                        🧬 Matriz {detail.matrix19.length}: {detail.matrixHits}/15 acertos
-                        {detail.fixedNumbers.length > 0
-                          ? ` • 📌 Fixas: ${detail.fixedHits.length}/${detail.fixedNumbers.length}`
-                          : ''}
-                      </span>
-                    </div>
-                    <span style={{ fontSize: '0.76rem', color: '#6b21a8', fontWeight: 800 }}>
-                      {isOpen ? '▲ Fechar' : '▼ Auditar'}
-                    </span>
-                  </button>
 
-                  {isOpen && (
-                    <div style={{ padding: '0 0.9rem 0.9rem 0.9rem', borderTop: '1px solid #e9d5ff', paddingTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.65rem', fontSize: '0.76rem' }}>
-                      <div style={{ padding: '0.65rem', borderRadius: '0.6rem', backgroundColor: '#faf5ff', border: '1px solid #c084fc', display: 'flex', flexDirection: 'column', gap: '0.28rem', lineHeight: 1.45 }}>
-                        <strong style={{ color: '#6b21a8', fontSize: '0.8rem' }}>
-                          🧠 Parecer Analítico do Motor:
-                        </strong>
-                        {detail.opinionLines.map((line, idxL) => (
-                          <span key={idxL} style={{ color: '#18181b' }}>{line}</span>
-                        ))}
-                      </div>
-
-                      <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#dcfce7', border: '1px solid #16a34a', color: '#15803d' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
-                          <strong>🎯 Resultado Oficial #{rep.contestNumber}:</strong>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyDraw(rep.contestNumber, rep.actualNumbers)}
-                            style={{ padding: '0.15rem 0.45rem', borderRadius: '0.3rem', border: '1px solid #15803d', backgroundColor: '#fff', color: '#15803d', fontSize: '0.66rem', fontWeight: 700, cursor: 'pointer' }}
-                          >
-                            {copiedContest === rep.contestNumber ? '✅ Copiado' : '📋 Copiar'}
-                          </button>
-                        </div>
-                        <strong>{rep.actualNumbers.map(pad2).join(' ')}</strong>
-                      </div>
-
-                      <div>
-                        <strong style={{ display: 'block', marginBottom: '0.3rem', color: '#6b21a8' }}>
-                          🧬 Matriz Selecionada ({detail.matrix19.length} dez. • {detail.matrixHits} acertos):
-                        </strong>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-                          {detail.matrix19.map((n) => {
-                            const hit = actualSet.has(n);
-                            return (
-                              <span
-                                key={n}
-                                style={{
-                                  padding: '0.16rem 0.4rem',
-                                  borderRadius: '0.32rem',
-                                  fontWeight: 700,
-                                  fontSize: '0.72rem',
-                                  backgroundColor: hit ? '#16a34a' : '#ffffff',
-                                  border: hit ? '1px solid #15803d' : '1px solid #d8b4fe',
-                                  color: hit ? '#ffffff' : '#6b21a8',
-                                }}
-                              >
-                                {pad2(n)}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {detail.fixedNumbers.length > 0 && (
-                        <div>
-                          <strong style={{ display: 'block', marginBottom: '0.3rem', color: '#b45309' }}>
-                            📌 Fixas Definidas ({detail.fixedHits.length}/{detail.fixedNumbers.length} acertadas):
-                          </strong>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-                            {detail.fixedNumbers.map((n) => {
-                              const hit = actualSet.has(n);
-                              return (
-                                <span
-                                  key={n}
-                                  style={{
-                                    padding: '0.16rem 0.45rem',
-                                    borderRadius: '0.32rem',
-                                    fontWeight: 800,
-                                    fontSize: '0.72rem',
-                                    backgroundColor: hit ? '#16a34a' : '#fee2e2',
-                                    border: hit ? '1px solid #15803d' : '1px solid #fca5a5',
-                                    color: hit ? '#ffffff' : '#b91c1c',
-                                  }}
-                                >
-                                  {pad2(n)} {hit ? '✓' : '✕'}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
-                      <div>
-                        <strong style={{ display: 'block', marginBottom: '0.3rem', color: '#b91c1c' }}>
-                          ✂️ Auditoria das {detail.excluded6.length} Excluídas (Verde = corte certeiro | Vermelho = escapou):
-                        </strong>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-                          {detail.excluded6.map((n) => {
-                            const leaked = actualSet.has(n);
-                            return (
-                              <span
-                                key={n}
-                                style={{
-                                  padding: '0.16rem 0.45rem',
-                                  borderRadius: '0.32rem',
-                                  fontWeight: 800,
-                                  fontSize: '0.72rem',
-                                  backgroundColor: leaked ? '#dc2626' : '#f0fdf4',
-                                  border: leaked ? '1px solid #991b1b' : '1px solid #86efac',
-                                  color: leaked ? '#ffffff' : '#15803d',
-                                }}
-                              >
-                                {pad2(n)} {leaked ? '⚠️ Saiu' : '✓ Fora'}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-      ) : (
+            
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
           {isAdmin && (
             <>

@@ -617,6 +617,7 @@ export function buildMasterPoolV67(
     }
 
     const key = card.join('-');
+    const relaxCruzeiro = attempts > maxAttempts * 0.6;
     if (
       !poolSet.has(key) &&
       validCardV67(
@@ -626,12 +627,14 @@ export function buildMasterPoolV67(
         meta.d0Odd,
         strictFrame,
         isPureCruzeiro,
-        meta.lastRep
+        meta.lastRep,
+        relaxCruzeiro
       )
     ) {
       poolSet.add(key);
       poolList.push(card);
     }
+
   }
 
   const rngShuffle = createMulberry32(hashSeed([contestNumber + 99991, engine, 'shuffle']));

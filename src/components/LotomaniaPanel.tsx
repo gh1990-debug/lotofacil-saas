@@ -5,6 +5,7 @@ import { FastVolanteModal } from './FastVolanteModal';
 import { CaixaAutoFillModal } from './CaixaAutoFillModal';
 import { shareTicketsToWhatsApp } from '@/lib/share-whatsapp';
 
+type EngineModeLM = 'DYNAMIC_124' | 'FIXED_10' | 'CONSERVATIVE_5STAR';
 
 interface LotomaniaDetailedTicket {
   index: number;
@@ -19,6 +20,7 @@ interface LotomaniaDetailedTicket {
 interface LotomaniaPanelProps {
   userId: string;
   isProOrAdmin: boolean;
+  supernovaUnlocked?: boolean;
   manualMirrorUnlocked?: boolean;
   bolaoUnlocked?: boolean;
   maxTicketsPerClick?: number;
@@ -41,7 +43,7 @@ function getScenarioStyle(rawRegime: string): {
   if (r.includes('SUPERNOVA')) {
     return {
       title: '🔥 SUPERNOVA-JACKPOT',
-      desc: 'Máxima convergência térmica detectada! Cenário ideal para ataque completo com Aposta Espelho.',
+      desc: 'Máxima convergência térmica detectada! Cenário ideal para ataque completo com Supernova e Aposta Espelho.',
       bg: '#fff7ed',
       border: '#ea580c',
       color: '#9a3412',
@@ -50,7 +52,7 @@ function getScenarioStyle(rawRegime: string): {
   if (r.includes('CLUSTER')) {
     return {
       title: '⚡ CLUSTER-CONCENTRADO',
-      desc: 'Forte agrupamento na Malha Fina 2×5. Cenário recomendado para entrada agressiva.',
+      desc: 'Forte agrupamento na Malha Fina 2×5. Cenário favorável para entrada estruturada.',
       bg: '#fefce8',
       border: '#eab308',
       color: '#854d0e',
@@ -67,23 +69,30 @@ function getScenarioStyle(rawRegime: string): {
   }
   return {
     title: '🛡️ ALTA-VOLATILIDADE',
-    desc: 'Dispersão elevada no volante. Recomendado cautela ou defesa com Aposta Espelho.',
+    desc: 'Dispersão elevada no volante. Recomendado usar o motor Protegido ou defesa com Aposta Espelho.',
     bg: '#fef2f2',
     border: '#ef4444',
     color: '#991b1b',
   };
 }
 
+function getEngineHumanName(mode: EngineModeLM): string {
+  if (mode === 'CONSERVATIVE_5STAR') return 'Supernova';
+  if (mode === 'FIXED_10') return 'Protegido';
+  return 'Dinâmico';
+}
+
 export function LotomaniaPanel({
   userId,
   isProOrAdmin,
+  supernovaUnlocked = false,
   manualMirrorUnlocked = false,
   bolaoUnlocked = false,
   maxTicketsPerClick = 25,
   onOpenPlanModal,
   onSaveTicketsToLedger,
 }: LotomaniaPanelProps) {
-  const [bankrollMode, setBankrollMode] = useState<'DYNAMIC_124' | 'FIXED_10' | 'CONSERVATIVE_5STAR'>('DYNAMIC_124');
+  const [bankrollMode, setBankrollMode] = useState<EngineModeLM>('DYNAMIC_124');
   const [ticketCount, setTicketCount] = useState<number>(6);
   const [ticketCountText, setTicketCountText] = useState<string>('6');
   const [includeMirrorBet, setIncludeMirrorBet] = useState<boolean>(false);
@@ -92,11 +101,14 @@ export function LotomaniaPanel({
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [supernovaAlert, setSupernovaAlert] = useState('');
   const [clickEpoch, setClickEpoch] = useState(0);
 
   const [targetContest, setTargetContest] = useState<number>(0);
   const [stars, setStars] = useState<number>(3);
   const [regime, setRegime] = useState<string>('TRANSIÇÃO-TÉRMICA');
+  const [recommendedEngine, setRecommendedEngine] = useState<EngineModeLM>('DYNAMIC_124');
+  const [recommendedTickets, setRecommendedTickets] = useState<number>(6);
   const [recommendation, setRecommendation] = useState<string>('JOGAR_AGORA');
   const [estimatedCost, setEstimatedCost] = useState<number>(0);
   const [eiNumbers, setEiNumbers] = useState<number[]>([]);
@@ -123,15 +135,38 @@ export function LotomaniaPanel({
         if (d.success && d.regime) {
           setRegime(String(d.regime));
           setStars(Number(d.stars || 3));
+          if (d.recommendedEngine) {
+            setRecommendedEngine(d.recommendedEngine as EngineModeLM);
+          }
+          if (d.recommendedTickets) {
+            setRecommendedTickets(Number(d.recommendedTickets));
+          }
           if (d.targetContestNumber) setTargetContest(Number(d.targetContestNumber));
         }
       })
       .catch(() => {});
   }, []);
 
+  function handleSelectSupernovaTab() {
+    setErrorMsg('');
+    if (!supernovaUnlocked) {
+      setSupernovaAlert(
+        '🔒 Motor Supernova exclusivo para assinantes do Trimestral Pro. Toque em Upgrade para liberar!'
+      );
+      onOpenPlanModal();
+      return;
+    }
+    setSupernovaAlert('');
+    setBankrollMode('CONSERVATIVE_5STAR');
+  }
+
   async function handleGenerateLotomania() {
     if (!isProOrAdmin) {
       onOpenPlanModal();
+      return;
+    }
+    if (bankrollMode === 'CONSERVATIVE_5STAR' && !supernovaUnlocked) {
+      handleSelectSupernovaTab();
       return;
     }
     const validCount = Math.max(1, Math.min(safeMax, Number(ticketCountText) || ticketCount || 1));
@@ -144,6 +179,7 @@ export function LotomaniaPanel({
 
     setLoading(true);
     setErrorMsg('');
+    setSupernovaAlert('');
     setSavedFeedback('');
     try {
       const nextEpoch = clickEpoch + 1;
@@ -170,6 +206,8 @@ export function LotomaniaPanel({
       setTargetContest(Number(data.targetContestNumber || 0));
       setStars(Number(data.stars || 3));
       setRegime(String(data.regime || 'TRANSIÇÃO-TÉRMICA'));
+      if (data.recommendedEngine) setRecommendedEngine(data.recommendedEngine as EngineModeLM);
+      if (data.recommendedTickets) setRecommendedTickets(Number(data.recommendedTickets));
       setRecommendation(String(data.recommendation || 'JOGAR_AGORA'));
       setEstimatedCost(Number(data.estimatedCostBRL || 0));
       setEiNumbers(Array.isArray(data.eiNumbers) ? data.eiNumbers : []);
@@ -220,16 +258,24 @@ export function LotomaniaPanel({
     URL.revokeObjectURL(url);
   }
 
-      function handleShareWhatsapp() {
+  function handleShareWhatsapp() {
     if (tickets.length === 0) return;
     const lines = tickets
       .map((t, i) => `*Cartão ${pad2(i + 1)}:* ${t.map(pad2).join(' ')}`)
       .join('\n');
-    const rawMsg = `🟠 *LOTOMANIA ENGINE v1.8* • Concurso #${targetContest} (${tickets.length} cartões)\nCenário: ${regime}\n\n${lines}`;
+    const rawMsg = `🟠 *LOTOMANIA ENGINE v1.8* • Concurso #${targetContest} (${tickets.length} cartões)\nCenário: ${regime} • Motor: ${getEngineHumanName(bankrollMode)}\n\n${lines}`;
     shareTicketsToWhatsApp(rawMsg);
   }
+
   const scenarioInfo = getScenarioStyle(regime);
   const previewTotalCards = includeMirrorBet ? ticketCount * 2 : ticketCount;
+
+  // Se o cenário recomenda Supernova mas o usuário não tem Trimestral Pro, recomenda Dinâmico como plano B seguro
+  const effectiveRecommendedEngine: EngineModeLM =
+    recommendedEngine === 'CONSERVATIVE_5STAR' && !supernovaUnlocked
+      ? 'DYNAMIC_124'
+      : recommendedEngine;
+    const effectiveRecLabel = `${getEngineHumanName(effectiveRecommendedEngine)} (${Math.min(safeMax, recommendedTickets)} bilhetes)`;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
@@ -262,52 +308,240 @@ export function LotomaniaPanel({
           </span>
         </div>
 
+        {/* CARD DO CENÁRIO ATUANTE + BOTÃO DE RECOMENDAÇÃO AUTOMÁTICA */}
         <div
           style={{
-            padding: '0.55rem 0.7rem',
+            padding: '0.62rem 0.72rem',
             borderRadius: '0.6rem',
             backgroundColor: scenarioInfo.bg,
             border: `1.5px solid ${scenarioInfo.border}`,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.38rem',
           }}
         >
           <span style={{ display: 'block', fontSize: '0.64rem', fontWeight: 800, color: '#7c2d12', letterSpacing: '0.04em' }}>
             CENÁRIO ATUANTE NO SISTEMA:
           </span>
-          <strong style={{ display: 'block', fontSize: '1.05rem', color: scenarioInfo.color, fontWeight: 900, marginTop: '0.1rem' }}>
+          <strong style={{ display: 'block', fontSize: '1.02rem', color: scenarioInfo.color, fontWeight: 900 }}>
             {scenarioInfo.title}
           </strong>
-          <span style={{ display: 'block', fontSize: '0.74rem', color: '#431407', marginTop: '0.2rem', lineHeight: 1.4 }}>
+          <span style={{ display: 'block', fontSize: '0.74rem', color: '#431407', lineHeight: 1.4 }}>
             {scenarioInfo.desc}
           </span>
-        </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-          <label style={{ fontSize: '0.75rem', fontWeight: 800, color: '#9a3412' }}>
-            ⚙️ Estratégia & Gestão de Banca:
-          </label>
-          <select
-            value={bankrollMode}
-            onChange={(e) =>
-              setBankrollMode(
-                e.target.value as 'DYNAMIC_124' | 'FIXED_10' | 'CONSERVATIVE_5STAR'
-              )
-            }
+          <button
+            type="button"
+            onClick={() => {
+              const safeQty = Math.min(safeMax, Math.max(1, recommendedTickets));
+              setBankrollMode(effectiveRecommendedEngine);
+              setTicketCount(safeQty);
+              setTicketCountText(String(safeQty));
+              setSupernovaAlert('');
+              setErrorMsg('');
+            }}
             style={{
-              width: '100%',
-              padding: '0.6rem 0.75rem',
-              borderRadius: '0.6rem',
-              border: '1.5px solid #ea580c',
-              backgroundColor: '#ffffff',
-              color: '#7c2d12',
-              fontSize: '0.82rem',
+              alignSelf: 'flex-start',
+              marginTop: '0.15rem',
+              padding: '0.36rem 0.72rem',
+              borderRadius: '0.45rem',
+              border: 'none',
+              background: 'linear-gradient(90deg, #ea580c, #c2410c)',
+              color: '#ffffff',
+              fontSize: '0.7rem',
               fontWeight: 800,
               cursor: 'pointer',
             }}
           >
-            <option value="DYNAMIC_124">⚡ Escalonamento Dinâmico 1-2-4</option>
-            <option value="FIXED_10">🛡️ Conservador Fixo (Banca Protegida)</option>
-            <option value="CONSERVATIVE_5STAR">🔥 Somente Cenário Forte (4★–5★)</option>
-          </select>
+            ⚡ Aplicar Motor Recomendado: {effectiveRecLabel}
+          </button>
+        </div>
+
+        {/* 3 ABAS DE MOTORES: DINÂMICO | PROTEGIDO | SUPERNOVA */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: '0.32rem',
+            backgroundColor: '#ffedd5',
+            padding: '0.32rem',
+            borderRadius: '0.75rem',
+            border: '1px solid #fdba74',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setBankrollMode('DYNAMIC_124');
+              setSupernovaAlert('');
+              setErrorMsg('');
+            }}
+            style={{
+              padding: '0.5rem 0.25rem',
+              borderRadius: '0.52rem',
+              border: 'none',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              backgroundColor: bankrollMode === 'DYNAMIC_124' ? '#ea580c' : 'transparent',
+              color: bankrollMode === 'DYNAMIC_124' ? '#ffffff' : '#7c2d12',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.14rem',
+            }}
+          >
+            <span>⚡ Dinâmico</span>
+            <span
+              style={{
+                fontSize: '0.56rem',
+                padding: '0.06rem 0.35rem',
+                borderRadius: '999px',
+                backgroundColor: '#14532d',
+                color: '#86efac',
+                fontWeight: 800,
+              }}
+            >
+              Equilibrado
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setBankrollMode('FIXED_10');
+              setSupernovaAlert('');
+              setErrorMsg('');
+            }}
+            style={{
+              padding: '0.5rem 0.25rem',
+              borderRadius: '0.52rem',
+              border: 'none',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              backgroundColor: bankrollMode === 'FIXED_10' ? '#c2410c' : 'transparent',
+              color: bankrollMode === 'FIXED_10' ? '#ffffff' : '#7c2d12',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.14rem',
+            }}
+          >
+            <span>🛡️ Protegido</span>
+            <span
+              style={{
+                fontSize: '0.56rem',
+                padding: '0.06rem 0.35rem',
+                borderRadius: '999px',
+                backgroundColor: '#1e3a8a',
+                color: '#bfdbfe',
+                fontWeight: 800,
+              }}
+            >
+              Defesa
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSelectSupernovaTab}
+            style={{
+              padding: '0.5rem 0.25rem',
+              borderRadius: '0.52rem',
+              border: bankrollMode === 'CONSERVATIVE_5STAR' ? '1.5px solid #facc15' : 'none',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              backgroundColor: bankrollMode === 'CONSERVATIVE_5STAR' ? '#7c2d12' : 'transparent',
+              color:
+                bankrollMode === 'CONSERVATIVE_5STAR'
+                  ? '#ffffff'
+                  : supernovaUnlocked
+                  ? '#9a3412'
+                  : '#71717a',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '0.14rem',
+            }}
+          >
+            <span>{supernovaUnlocked ? '🔥 Supernova' : '🔒 Supernova'}</span>
+            <span
+              style={{
+                fontSize: '0.56rem',
+                padding: '0.06rem 0.35rem',
+                borderRadius: '999px',
+                backgroundColor: '#78350f',
+                color: '#fde68a',
+                fontWeight: 800,
+              }}
+            >
+              Matador
+            </span>
+          </button>
+        </div>
+
+        {supernovaAlert && (
+          <div style={{ padding: '0.62rem 0.78rem', borderRadius: '0.58rem', backgroundColor: '#fefce8', border: '1px solid #facc15', color: '#854d0e', fontSize: '0.75rem', fontWeight: 700 }}>
+            {supernovaAlert}
+          </div>
+        )}
+
+        {/* DESCRIÇÃO DO MOTOR ATIVO SELECIONADO */}
+        <div
+          style={{
+            padding: '0.72rem 0.8rem',
+            borderRadius: '0.65rem',
+            backgroundColor: '#ffffff',
+            border: '1px solid #fdba74',
+            fontSize: '0.76rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.28rem',
+          }}
+        >
+          {bankrollMode === 'DYNAMIC_124' && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong style={{ color: '#c2410c' }}>⚡ Motor Dinâmico — Malha Fina 2×5</strong>
+                <span style={{ backgroundColor: '#dcfce7', color: '#15803d', padding: '0.12rem 0.42rem', borderRadius: '0.3rem', fontSize: '0.65rem', fontWeight: 800 }}>
+                  Inércia + Reversão
+                </span>
+              </div>
+              <span style={{ color: '#431407', lineHeight: 1.4 }}>
+                Alterna automaticamente cartões de continuidade térmica e reversão de linhas/colunas zeradas. Ideal para cenários de Transição e Cluster.
+              </span>
+            </>
+          )}
+
+          {bankrollMode === 'FIXED_10' && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong style={{ color: '#1d4ed8' }}>🛡️ Motor Protegido — Dispersão Controlada</strong>
+                <span style={{ backgroundColor: '#dbeafe', color: '#1e40af', padding: '0.12rem 0.42rem', borderRadius: '0.3rem', fontSize: '0.65rem', fontWeight: 800 }}>
+                  Banca Blindada
+                </span>
+              </div>
+              <span style={{ color: '#431407', lineHeight: 1.4 }}>
+                Amplia a malha para 74 dezenas e reduz âncoras fixas para evitar concentração excessiva em dias de Alta Volatilidade.
+              </span>
+            </>
+          )}
+
+          {bankrollMode === 'CONSERVATIVE_5STAR' && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong style={{ color: '#9a3412' }}>🔥 Overdrive Supernova — Matador de Teto</strong>
+                <span style={{ backgroundColor: '#ffedd5', color: '#9a3412', padding: '0.12rem 0.42rem', borderRadius: '0.3rem', fontSize: '0.65rem', fontWeight: 800 }}>
+                  Trimestral Pro • 4★–5★
+                </span>
+              </div>
+              <span style={{ color: '#431407', lineHeight: 1.4 }}>
+                Concentração máxima nas líderes imunes e zonas de rebote de linhas/colunas zeradas para buscar faixas altas (18, 19, 20 ou 0 pontos).
+              </span>
+            </>
+          )}
         </div>
 
         <div
@@ -501,7 +735,7 @@ export function LotomaniaPanel({
           {loading
             ? '⚙️ Gerando Bilhetes Lotomania...'
             : isProOrAdmin
-            ? `🔥 Gerar ${previewTotalCards} Bilhete(s) Lotomania`
+            ? `🔥 Gerar ${previewTotalCards} Bilhete(s) • ${getEngineHumanName(bankrollMode)}`
             : '🔒 Liberar Lotomania v1.8 (Plano Mensal+)'}
         </button>
 
@@ -511,12 +745,13 @@ export function LotomaniaPanel({
           </div>
         )}
       </div>
+
       {tickets.length > 0 && (
-     <div
-       ref={resultsAnchorRef}
-       style={{
-         scrollMarginTop: '4.5rem',
-         padding: '0.85rem',
+        <div
+          ref={resultsAnchorRef}
+          style={{
+            scrollMarginTop: '4.5rem',
+            padding: '0.85rem',
             borderRadius: '0.85rem',
             backgroundColor: '#ffffff',
             border: '1.5px solid #fdba74',

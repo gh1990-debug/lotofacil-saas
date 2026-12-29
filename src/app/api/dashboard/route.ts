@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getPlanById, TICKET_SIZE_METRICS } from '@/lib/config/plans';
 import { buildHistoricalAuditReports } from '@/lib/engine/audit-report';
+import { buildLotomaniaAuditReports } from '@/lib/lotomania-engine/audit-report-lm';
+
 import {
   adjustCycleBankroll,
   getRolloverOpeningBankroll,
@@ -206,7 +208,12 @@ export async function GET(request: Request) {
       reports: auditReports,
       matrixByContest,
       summary: auditSummary,
-    } = buildHistoricalAuditReports(draws || [], 15);
+    } = buildHistoricalAuditReports(draws || [], 20);
+
+    const {
+      reports: lmAuditReports,
+      summary: lmAuditSummary,
+    } = buildLotomaniaAuditReports(lmDraws || [], 15);
 
     return NextResponse.json({
       success: true,
@@ -223,7 +230,10 @@ export async function GET(request: Request) {
       matrixByContest,
       auditReports,
       auditSummary,
+      lmAuditReports,
+      lmAuditSummary,
     });
+
   } catch (error: unknown) {
     const message =
       error instanceof Error ? error.message : 'Erro ao carregar painel.';

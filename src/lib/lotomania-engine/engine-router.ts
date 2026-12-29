@@ -1,5 +1,9 @@
 import { classifyRegimeLM, computeMetricsLM, DrawLM } from './core-lm';
-import { EngineOutputLM, generateLotomaniaTickets } from './engine-lm';
+import {
+  EngineModeLM,
+  EngineOutputLM,
+  generateLotomaniaTickets,
+} from './engine-lm';
 
 export type PlanTierLM = 'FREE' | 'ESSENCIAL' | 'PRO_MULTI' | 'BOLAO_PRO';
 
@@ -8,8 +12,9 @@ export interface RouterRequestLM {
   targetConcurso: number;
   userId: string;
   plan: PlanTierLM;
+  allowSupernova?: boolean;
   clickEpoch?: number;
-  bankrollMode?: 'DYNAMIC_124' | 'FIXED_10' | 'CONSERVATIVE_5STAR';
+  bankrollMode?: EngineModeLM;
   customTicketCount?: number;
   includeMirrorBet?: boolean;
   useMirrorShieldEi?: boolean;
@@ -21,6 +26,8 @@ export interface RouterResponseLM {
   allowed: boolean;
   reason?: string;
   recommendation: 'JOGAR_AGORA' | 'POUPAR_BANCA';
+  recommendedEngine: EngineModeLM;
+  recommendedTickets: number;
   stars: number;
   regime: string;
   allocatedTicketsK: number;
@@ -39,27 +46,53 @@ function buildComplementTicket(baseTicket: number[]): number[] {
   return mirror;
 }
 
-function mapToPublicRegime(rawRegime: string, stars: number, zeroLines: number): {
+function mapToPublicRegime(
+  rawRegime: string,
+  stars: number,
+  zeroLines: number
+): {
   label: string;
   publicStars: number;
+  recommendedEngine: EngineModeLM;
+  recommendedTickets: number;
 } {
   if (stars === 5 && zeroLines >= 3) {
-    return { label: 'SUPERNOVA-JACKPOT', publicStars: 5 };
+    return {
+      label: 'SUPERNOVA-JACKPOT',
+      publicStars: 5,
+      recommendedEngine: 'CONSERVATIVE_5STAR',
+      recommendedTickets: 10,
+    };
   }
   if (rawRegime === 'CAÇA-INÉRCIA-LM' || rawRegime === 'REBOTE-LM' || stars >= 4) {
-    return { label: 'CLUSTER-CONCENTRADO', publicStars: Math.max(4, stars) };
+    return {
+      label: 'CLUSTER-CONCENTRADO',
+      publicStars: Math.max(4, stars),
+      recommendedEngine: 'DYNAMIC_124',
+      recommendedTickets: 8,
+    };
   }
   if (rawRegime === 'RESSACA-LM' || stars === 3) {
-    return { label: 'TRANSIÇÃO-TÉRMICA', publicStars: 3 };
+    return {
+      label: 'TRANSIÇÃO-TÉRMICA',
+      publicStars: 3,
+      recommendedEngine: 'DYNAMIC_124',
+      recommendedTickets: 6,
+    };
   }
-  return { label: 'ALTA-VOLATILIDADE', publicStars: Math.min(2, stars) };
+  return {
+    label: 'ALTA-VOLATILIDADE',
+    publicStars: Math.min(2, stars),
+    recommendedEngine: 'FIXED_10',
+    recommendedTickets: 4,
+  };
 }
 
 export function routeLotomaniaGeneration(
   req: RouterRequestLM
 ): RouterResponseLM {
   const config = classifyRegimeLM(req.drawsDesc);
-  const bankrollMode = req.bankrollMode ?? 'DYNAMIC_124';
+  const bankrollMode: EngineModeLM = req.bankrollMode ?? 'DYNAMIC_124';
 
   const rowLast = Array(10).fill(0);
   const colLast = Array(10).fill(0);
@@ -70,17 +103,34 @@ export function routeLotomaniaGeneration(
   const zeroLines =
     rowLast.filter((c) => c === 0).length + colLast.filter((c) => c === 0).length;
 
-  const { label: publicRegime, publicStars } = mapToPublicRegime(
-    config.regime,
-    config.stars,
-    zeroLines
-  );
+  const {
+    label: publicRegime,
+    publicStars,
+    recommendedEngine,
+    recommendedTickets,
+  } = mapToPublicRegime(config.regime, config.stars, zeroLines);
 
   if (req.plan === 'FREE' || req.plan === 'ESSENCIAL') {
     return {
       allowed: false,
       reason: 'Lotomania Engine v1.8 Jackpot disponível a partir do Plano Mensal.',
       recommendation: config.shouldPlayConservative ? 'JOGAR_AGORA' : 'POUPAR_BANCA',
+      recommendedEngine,
+      recommendedTickets,
+      stars: publicStars,
+      regime: publicRegime,
+      allocatedTicketsK: 0,
+      estimatedCostBRL: 0,
+    };
+  }
+
+  if (bankrollMode === 'CONSERVATIVE_5STAR' && req.allowSupernova === false) {
+    return {
+      allowed: false,
+      reason: '🔥 Motor Supernova exclusivo para assinantes do Trimestral Pro.',
+      recommendation: publicStars >= 3 ? 'JOGAR_AGORA' : 'POUPAR_BANCA',
+      recommendedEngine,
+      recommendedTickets,
       stars: publicStars,
       regime: publicRegime,
       allocatedTicketsK: 0,
@@ -103,6 +153,7 @@ export function routeLotomaniaGeneration(
     baseSeed: 20261208,
     userId: req.userId,
     clickEpoch: req.clickEpoch ?? 0,
+    bankrollMode,
     diversifyBolao: Boolean(req.diversifyBolao),
     blockedKeys: poolKeys,
   });
@@ -152,6 +203,8 @@ export function routeLotomaniaGeneration(
     return {
       allowed: true,
       recommendation,
+      recommendedEngine,
+      recommendedTickets,
       stars: publicStars,
       regime: publicRegime,
       allocatedTicketsK: protectedOutput.tickets.length,
@@ -185,6 +238,8 @@ export function routeLotomaniaGeneration(
   return {
     allowed: true,
     recommendation,
+    recommendedEngine,
+    recommendedTickets,
     stars: publicStars,
     regime: publicRegime,
     allocatedTicketsK: pairedTickets.length,

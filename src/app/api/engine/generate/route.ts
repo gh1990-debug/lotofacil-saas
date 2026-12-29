@@ -26,6 +26,8 @@ export async function GET() {
         success: true,
         regime: 'TRANSIÇÃO-TÉRMICA',
         stars: 3,
+        recommendedEngine: 'DYNAMIC_124',
+        recommendedTickets: 6,
         targetContestNumber: 1,
       });
     }
@@ -41,6 +43,7 @@ export async function GET() {
       targetConcurso: drawsDesc[0].concurso + 1,
       userId: 'preview',
       plan: 'PRO_MULTI',
+      allowSupernova: true,
       customTicketCount: 1,
     });
 
@@ -48,6 +51,8 @@ export async function GET() {
       success: true,
       regime: routed.regime,
       stars: routed.stars,
+      recommendedEngine: routed.recommendedEngine,
+      recommendedTickets: routed.recommendedTickets,
       targetContestNumber: drawsDesc[0].concurso + 1,
     });
   } catch {
@@ -55,6 +60,8 @@ export async function GET() {
       success: true,
       regime: 'TRANSIÇÃO-TÉRMICA',
       stars: 3,
+      recommendedEngine: 'DYNAMIC_124',
+      recommendedTickets: 6,
       targetContestNumber: 1,
     });
   }
@@ -89,6 +96,17 @@ export async function POST(request: Request) {
           {
             success: false,
             error: 'Lotomania Engine v1.8 disponível a partir do Plano Mensal.',
+          },
+          { status: 403 }
+        );
+      }
+
+      const allowSupernova = Boolean(isAdmin || plan.allowSniperEngine);
+      if (body.bankrollMode === 'CONSERVATIVE_5STAR' && !allowSupernova) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: '🔥 Motor Supernova exclusivo para assinantes do Trimestral Pro.',
           },
           { status: 403 }
         );
@@ -172,6 +190,7 @@ export async function POST(request: Request) {
         targetConcurso,
         userId,
         plan: planTier,
+        allowSupernova,
         clickEpoch: dynamicEpoch,
         bankrollMode: body.bankrollMode || 'DYNAMIC_124',
         customTicketCount: requestedLmCount,
@@ -198,6 +217,8 @@ export async function POST(request: Request) {
         modality: 'lotomania',
         targetContestNumber: targetConcurso,
         recommendation: routed.recommendation,
+        recommendedEngine: routed.recommendedEngine,
+        recommendedTickets: routed.recommendedTickets,
         stars: routed.stars,
         regime: routed.regime,
         allocatedTicketsK: routed.allocatedTicketsK,
@@ -215,6 +236,7 @@ export async function POST(request: Request) {
         })),
       });
     }
+
     if (!isAdmin && plan.id === 'free') {
       return NextResponse.json(
         { success: false, error: 'Assine um plano para gerar bilhetes.' },
@@ -314,7 +336,6 @@ export async function POST(request: Request) {
         new Set(lfBlockedKeys),
         useChaosOverlap
       );
-
 
       const legacyState: 'CACA' | 'CRUZEIRO' =
         masterRes.meta.regime === 'CAÇA' ||

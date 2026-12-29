@@ -390,13 +390,14 @@ export default function LotoEngineApp() {
     setBacktestLoading(true);
     setGenError('');
     try {
-      const btMode =
+            const btMode =
         mode === 'sniper_15'
           ? 'sniper_15'
           : mode === 'v4_1_pure'
           ? 'v4_1_pure'
           : 'v4_1_elastic_full';
-      const btCount = mode === 'v4_1_pure' ? 3 : 10;
+      const btCount = Math.max(1, Math.min(25, Number(ticketCount) || 10));
+
 
       const res = await fetch('/api/engine/backtest', {
         method: 'POST',

@@ -317,7 +317,8 @@ export function validCardV67(
   d0Odd: number,
   strictFrame: boolean,
   isPureCruzeiro = false,
-  lastRep = 9
+  lastRep = 9,
+  relaxCruzeiro = false
 ): boolean {
   if (card.length !== 15) return false;
   const sum = card.reduce((acc, n) => acc + n, 0);
@@ -326,7 +327,7 @@ export function validCardV67(
   const frame = card.filter((n) => FRAME_SET.has(n)).length;
   const run = getMaxConsecutive(card);
 
-  if (isPureCruzeiro) {
+  if (isPureCruzeiro && !relaxCruzeiro) {
     const minRep = lastRep >= 10 ? 7 : 8;
     const maxRep = lastRep >= 10 ? 9 : 10;
     if (sum < 176 || sum > 216 || rep < minRep || rep > maxRep || run < 3 || run > 4) {

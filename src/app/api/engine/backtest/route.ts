@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { runBlindBacktest10 } from '@/lib/engine/v4-1-engine';
+import { runBlindBacktest50V67 } from '@/lib/lotofacil-engine/backtest-v67';
 
 export async function POST(request: Request) {
   try {
@@ -13,17 +13,17 @@ export async function POST(request: Request) {
         ? 'v4_1_pure'
         : 'v4_1_elastic_full';
 
-    const ticketsPerContest =
-      mode === 'sniper_15'
-        ? 12
-        : Math.max(1, Math.min(30, Number(body.ticketsPerContest || 10)));
+    const customTickets =
+      typeof body.ticketsPerContest === 'number' && body.ticketsPerContest > 0
+        ? Math.min(30, body.ticketsPerContest)
+        : undefined;
 
     const supabase = createAdminClient();
     const { data: draws, error } = await supabase
       .from('draws')
       .select('contest_number, draw_date, numbers')
       .order('contest_number', { ascending: false })
-      .limit(60);
+      .limit(75);
 
     if (error) {
       return NextResponse.json(
@@ -32,22 +32,21 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!draws || draws.length < 13) {
+    if (!draws || draws.length < 15) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Cadastre pelo menos 13 concursos oficiais para rodar o Backtest Cego.',
+          error: 'Cadastre pelo menos 15 concursos oficiais para rodar o Backtest50.',
         },
         { status: 400 }
       );
     }
 
-    const result = runBlindBacktest10(draws, mode, ticketsPerContest);
+    const result = runBlindBacktest50V67(draws, mode, customTickets);
 
     return NextResponse.json({
       success: true,
       mode,
-      ticketsPerContest,
       ...result,
     });
   } catch (err: unknown) {

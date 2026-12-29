@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { formatBRL, TICKET_SIZE_METRICS } from '@/lib/config/plans';
 import { CaixaAutoFillModal } from '@/components/CaixaAutoFillModal';
 import { FastVolanteModal } from '@/components/FastVolanteModal';
+import { BankrollWidget } from '@/components/BankrollWidget';
 import { shareTicketsToWhatsApp } from '@/lib/share-whatsapp';
 
 interface TicketItem {
@@ -26,6 +27,8 @@ export interface CycleSummary {
   contests_played: number;
   total_invested: number;
   total_won: number;
+  opening_bankroll?: number;
+  bankroll_adjustments?: number;
   status?: string;
   created_at?: string;
 }
@@ -50,12 +53,17 @@ interface LedgerTabProps {
     cycleId?: string,
     targetContests?: number
   ) => Promise<void>;
+  onAdjustBankroll?: (
+    operation: 'deposit' | 'withdraw',
+    amount: number,
+    modality: 'lotofacil' | 'lotomania',
+    cycleId?: string
+  ) => Promise<void>;
   onDeleteTicket: (ticketId: string) => Promise<void>;
   onDeleteContestTickets: (contestNum: number, cycleId?: string) => Promise<void>;
   onDeleteClosedCycle?: (cycleId: string) => Promise<void>;
   onReopenClosedCycle?: (cycleId: string) => Promise<void>;
 }
-
 
 
 function pad2(n: number): string {
@@ -143,6 +151,7 @@ export function LedgerTab({
   setCycleGoalInput,
   updatingCycle,
   onCycleAction,
+  onAdjustBankroll,
   onDeleteTicket,
   onDeleteContestTickets,
   onDeleteClosedCycle,
@@ -656,7 +665,25 @@ export function LedgerTab({
           </div>
         )}
 
+        {onAdjustBankroll && (
+          <BankrollWidget
+            isLmTab={isLmTab}
+            openingBankroll={Number(currentModalCycle?.opening_bankroll ?? 0)}
+            adjustments={Number(currentModalCycle?.bankroll_adjustments ?? 0)}
+            currentBankroll={
+              Number(currentModalCycle?.opening_bankroll ?? 0) +
+              Number(currentModalCycle?.bankroll_adjustments ?? 0) +
+              netProfit
+            }
+            updating={updatingCycle}
+            onAdjust={(op, amount) =>
+              onAdjustBankroll(op, amount, modalityFilter, currentModalCycle?.id)
+            }
+          />
+        )}
+
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.45rem', textAlign: 'center' }}>
+
           <div style={{ padding: '0.55rem', borderRadius: '0.5rem', backgroundColor: '#fef2f2', border: '1px solid #fca5a5' }}>
             <span style={{ display: 'block', fontSize: '0.68rem', color: '#991b1b', fontWeight: 700 }}>
               Investido ({isLmTab ? 'LM' : 'LF'})

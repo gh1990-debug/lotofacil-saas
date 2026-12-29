@@ -1452,7 +1452,18 @@ export default function LotoEngineApp() {
                 targetContests: goalVal ?? cycleGoalInput,
               })
             }
-                     onDeleteTicket={(tid) => handleDashboardAction({ action: 'delete_ticket', ticketId: tid })}
+            onAdjustBankroll={(op, amount, mod, cId) =>
+              handleDashboardAction({
+                action: 'adjust_bankroll',
+                operation: op,
+                amount,
+                modality: mod,
+                cycleId: cId,
+                targetContests: cycleGoalInput,
+              })
+            }
+            onDeleteTicket={(tid) => handleDashboardAction({ action: 'delete_ticket', ticketId: tid })}
+
             onDeleteContestTickets={(cNum, cId) =>
               handleDashboardAction({ action: 'delete_contest_tickets', targetContest: cNum, cycleId: cId })
             }

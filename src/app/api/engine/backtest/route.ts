@@ -23,7 +23,7 @@ export async function POST(request: Request) {
       .from('draws')
       .select('contest_number, draw_date, numbers')
       .order('contest_number', { ascending: false })
-      .limit(75);
+      .limit(120);
 
     if (error) {
       return NextResponse.json(

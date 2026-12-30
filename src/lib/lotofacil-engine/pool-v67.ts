@@ -221,8 +221,8 @@ export function buildMasterPoolV67(
   let excludedNumbers: number[] = [];
 
   // Invoca os motores sofisticados v6.0 Áureos (runSniperEngineV5 / runElasticEngineV5 / runPureEngineV5)
-  const batchChunkSize = 20;
-  const maxBatches = Math.ceil(poolSize / batchChunkSize) + 4;
+  const batchChunkSize = Math.min(20, Math.max(1, poolSize));
+  const maxBatches = Math.ceil(poolSize / batchChunkSize) + 2;
 
   for (let batch = 1; batch <= maxBatches && poolList.length < poolSize; batch++) {
     const res = runLotoEngineV5({

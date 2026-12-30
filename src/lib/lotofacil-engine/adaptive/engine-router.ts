@@ -158,9 +158,9 @@ export function generateSupremeTickets(
         req.variationSeed !== undefined ? Number(req.variationSeed) : Date.now(),
       ]);
 
-  const frontierSeed = isBacktest ? undefined : userSeed;
+    const frontierSeed = isBacktest ? undefined : userSeed;
   let bestOutput: SupremeRouterOutput | null = null;
-  const maxRetries = 8;
+  const maxRetries = isBacktest ? 1 : 8;
 
   for (let retry = 0; retry < maxRetries; retry++) {
     const attemptSeed = (userSeed + retry * 7919) >>> 0;
@@ -175,7 +175,8 @@ export function generateSupremeTickets(
         batchNumber,
         blockedSet,
         frontierSeed,
-        adaptiveInfo.sniperAdaptiveFlags
+        adaptiveInfo.sniperAdaptiveFlags,
+        isBacktest
       );
 
       const expectedMatrixSize =
@@ -242,8 +243,10 @@ export function generateSupremeTickets(
         batchNumber,
         blockedSet,
         frontierSeed,
-        adaptiveInfo.adjustedMetricsDesc
+        adaptiveInfo.adjustedMetricsDesc,
+        isBacktest
       );
+
 
       const audit = evaluateLotQualityV5(elasticRes.tickets, {
         mode: resolvedMode,
@@ -298,8 +301,10 @@ export function generateSupremeTickets(
         attemptSeed,
         useEi,
         blockedSet,
-        frontierSeed
+        frontierSeed,
+        isBacktest
       );
+
 
       const audit = evaluateLotQualityV5(pureRes.tickets, {
         mode: resolvedMode,

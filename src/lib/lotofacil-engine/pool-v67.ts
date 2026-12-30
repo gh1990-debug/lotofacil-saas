@@ -231,7 +231,7 @@ export function buildMasterPoolV67(
       ticketSize: 15,
       userId: `user-${baseSeed}-${contestNumber}-${engine}`,
       variationSeed: hashSeed([baseSeed, contestNumber, engine, batch]),
-      useEi: false,
+      useEi: true,
       diversifyBolao: batch >= 2,
       batchNumber: batch,
       isProPlan: true,

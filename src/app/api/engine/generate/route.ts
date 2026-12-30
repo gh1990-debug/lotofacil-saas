@@ -4,7 +4,6 @@ import { getPlanById } from '@/lib/config/plans';
 import { runLotoEngineV5 } from '@/lib/lotofacil-engine';
 import { hashSeed } from '@/lib/lotofacil-engine/core';
 import {
-  allocateEqualitarianTicketsV67,
   buildMasterPoolV67,
   EngineV67Type,
 } from '@/lib/lotofacil-engine/pool-v67';
@@ -236,7 +235,6 @@ export async function POST(request: Request) {
         })),
       });
     }
-
     if (!isAdmin && plan.id === 'free') {
       return NextResponse.json(
         { success: false, error: 'Assine um plano para gerar bilhetes.' },
@@ -314,27 +312,21 @@ export async function POST(request: Request) {
           ? 'PURO'
           : 'ELASTICO';
 
+      const userSeed = hashSeed([
+        userId,
+        targetLfContest,
+        overrideEngine,
+        batchNum,
+        Number(body.variationSeed || 1),
+      ]);
+
       const masterRes = buildMasterPoolV67(
         targetLfContest,
         drawsDesc,
         overrideEngine,
-        600
-      );
-
-      const userOffset =
-        hashSeed([userId, targetLfContest, overrideEngine, batchNum]) %
-        Math.max(1, masterRes.poolSize);
-
-      const useChaosOverlap =
-        overrideEngine === 'PURO' &&
-        (masterRes.meta.signal === 'LARANJA' || masterRes.meta.signal === 'VERMELHO');
-
-      const allocatedTickets = allocateEqualitarianTicketsV67(
-        masterRes.pool,
-        userOffset,
         quantity,
-        new Set(lfBlockedKeys),
-        useChaosOverlap
+        userSeed,
+        lfBlockedKeys
       );
 
       const legacyState: 'CACA' | 'CRUZEIRO' =
@@ -348,7 +340,7 @@ export async function POST(request: Request) {
         success: true,
         modality: 'lotofacil',
         engineVersion: 'v6.7-SaaS',
-        tickets: allocatedTickets,
+        tickets: masterRes.pool,
         v67Signal: masterRes.meta,
         analysis: {
           state: legacyState,

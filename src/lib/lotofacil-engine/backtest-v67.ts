@@ -60,7 +60,6 @@ export function runBlindBacktest50V67(
     }))
     .sort((a, b) => a.contest_number - b.contest_number);
 
-  // Precisamos de pelo menos 15 concursos anteriores de aquecimento para o ranking f15Top5
   const warmup = Math.min(15, Math.max(3, chrono.length - 1));
   const candidateRounds = chrono.slice(warmup).slice(-50);
   const startIdx = chrono.length - candidateRounds.length;
@@ -75,12 +74,23 @@ export function runBlindBacktest50V67(
     const current = chrono[idx];
     const actualSet = new Set(current.numbers);
 
-    // Gera pool controlado de 120 cartões para simulação cega rápida e fiel à v6.7
+    const qtyForRound =
+      typeof customTicketsPerContest === 'number' && customTicketsPerContest > 0
+        ? customTicketsPerContest
+        : engine === 'SNIPER15'
+        ? 12
+        : engine === 'ELASTICO'
+        ? 10
+        : 3;
+
+    // Pool enxuto e de alta precisão para rodar os motores v6.0 Áureos em menos de 1s na Vercel
+    const simPoolSize = Math.max(20, qtyForRound * 2);
+
     const masterRes = buildMasterPoolV67(
       current.contest_number,
       pastSliceDesc,
       engine,
-      120
+      simPoolSize
     );
 
     const signal = masterRes.meta.signal;
@@ -95,20 +105,11 @@ export function runBlindBacktest50V67(
 
     if (!matchesStrongScenario) continue;
 
-    const isChaosMode =
+    const isChaosOverlap =
       engine === 'PURO' && (signal === 'LARANJA' || signal === 'VERMELHO');
 
-    const qtyForRound =
-      typeof customTicketsPerContest === 'number' && customTicketsPerContest > 0
-        ? customTicketsPerContest
-        : isChaosMode
-        ? signal === 'LARANJA'
-          ? 3
-          : 2
-        : 10;
-
     const userOffset =
-      hashSeed(['backtest-v67', current.contest_number, engine]) %
+      hashSeed(['backtest-v60-aureo', current.contest_number, engine]) %
       Math.max(1, masterRes.poolSize);
 
     const simulatedTickets = allocateEqualitarianTicketsV67(
@@ -116,7 +117,7 @@ export function runBlindBacktest50V67(
       userOffset,
       qtyForRound,
       new Set(),
-      isChaosMode
+      isChaosOverlap
     );
 
     const matrixHits = masterRes.matrixActive.filter((n) => actualSet.has(n)).length;

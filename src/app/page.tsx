@@ -147,9 +147,32 @@ export default function LotoEngineApp() {
   const [showQuickChecker, setShowQuickChecker] = useState(false);
   const [backtestLoading, setBacktestLoading] = useState(false);
   const [backtestData, setBacktestData] = useState<{
-    summary: { testedContests: number; avgMatrixHits: number; totalPrizeTickets: number; tickets14Or15: number };
-    rounds: Array<{ contestNumber: number; state: string; matrixHits: number; bestTicketHits: number; tickets11: number; tickets12: number; tickets13: number; tickets14: number; tickets15: number }>;
+    summary: {
+      testedContests: number;
+      avgMatrixHits: number;
+      totalPrizeTickets: number;
+      tickets14Or15: number;
+      ticketsPerContest?: number;
+      totalTicketsPlayed?: number;
+      totalInvestedBRL?: number;
+      totalPrizeBRL?: number;
+      netBalanceBRL?: number;
+    };
+    rounds: Array<{
+      contestNumber: number;
+      state: string;
+      matrixHits: number;
+      bestTicketHits: number;
+      tickets11: number;
+      tickets12: number;
+      tickets13: number;
+      tickets14: number;
+      tickets15: number;
+      totalWinningTickets?: number;
+      roundPrizeBRL?: number;
+    }>;
   } | null>(null);
+
   useEffect(() => {
     try {
       const savedRaw = sessionStorage.getItem(SESSION_STATE_KEY);
@@ -1303,10 +1326,12 @@ export default function LotoEngineApp() {
               </button>
             </div>
 
-            {backtestData && (
+                      {backtestData && (
               <div style={{ padding: '0.85rem', borderRadius: '0.75rem', backgroundColor: '#ffffff', border: '1.5px solid #930089', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong style={{ color: '#6b21a8' }}>📊 Backtest50 • {backtestData.summary.testedContests} Concursos no Cenário Forte</strong>
+                  <strong style={{ color: '#6b21a8' }}>
+                    📊 Backtest • {backtestData.summary.testedContests} Concursos ({backtestData.summary.ticketsPerContest || ticketCount} jogos/conc.)
+                  </strong>
                   <button type="button" onClick={() => setBacktestData(null)} style={{ background: 'none', border: 'none', color: '#52525b', fontWeight: 700, cursor: 'pointer' }}>✕</button>
                 </div>
 
@@ -1316,24 +1341,66 @@ export default function LotoEngineApp() {
                     <strong style={{ color: '#6b21a8' }}>{backtestData.summary.avgMatrixHits} pts</strong>
                   </div>
                   <div style={{ padding: '0.4rem', borderRadius: '0.4rem', backgroundColor: '#f0fdf4', border: '1px solid #86efac' }}>
-                    <span style={{ display: 'block', fontSize: '0.64rem', color: '#166534' }}>Cartões 11+ pts</span>
-                    <strong style={{ color: '#15803d' }}>{backtestData.summary.totalPrizeTickets}</strong>
+                    <span style={{ display: 'block', fontSize: '0.64rem', color: '#166534' }}>Contemplados</span>
+                    <strong style={{ color: '#15803d' }}>{backtestData.summary.totalPrizeTickets} / {backtestData.summary.totalTicketsPlayed || 0}</strong>
                   </div>
                   <div style={{ padding: '0.4rem', borderRadius: '0.4rem', backgroundColor: '#fefce8', border: '1px solid #facc15' }}>
                     <span style={{ display: 'block', fontSize: '0.64rem', color: '#854d0e' }}>Teto 14/15 pts</span>
                     <strong style={{ color: '#ca8a04' }}>{backtestData.summary.tickets14Or15}</strong>
                   </div>
                 </div>
-                <div style={{ maxHeight: '140px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  {backtestData.rounds.map((r) => (
-                    <div key={r.contestNumber} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.3rem 0.5rem', borderRadius: '0.35rem', backgroundColor: '#faf5ff', fontSize: '0.7rem', color: '#18181b' }}>
-                      <span><strong>#{r.contestNumber}</strong> ({r.state})</span>
-                      <span>{mode === 'v4_1_pure' ? 'Matriz 20:' : mode === 'sniper_15' ? 'Matriz 18:' : 'Matriz 19:'} <strong>{r.matrixHits}/15</strong> • Melhor: <strong style={{ color: r.bestTicketHits >= 11 ? '#15803d' : '#3f3f46' }}>{r.bestTicketHits} pts</strong></span>
+
+                {typeof backtestData.summary.totalPrizeBRL === 'number' && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.35rem', textAlign: 'center' }}>
+                    <div style={{ padding: '0.38rem', borderRadius: '0.4rem', backgroundColor: '#f4f4f5', border: '1px solid #d4d4d8' }}>
+                      <span style={{ display: 'block', fontSize: '0.62rem', color: '#52525b' }}>Investido</span>
+                      <strong style={{ color: '#18181b', fontSize: '0.72rem' }}>R$ {backtestData.summary.totalInvestedBRL?.toFixed(2).replace('.', ',')}</strong>
                     </div>
-                  ))}
+                    <div style={{ padding: '0.38rem', borderRadius: '0.4rem', backgroundColor: '#ecfdf5', border: '1px solid #6ee7b7' }}>
+                      <span style={{ display: 'block', fontSize: '0.62rem', color: '#065f46' }}>Retorno Bruto</span>
+                      <strong style={{ color: '#059669', fontSize: '0.72rem' }}>R$ {backtestData.summary.totalPrizeBRL.toFixed(2).replace('.', ',')}</strong>
+                    </div>
+                    <div style={{ padding: '0.38rem', borderRadius: '0.4rem', backgroundColor: (backtestData.summary.netBalanceBRL || 0) >= 0 ? '#dcfce7' : '#fef2f2', border: (backtestData.summary.netBalanceBRL || 0) >= 0 ? '1px solid #4ade80' : '1px solid #fca5a5' }}>
+                      <span style={{ display: 'block', fontSize: '0.62rem', color: '#3f3f46' }}>Saldo Líquido</span>
+                      <strong style={{ color: (backtestData.summary.netBalanceBRL || 0) >= 0 ? '#15803d' : '#b91c1c', fontSize: '0.72rem' }}>
+                        {(backtestData.summary.netBalanceBRL || 0) >= 0 ? '+' : ''}R$ {(backtestData.summary.netBalanceBRL || 0).toFixed(2).replace('.', ',')}
+                      </strong>
+                    </div>
+                  </div>
+                )}
+
+                <div style={{ maxHeight: '165px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                  {backtestData.rounds.map((r) => {
+                    const winnersCount = r.totalWinningTickets ?? (r.tickets11 + r.tickets12 + r.tickets13 + r.tickets14 + r.tickets15);
+                    const qtyRound = backtestData.summary.ticketsPerContest || ticketCount;
+                    return (
+                      <div key={r.contestNumber} style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', padding: '0.35rem 0.5rem', borderRadius: '0.35rem', backgroundColor: '#faf5ff', border: '1px solid #f3e8ff', fontSize: '0.7rem', color: '#18181b' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span><strong>#{r.contestNumber}</strong> ({r.state})</span>
+                          <span>Matriz: <strong>{r.matrixHits}/15</strong> • Melhor: <strong style={{ color: r.bestTicketHits >= 11 ? '#15803d' : '#3f3f46' }}>{r.bestTicketHits} pts</strong></span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.66rem', color: '#52525b' }}>
+                          <span>
+                            🎟️ Contemplados: <strong style={{ color: winnersCount > 0 ? '#15803d' : '#71717a' }}>{winnersCount}/{qtyRound}</strong>
+                            {winnersCount > 0 && ` (${[
+                              r.tickets11 > 0 ? `${r.tickets11}×11` : '',
+                              r.tickets12 > 0 ? `${r.tickets12}×12` : '',
+                              r.tickets13 > 0 ? `${r.tickets13}×13` : '',
+                              r.tickets14 > 0 ? `${r.tickets14}×14` : '',
+                              r.tickets15 > 0 ? `${r.tickets15}×15` : '',
+                            ].filter(Boolean).join(', ')})`}
+                          </span>
+                          <strong style={{ color: (r.roundPrizeBRL || 0) > 0 ? '#059669' : '#71717a' }}>
+                            R$ {(r.roundPrizeBRL || 0).toFixed(2).replace('.', ',')}
+                          </strong>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
+
             {genError && <div style={{ padding: '0.8rem', borderRadius: '0.75rem', backgroundColor: '#fee2e2', border: '1px solid #fca5a5', color: '#b91c1c', fontSize: '0.85rem', fontWeight: 700 }}>❌ {genError}</div>}
 
             {currentResult && (

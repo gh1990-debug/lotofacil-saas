@@ -200,8 +200,10 @@ export function buildMasterPoolV67(
   overrideEngine?: EngineV67Type,
   poolSize = 12,
   customUserSeed?: number,
-  blockedKeys: string[] = []
+  blockedKeys: string[] = [],
+  isBacktestMode = false
 ): MasterPoolResultV67 {
+
   const meta = detectRegimeV67(pastDrawsDesc);
   const engine = overrideEngine || meta.engine;
 

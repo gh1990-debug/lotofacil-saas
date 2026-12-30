@@ -43,10 +43,13 @@ export function runSniperEngineV5(
   seed: number,
   _useEi: boolean,
   batchNumber = 1,
+
   blockedKeys: Set<string> = new Set(),
   userFrontierSeed?: number,
-  adaptiveOptions?: SniperAdaptiveOptions
+  adaptiveOptions?: SniperAdaptiveOptions,
+  isBacktest = false
 ): SniperEngineResult {
+
   const { metricsDesc, trident } = buildSniperTridentAndPools18(
     drawsDesc,
     regimeInfo,
@@ -181,7 +184,10 @@ export function runSniperEngineV5(
     };
     let chosenCard: number[] | null = null;
 
-    for (let attempt = 1; attempt <= 4500; attempt++) {
+    const maxAttempts = isBacktest ? 550 : 4500;
+   
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+
       const softFallback = attempt > 1100;
       const relaxRepeat = attempt > 2200;
       const strictCap = attempt <= 3200;

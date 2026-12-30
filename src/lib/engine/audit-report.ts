@@ -50,13 +50,11 @@ function buildStrategyDetailV67(
   actualNumbers: number[],
   engine: EngineV67Type
 ): StrategyAuditDetail {
-  const poolRes = buildMasterPoolV67(contestNumber, pastSliceDesc, engine, 20);
+  const poolRes = buildMasterPoolV67(contestNumber, pastSliceDesc, engine, 10);
   const actualSet = new Set(actualNumbers);
 
   const signal = poolRes.meta.signal;
   const regime = poolRes.meta.regime;
-  const isPureCruzeiro =
-    engine === 'PURO' && (signal === 'LARANJA' || signal === 'VERMELHO');
 
   const matrix19 = poolRes.matrixActive;
   const fixedNumbers = poolRes.fixedNumbers;
@@ -76,59 +74,42 @@ function buildStrategyDetailV67(
       ? '🟠 Sinal Laranja'
       : '🔴 Sinal Vermelho';
 
-  let line1 = '';
-  let line2 = '';
-  let line3 = '';
-  let line4 = '';
+  const engineName =
+    engine === 'SNIPER15'
+      ? 'Sniper15 v6.0 Áureo (Matriz 18 + Tridente Espacial + Malha 2×2)'
+      : engine === 'ELASTICO'
+      ? 'Elástico v6.0 Áureo (Matriz 19 + 3 Fixas + Núcleo Top-12 / Cauda)'
+      : 'Pure v6.0 Áureo (Matriz 20 + Grade 2×10 Assimétrica 3-3-3-3-3)';
 
-  if (isPureCruzeiro) {
-    line1 = `1. Estratégia: Operou em ${signalBadge} (${regime}), ativando o Motor Puro v6.8.1 sobre a Matriz 20 Imune (Grade 3-3-3-3-3 + Rebote de Ciclo).`;
-    line2 = `2. Matriz Ativa (20 dez.): Cortou as 5 dezenas mais fracas e reteve ${matrixHits}/15 dezenas sorteadas (${pct}% de aproveitamento dentro da matriz).`;
-    line3 = `3. Blindagem Geométrica: Aplicou cota 3-3-3-3-3 nas 5 faixas térmicas, proteção anti-buraco (2–4 dez. por linha/coluna) e overlap ≤ 10.`;
-    line4 =
-      excludedLeaked.length === 0
-        ? `4. Corte Perfeito: Nenhuma das ${excluded6.length} excluídas saiu no sorteio oficial.`
-        : `4. Onde Escapou: ${excludedLeaked.length} excluída(s) vazaram (${excludedLeaked
-            .map(pad2)
-            .join(', ')}) — mantendo alta recorrência no núcleo de 20 dezenas.`;
-  } else {
-    const engineName =
-      engine === 'SNIPER15'
-        ? 'Sniper15 v6.7 (Matriz 19 + Âncora Suave)'
-        : engine === 'ELASTICO'
-        ? 'Elástico v6.7 (Matriz 19 + Polarização Inversa + Ponte 3-3-3-3)'
-        : 'Puro v6.8.1 (Matriz 20 • Grade 2×10)';
-
-    line1 = `1. Estratégia: Operou sob ${signalBadge} (${regime}) com ${engineName}.`;
-    line2 = `2. Matriz (${matrix19.length} dez.): Reteve ${matrixHits}/15 dezenas sorteadas (${pct}% de aproveitamento dentro da matriz ativa).`;
-    line3 =
-      fixedNumbers.length > 0
-        ? `3. Fixas / Âncora: Cravou ${fixedHits.length}/${fixedNumbers.length} fixa(s) (${
-            fixedHits.length > 0 ? fixedHits.map(pad2).join(', ') : 'nenhuma'
-          }).`
-        : `3. Distribuição: Operação sem fixas obrigatórias, priorizando densidade uniforme na Grade 2×10.`;
-    line4 =
-      excludedLeaked.length === 0
-        ? `4. Corte Perfeito: Nenhuma das ${excluded6.length} excluídas saiu no sorteio oficial.`
-        : `4. Onde Escapou: ${excludedLeaked.length} excluída(s) vazaram (${excludedLeaked
-            .map(pad2)
-            .join(', ')}) — cobertas nas rotas com Escudo Espelho (ei).`;
-  }
+  const line1 = `1. Estratégia: Operou sob ${signalBadge} (${regime}) com ${engineName}.`;
+  const line2 = `2. Matriz (${matrix19.length} dez.): Reteve ${matrixHits}/15 dezenas sorteadas (${pct}% de aproveitamento dentro da matriz ativa).`;
+  const line3 =
+    fixedNumbers.length > 0
+      ? `3. Tridente / Fixas: Cravou ${fixedHits.length}/${fixedNumbers.length} âncora(s) (${
+          fixedHits.length > 0 ? fixedHits.map(pad2).join(', ') : 'nenhuma'
+        }).`
+      : `3. Distribuição Grade 2×10: Operação sem fixas obrigatórias, aplicando concentração assimétrica Top-10 e cota 3-3-3-3-3.`;
+  const line4 =
+    excludedLeaked.length === 0
+      ? `4. Corte Perfeito: Nenhuma das ${excluded6.length} excluídas saiu no sorteio oficial.`
+      : `4. Onde Escapou: ${excludedLeaked.length} excluída(s) vazaram (${excludedLeaked
+          .map(pad2)
+          .join(', ')}) — cobertas nas rotas com Escudo Espelho (ei).`;
 
   let verdict = 'Leitura consistente do ciclo com boa retenção estrutural.';
-  if (isPureCruzeiro) {
-    verdict =
-      matrixHits >= 13
-        ? 'Excelente retenção da Matriz 20 Imune mesmo em mercado lateral, maximizando recorrência com poucos cartões.'
-        : signal === 'LARANJA'
-        ? 'Cenário lateral absorvido com sucesso pela Grade 3-3-3-3-3 (3 bilhetes) preservando o caixa.'
-        : 'Cenário de alta entropia identificado corretamente pelo Semáforo Vermelho para preservação de capital.';
-  } else if (matrixHits >= 14) {
+  if (matrixHits >= 14) {
     verdict = 'Leitura cirúrgica — a matriz capturou o núcleo do sorteio com altíssima eficiência.';
+  } else if (engine === 'SNIPER15' && fixedHits.length >= 3) {
+    verdict = 'Tridente Espacial cravado — cenário ideal para efeito cascata nas faixas de 13 e 14 pontos.';
+  } else if (engine === 'PURO' && (signal === 'LARANJA' || signal === 'VERMELHO')) {
+    verdict =
+      signal === 'LARANJA'
+        ? 'Mercado lateral absorvido com sucesso pela Grade 2×10 (3 bilhetes) preservando o caixa.'
+        : 'Cenário de alta entropia identificado corretamente pelo Semáforo Vermelho para preservação de capital.';
   } else if (matrixHits <= 11) {
     verdict = 'Rodada atípica (zebra de borda) onde a proteção de cauda faz a diferença.';
   }
-  const line5 = `5. Parecer Técnico v6.8.1: ${verdict}`;
+  const line5 = `5. Parecer Técnico v6.0 Áureo: ${verdict}`;
 
   return {
     engine,

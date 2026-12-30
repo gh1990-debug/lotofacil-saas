@@ -84,7 +84,6 @@ export function selectElasticFixedByRegime(
         ? [...orderedPool.slice(offset), ...orderedPool.slice(0, offset)]
         : orderedPool;
 
-    // Passada 1: Exige linha distinta E região 2x2/Cruz distinta
     for (const item of rotated) {
       if (chosen.length >= Math.max(1, count - 1)) break;
       if (chosen.includes(item.num)) continue;
@@ -96,7 +95,6 @@ export function selectElasticFixedByRegime(
       }
     }
 
-    // Passada 2: Garante pelo menos linha distinta
     for (const item of rotated) {
       if (chosen.length >= Math.max(1, count - 1)) break;
       if (chosen.includes(item.num)) continue;
@@ -140,7 +138,7 @@ export function selectElasticFixedByRegime(
     const youngPresent = matMetrics.filter(
       (m) => m.wasPresent && (m.streak === 1 || m.streak === 2)
     );
-    const twoPresent = pickDistinctRows(youngPresent, 2, []);
+    const twoPresent = pickDistinctRows(youngPresent, 2, Array.of<number>());
     const returnAbsent = matMetrics.filter(
       (m) => !m.wasPresent && (m.jejum === 1 || m.jejum === 2)
     );
@@ -155,18 +153,18 @@ export function selectElasticFixedByRegime(
   if (regime === 'REBOTE-DE-FUNDO' || regime === 'CRUZEIRO-PROFUNDO') {
     const streak1 = matMetrics.filter((m) => m.wasPresent && m.streak === 1);
     const fallback = matMetrics.filter((m) => m.streak < 3);
-    return pickDistinctRows(streak1.length >= 3 ? streak1 : fallback, 3, []);
+    return pickDistinctRows(streak1.length >= 3 ? streak1 : fallback, 3, Array.of<number>());
   }
 
   if (regime === 'CRUZEIRO-NEUTRO') {
     const streak2 = matMetrics.filter((m) => m.wasPresent && m.streak === 2);
     const fallback = matMetrics.filter((m) => m.streak <= 2);
-    return pickDistinctRows(streak2.length >= 2 ? streak2 : fallback, 2, []);
+    return pickDistinctRows(streak2.length >= 2 ? streak2 : fallback, 2, Array.of<number>());
   }
 
   const eligible = matMetrics.filter((m) => m.streak <= 3);
   const pool = eligible.length >= 3 ? eligible : matMetrics;
-  return pickDistinctRows(pool, 3, []);
+  return pickDistinctRows(pool, 3, Array.of<number>());
 }
 export function runElasticEngineV5(
   drawsDesc: HistoricalDraw[],
@@ -182,7 +180,6 @@ export function runElasticEngineV5(
 ): ElasticEngineResult {
   const metricsDesc = preRankedMetrics ?? computeNumberMetrics(drawsDesc, regimeInfo);
 
-  // Escada de Pool Anti-Engasgo (v6.0): expande matriz apenas quando volume de bloqueios ou k exige
   const totalDemand = blockedKeys.size + k;
   const targetMatrixSize = totalDemand >= 45 ? 21 : totalDemand >= 18 ? 20 : 19;
 
@@ -202,7 +199,9 @@ export function runElasticEngineV5(
   );
   const fixedSet = new Set(fixedNumbers);
   const grid4x4 = buildGrid4x4(matrixRes.matrix19, fixedNumbers, metricsDesc);
-  const lastDrawSet = new Set(drawsDesc.at(0)?.numbers || []);
+  const lastDrawNums = drawsDesc.at(0)?.numbers || Array.of<number>();
+  const lastDrawSet = new Set(lastDrawNums);
+  const lastFrameCount = lastDrawNums.filter((n) => FRAME_SET.has(n)).length;
   const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
   const metricsMap = new Map(metricsDesc.map((m) => [m.num, m]));
 
@@ -237,7 +236,6 @@ export function runElasticEngineV5(
   const b4Pinned2 = b4.slice(0, 2);
   const b4Rotatable2 = b4.slice(2, 4);
 
-  // Divisão Áurea do Lote: ~61.8% Núcleo Top-12 / ~38.2% Cauda de Cobertura & Anomalias
   const goldenCoreCount = k >= 4 ? Math.ceil(k * 0.7) : k;
   const ponteCount = k - goldenCoreCount;
   const cascataCount = goldenCoreCount;
@@ -248,7 +246,7 @@ export function runElasticEngineV5(
   const maxVarCap =
     k <= 3 ? k : k >= 30 ? Math.ceil(0.96 * k) : Math.ceil(0.92 * k);
   const varFreq = new Map<number, number>();
-  const selected: number[][] = [];
+  const selected = Array.of<number[]>();
   const selectedKeys = new Set<string>(blockedKeys);
   const baseMinHamming = totalDemand >= 45 ? 1 : blockedKeys.size > 0 || k >= 20 ? 2 : 3;
 
@@ -297,7 +295,6 @@ export function runElasticEngineV5(
     }
     return picked;
   };
-
   const buildBridgeVars = (
     bridgeIdx: number,
     rng: () => number,
@@ -306,23 +303,24 @@ export function runElasticEngineV5(
   ): number[] => {
     const thirdB4 =
       b4Rotatable2.length > 0
-        ? [b4Rotatable2.at(bridgeIdx % b4Rotatable2.length)!]
-        : [];
+        ? Array.of(b4Rotatable2.at(bridgeIdx % b4Rotatable2.length)!)
+        : Array.of<number>();
     const mustB4 = strictTwoPinned
       ? [...b4Pinned2, ...thirdB4]
       : b4Pinned2.length > 0
-      ? [b4Pinned2.at(bridgeIdx % b4Pinned2.length)!]
-      : [];
+      ? Array.of(b4Pinned2.at(bridgeIdx % b4Pinned2.length)!)
+      : Array.of<number>();
 
-    const p1 = pickBalancedFromBlock(b1, 3, rng, [], fixedNumbers, maxChainAllowed);
+    const p1 = pickBalancedFromBlock(b1, 3, rng, Array.of<number>(), fixedNumbers, maxChainAllowed);
     const w1 = [...fixedNumbers, ...p1];
-    const p2 = pickBalancedFromBlock(b2, 3, rng, [], w1, maxChainAllowed);
+    const p2 = pickBalancedFromBlock(b2, 3, rng, Array.of<number>(), w1, maxChainAllowed);
     const w2 = [...w1, ...p2];
-    const p3 = pickBalancedFromBlock(b3, 3, rng, [], w2, maxChainAllowed);
+    const p3 = pickBalancedFromBlock(b3, 3, rng, Array.of<number>(), w2, maxChainAllowed);
     const w3 = [...w2, ...p3];
     const p4 = pickBalancedFromBlock(b4, 3, rng, mustB4, w3, maxChainAllowed);
     return [...p1, ...p2, ...p3, ...p4];
   };
+
   for (let slot = 0; slot < k; slot++) {
     const isGoldenCore = slot < goldenCoreCount;
     const isBridge = !isGoldenCore;
@@ -375,17 +373,17 @@ export function runElasticEngineV5(
       const relaxRepeat = isBridge ? attempt > 1200 : attempt > 2200;
       const strictCap = attempt <= 3200;
 
-      let chosenVars: number[] = [];
+      let chosenVars = Array.of<number>();
 
       if (isGoldenCore) {
         const groupIdx = slot % 3;
         const cyclePass = Math.floor(slot / 3);
         const includedBlocks =
           groupIdx === 0
-            ? [b1, b2, b3]
+            ? Array.of(b1, b2, b3)
             : groupIdx === 1
-            ? [b1, b2, b4]
-            : [b1, b3, b4];
+            ? Array.of(b1, b2, b4)
+            : Array.of(b1, b3, b4);
         const omittedBlock =
           groupIdx === 0
             ? [...b4, ...extraBorderVars]
@@ -393,7 +391,7 @@ export function runElasticEngineV5(
             ? [...b3, ...extraBorderVars]
             : [...b2, ...extraBorderVars];
 
-                const baseVars = includedBlocks.flat();
+        const baseVars = includedBlocks.flat();
         if (cyclePass === 0 && batchNumber === 1 && blockedKeys.size === 0 && attempt <= 350) {
           chosenVars = [...baseVars];
         } else {
@@ -416,7 +414,6 @@ export function runElasticEngineV5(
         );
       }
 
-
       if (chosenVars.length > varsNeeded) {
         chosenVars = chosenVars
           .sort((a, b) => (scoreMap.get(b) || 0) - (scoreMap.get(a) || 0))
@@ -437,15 +434,19 @@ export function runElasticEngineV5(
       const maxRun = getMaxConsecutive(sorted);
       if (maxRun < 3 || maxRun > maxChainAllowed) continue;
 
-      // Vistoria Geométrica v6.0 (Malha 2x2 + Cruz Central + Diagonais + Anti-Crowd leve na cauda)
+      // Vistoria Geométrica v6.0 + Bússola Dinâmica de Moldura no Núcleo Áureo
       if (attempt <= 1800) {
         const topo = getTopologyMetrics(sorted);
         if (isGoldenCore) {
           if (topo.corners.some((c) => c < 1 || c > 3)) continue;
           if (topo.crossCount < 4 || topo.crossCount > 7) continue;
           if (topo.diagCount < 3 || topo.diagCount > 7) continue;
+          if (attempt <= 950) {
+            const cardFrame = sorted.filter((n) => FRAME_SET.has(n)).length;
+            if (lastFrameCount <= 8 && cardFrame < 10) continue;
+            if (lastFrameCount >= 11 && cardFrame > 9) continue;
+          }
         } else {
-          // Cauda permite 1 canto 4/4 ou 0/4 (anomalia), mas exige Cruz >= 3 e favorece Anti-Crowd (>= 7 altas)
           if (topo.crossCount < 3 || topo.crossCount > 8) continue;
           if (attempt <= 900 && topo.highAntiCrowdCount < 7) continue;
         }
@@ -588,6 +589,6 @@ export function runElasticEngineV5(
     elasticBlocks,
     metricsDesc,
     appliedBlocks,
-    mirrorCardIndices: [],
+    mirrorCardIndices: Array.of<number>(),
   };
 }

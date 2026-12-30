@@ -176,8 +176,10 @@ export function runElasticEngineV5(
   batchNumber = 1,
   blockedKeys: Set<string> = new Set(),
   userFrontierSeed?: number,
-  preRankedMetrics?: NumberMetrics[]
+  preRankedMetrics?: NumberMetrics[],
+  isBacktest = false
 ): ElasticEngineResult {
+
   const metricsDesc = preRankedMetrics ?? computeNumberMetrics(drawsDesc, regimeInfo);
 
   const totalDemand = blockedKeys.size + k;
@@ -368,7 +370,9 @@ export function runElasticEngineV5(
     let chosenCard: number[] | null = null;
     const varsNeeded = 15 - fixedNumbers.length;
 
-    for (let attempt = 1; attempt <= 4500; attempt++) {
+    const maxAttempts = isBacktest ? 550 : 4500;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+
       const softFallback = isBridge ? attempt > 600 : attempt > 1200;
       const relaxRepeat = isBridge ? attempt > 1200 : attempt > 2200;
       const strictCap = attempt <= 3200;

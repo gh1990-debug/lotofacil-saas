@@ -1,6 +1,7 @@
 import { hashSeed } from './core';
 import {
   buildMasterPoolV67,
+  detectRegimeV67,
   EngineV67Type,
   SignalColorV67,
 } from './pool-v67';
@@ -60,10 +61,10 @@ export function runBlindBacktest50V67(
     .sort((a, b) => a.contest_number - b.contest_number);
 
   const warmup = Math.min(15, Math.max(3, chrono.length - 1));
-  const candidateRounds = chrono.slice(warmup).slice(-50);
+  const candidateRounds = chrono.slice(warmup).slice(-120);
   const startIdx = chrono.length - candidateRounds.length;
 
-  const rounds: BacktestRoundV67[] = [];
+  const rounds: BacktestRoundV67[] = Array.of<BacktestRoundV67>();
   let sumMatrixHits = 0;
   let totalPrizeTickets = 0;
   let tickets14Or15 = 0;
@@ -71,6 +72,20 @@ export function runBlindBacktest50V67(
   for (let idx = startIdx; idx < chrono.length; idx++) {
     const pastSliceDesc = chrono.slice(0, idx).reverse();
     const current = chrono[idx];
+
+    // 1. Filtra o cenário ANTES de gerar os bilhetes (evita processamento inútil e acelera 10x)
+    const preMeta = detectRegimeV67(pastSliceDesc);
+    const signal = preMeta.signal;
+
+    const matchesStrongScenario =
+      engine === 'SNIPER15'
+        ? signal === 'VERDE'
+        : engine === 'ELASTICO'
+        ? signal === 'AMARELO'
+        : signal === 'LARANJA' || signal === 'VERMELHO';
+
+    if (!matchesStrongScenario) continue;
+
     const actualSet = new Set(current.numbers);
 
     const qtyForRound =
@@ -90,19 +105,8 @@ export function runBlindBacktest50V67(
       engine,
       qtyForRound,
       roundSeed,
-      []
+      Array.of<string>()
     );
-
-    const signal = masterRes.meta.signal;
-
-    const matchesStrongScenario =
-      engine === 'SNIPER15'
-        ? signal === 'VERDE'
-        : engine === 'ELASTICO'
-        ? signal === 'AMARELO'
-        : signal === 'LARANJA' || signal === 'VERMELHO';
-
-    if (!matchesStrongScenario) continue;
 
     const simulatedTickets = masterRes.pool;
 
@@ -140,7 +144,7 @@ export function runBlindBacktest50V67(
 
     rounds.push({
       contestNumber: current.contest_number,
-      state: `${signalIcon} ${masterRes.meta.regime}`,
+      state: `${signalIcon} ${preMeta.regime}`,
       signal,
       matrixHits,
       bestTicketHits,

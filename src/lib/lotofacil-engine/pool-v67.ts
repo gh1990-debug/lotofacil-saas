@@ -237,9 +237,12 @@ export function buildMasterPoolV67(
       diversifyBolao: batch >= 2,
       batchNumber: batch,
       isProPlan: true,
+
       blockedKeys: Array.from(poolSet),
       enableAdaptiveLayer: engine === 'SNIPER15',
+      isBacktest: isBacktestMode,
     });
+
 
     if (batch === 1) {
       matrixActive = res.matrix19 || [];

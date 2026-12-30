@@ -1,6 +1,5 @@
 import { hashSeed } from './core';
 import {
-  allocateEqualitarianTicketsV67,
   buildMasterPoolV67,
   EngineV67Type,
   SignalColorV67,
@@ -83,19 +82,19 @@ export function runBlindBacktest50V67(
         ? 10
         : 3;
 
-    // Pool enxuto e de alta precisão para rodar os motores v6.0 Áureos em menos de 1s na Vercel
-    const simPoolSize = Math.max(20, qtyForRound * 2);
+    const roundSeed = hashSeed(['backtest-v60-aureo', current.contest_number, engine]);
 
     const masterRes = buildMasterPoolV67(
       current.contest_number,
       pastSliceDesc,
       engine,
-      simPoolSize
+      qtyForRound,
+      roundSeed,
+      []
     );
 
     const signal = masterRes.meta.signal;
 
-    // Filtragem estrita pelo cenário forte correspondente a cada motor
     const matchesStrongScenario =
       engine === 'SNIPER15'
         ? signal === 'VERDE'
@@ -105,20 +104,7 @@ export function runBlindBacktest50V67(
 
     if (!matchesStrongScenario) continue;
 
-    const isChaosOverlap =
-      engine === 'PURO' && (signal === 'LARANJA' || signal === 'VERMELHO');
-
-    const userOffset =
-      hashSeed(['backtest-v60-aureo', current.contest_number, engine]) %
-      Math.max(1, masterRes.poolSize);
-
-    const simulatedTickets = allocateEqualitarianTicketsV67(
-      masterRes.pool,
-      userOffset,
-      qtyForRound,
-      new Set(),
-      isChaosOverlap
-    );
+    const simulatedTickets = masterRes.pool;
 
     const matrixHits = masterRes.matrixActive.filter((n) => actualSet.has(n)).length;
     sumMatrixHits += matrixHits;

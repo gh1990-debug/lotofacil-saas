@@ -50,7 +50,8 @@ function buildStrategyDetailV67(
   actualNumbers: number[],
   engine: EngineV67Type
 ): StrategyAuditDetail {
-  const poolRes = buildMasterPoolV67(contestNumber, pastSliceDesc, engine, 10);
+  const poolRes = buildMasterPoolV67(contestNumber, pastSliceDesc, engine, 1);
+
   const actualSet = new Set(actualNumbers);
 
   const signal = poolRes.meta.signal;

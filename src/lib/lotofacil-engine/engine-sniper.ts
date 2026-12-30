@@ -79,7 +79,9 @@ export function runSniperEngineV5(
     new Set([...trident.fixedA, ...trident.varsA, ...extraLive])
   );
   const grid4x4 = buildGrid4x4(activeMatrix, trident.fixedA, metricsDesc);
-  const lastDrawSet = new Set(drawsDesc.at(0)?.numbers || []);
+  const lastDrawNums = drawsDesc.at(0)?.numbers || [];
+  const lastDrawSet = new Set(lastDrawNums);
+  const lastFrameCount = lastDrawNums.filter((n) => FRAME_SET.has(n)).length;
   const scoreMap = new Map(metricsDesc.map((m) => [m.num, m.score]));
 
   const isHighCompress =
@@ -137,7 +139,6 @@ export function runSniperEngineV5(
     const isHalfB = slot >= half;
     const localIdx = isHalfB ? slot - half : slot;
     const halfLen = isHalfB ? k - half : half;
-    // Proporção Áurea (~61.8% Ataque Tridente / ~38.2% Cauda Anômala)
     const attackCount = Math.max(1, Math.round(halfLen * 0.618));
     const isAttackCard = localIdx < attackCount;
 
@@ -210,7 +211,6 @@ export function runSniperEngineV5(
       const maxRun = getMaxConsecutive(sorted);
       if (maxRun < 3 || maxRun > maxChainAllowed) continue;
 
-      // Vistoria Geométrica v6.0 (Malha 2x2 + Cruz Central + Diagonais + Anti-Crowd na cauda)
       if (attempt <= 1800) {
         const topo = getTopologyMetrics(sorted);
         if (isAttackCard) {
@@ -226,6 +226,11 @@ export function runSniperEngineV5(
       const sum = sorted.reduce((a, b) => a + b, 0);
       if (attempt <= 1500) {
         if (sum < trident.sumRange[0] || sum > trident.sumRange[1]) continue;
+        if (isAttackCard && attempt <= 1050) {
+          const cardFrame = sorted.filter((n) => FRAME_SET.has(n)).length;
+          if (lastFrameCount <= 8 && cardFrame < 10) continue;
+          if (lastFrameCount >= 11 && cardFrame > 9) continue;
+        }
         if (trident.preferEven !== null && attempt <= 750) {
           const odd = sorted.filter((n) => n % 2 !== 0).length;
           if (trident.preferEven && odd > 7) continue;
@@ -363,6 +368,49 @@ export function runSniperEngineV5(
     }
   }
 
+  // Refino v6.8.3: Injeta as 2 dezenas de borda (eiNumbers) nos 2 últimos cartões da cauda com validação estrutural
+  const mirrorCardIndices = Array.of<number>();
+  if (_useEi && k >= 10 && trident.eiNumbers.length >= 2 && selected.length >= 10) {
+    const tailSlots = Array.of(half - 1, selected.length - 1);
+    const protectedAnchors = new Set([trident.fA, trident.fB, trident.fC1, trident.fC2]);
+    const tailSpec: TicketFilterSpec = {
+      targetCrossers: regimeInfo.targetCrossers,
+      minRepeat: Math.max(7, minRepeat - 1),
+      maxRepeat: Math.min(12, maxRepeat + 1),
+      requireAsymmetry: false,
+      allowRun5: true,
+    };
+
+    tailSlots.forEach((slotIdx, idxEi) => {
+      const eiNum = trident.eiNumbers[idxEi % trident.eiNumbers.length];
+      const baseCard = selected[slotIdx];
+      if (!baseCard || baseCard.includes(eiNum)) return;
+
+      const candidatesToDrop = [...baseCard]
+        .filter((n) => !protectedAnchors.has(n))
+        .sort((a, b) => (scoreMap.get(a) || 0) - (scoreMap.get(b) || 0));
+
+      for (const dropVar of candidatesToDrop.slice(0, 3)) {
+        const nextCard = baseCard
+          .filter((n) => n !== dropVar)
+          .concat(eiNum)
+          .sort((a, b) => a - b);
+        const nextKey = nextCard.join('-');
+        if (
+          nextCard.length === 15 &&
+          !selectedKeys.has(nextKey) &&
+          isStructurallyValidCard(nextCard, lastDrawSet, tailSpec, true)
+        ) {
+          selectedKeys.delete(baseCard.join('-'));
+          selected[slotIdx] = nextCard;
+          selectedKeys.add(nextKey);
+          mirrorCardIndices.push(slotIdx);
+          break;
+        }
+      }
+    });
+  }
+
   const matrixSizeLabel = 18 + extraCount;
   const updatedTrident: SniperTrident18 = {
     ...trident,
@@ -402,6 +450,6 @@ export function runSniperEngineV5(
     sniperTrident18: updatedTrident,
     metricsDesc,
     appliedBlocks,
-    mirrorCardIndices: [],
+    mirrorCardIndices,
   };
 }

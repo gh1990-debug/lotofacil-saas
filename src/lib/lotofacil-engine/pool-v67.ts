@@ -236,7 +236,7 @@ export function buildMasterPoolV67(
       batchNumber: batch,
       isProPlan: true,
       blockedKeys: Array.from(poolSet),
-      enableAdaptiveLayer: true,
+      enableAdaptiveLayer: engine === 'SNIPER15',
     });
 
     if (batch === 1) {

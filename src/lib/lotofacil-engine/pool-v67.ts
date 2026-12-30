@@ -78,7 +78,7 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
 
   const d0Sum = d0.reduce((acc, n) => acc + n, 0);
   const d0Odd = d0.filter((n) => n % 2 !== 0).length;
-  const d0Anomaly = d0Sum < 180 || d0Sum > 210 || d0Odd < 6 || d0Odd > 9;
+  const d0Anomaly = d0Sum < 176 || d0Sum > 214 || d0Odd < 6 || d0Odd > 9;
 
   const recent15 = pastDrawsDesc.slice(0, 15);
   const f15Counts: number[] = [];

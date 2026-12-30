@@ -235,6 +235,7 @@ export async function POST(request: Request) {
         })),
       });
     }
+
     if (!isAdmin && plan.id === 'free') {
       return NextResponse.json(
         { success: false, error: 'Assine um plano para gerar bilhetes.' },
@@ -354,12 +355,12 @@ export async function POST(request: Request) {
           satellites: masterRes.matrixActive.slice(10),
           batchNumber: batchNum,
           diversifyBolao: Boolean((isAdmin || plan.allowBolaoDiversify) && body.diversifyBolao),
-          mirrorShieldActive: false,
-          mirrorCardIndices: [],
-          exhaustedBlocked: [],
+          mirrorShieldActive: true,
+          mirrorCardIndices: Array.of<number>(),
+          exhaustedBlocked: Array.of<number>(),
           lotQuality: {
             score: 10.0,
-            warnings: [],
+            warnings: Array.of<string>(),
           },
         },
       });
@@ -389,20 +390,20 @@ export async function POST(request: Request) {
         state: result.regimeInfo?.legacyState || 'CACA',
         stateReason: result.regimeInfo?.stateReason || '',
         targetContestNumber: result.targetContestNumber || targetLfContest,
-        eiNumbers: result.eiNumbers || [],
-        excluded6: result.excluded6 || [],
-        matrix19: result.matrix19 || [],
-        fixedNumbers: result.fixedNumbers || [],
-        leaders: result.leaders || [],
-        satellites: result.satellites || [],
+        eiNumbers: result.eiNumbers || Array.of<number>(),
+        excluded6: result.excluded6 || Array.of<number>(),
+        matrix19: result.matrix19 || Array.of<number>(),
+        fixedNumbers: result.fixedNumbers || Array.of<number>(),
+        leaders: result.leaders || Array.of<number>(),
+        satellites: result.satellites || Array.of<number>(),
         batchNumber: batchNum,
         diversifyBolao: Boolean((isAdmin || plan.allowBolaoDiversify) && body.diversifyBolao),
         mirrorShieldActive: (result.mirrorCardIndices?.length || 0) > 0,
-        mirrorCardIndices: result.mirrorCardIndices || [],
-        exhaustedBlocked: result.exhaustedBlocked || [],
+        mirrorCardIndices: result.mirrorCardIndices || Array.of<number>(),
+        exhaustedBlocked: result.exhaustedBlocked || Array.of<number>(),
         lotQuality: {
           score: result.audit?.score ?? 10.0,
-          warnings: result.audit?.warnings ?? [],
+          warnings: result.audit?.warnings ?? Array.of<string>(),
         },
       },
     });

@@ -11,6 +11,7 @@ import { runSniperEngineV5 } from '../engine-sniper';
 import { evaluateLotQualityV5 } from '../quality-auditor';
 import { EngineMode, LotoEngineInput, LotoEngineOutput, NumberMetrics } from '../types';
 import { AdaptiveLayerResult, applyAdaptiveLayer } from './AdaptiveLayer';
+import { applyPeakConvergenceV7 } from './convergence-optimizer';
 
 const BORDER_LF = new Set<number>([1, 2, 3, 4, 5, 6, 10, 11, 15, 16, 20, 21, 22, 23, 24, 25]);
 const CENTRAL_CROSS_LF = new Set<number>([3, 8, 11, 12, 13, 14, 15, 18, 23]);
@@ -418,6 +419,30 @@ export function generateSupremeTickets(
         ...(req.isProPlan && !isPostZeroEconomic ? ['Repescagem Moldura #20/#21'] : []),
       ],
     };
+  }
+
+  // --- ÓRBITA DE CONVERGÊNCIA 13->14 E 14->15 (Cartões Gêmeos Hamming = 2) ---
+  if (bestOutput && bestOutput.tickets.length >= 8 && !diversifyBolao) {
+    const convRes = applyPeakConvergenceV7({
+      tickets: bestOutput.tickets,
+      metricsDesc: adaptiveInfo.adjustedMetricsDesc,
+      regimeInfo,
+      fixedNumbers: bestOutput.fixedNumbers || Array.of<number>(),
+      eiNumbers: bestOutput.eiNumbers || Array.of<number>(),
+      blockedKeys: blockedSet,
+    });
+
+    if (convRes.injectedTwinsCount > 0) {
+
+      bestOutput = {
+        ...bestOutput,
+        tickets: convRes.tickets,
+        appliedBlocks: [
+          ...bestOutput.appliedBlocks,
+          `Órbita Gêmea 14/15 (${convRes.injectedTwinsCount}× H=2)`,
+        ],
+      };
+    }
   }
 
   return bestOutput!;

@@ -494,10 +494,11 @@ export function validateRotatedStructure(
 export function buildOptimizedMatrix19(
   metricsDesc: NumberMetrics[],
   regimeInfo: RegimeDetection,
-  targetSize = 19,
+  targetSize = 20,
   userSeed?: number
 ): Matrix19Result {
   const { targetPresentInMatrix, targetAbsentInMatrix, regime } = regimeInfo;
+  const effectiveTarget = Math.max(20, targetSize);
 
   const top9 = new Set(metricsDesc.slice(0, 9).map((m) => m.num));
   const mid8 = new Set(metricsDesc.slice(9, 17).map((m) => m.num));
@@ -534,10 +535,24 @@ export function buildOptimizedMatrix19(
     selected.add(item.num);
   }
 
+  for (const item of metricsDesc) {
+    if (selected.size >= effectiveTarget) break;
+    if (!selected.has(item.num) && !item.exhaustedBlocked) {
+      selected.add(item.num);
+    }
+  }
+
+  for (const item of metricsDesc) {
+    if (selected.size >= effectiveTarget) break;
+    if (!selected.has(item.num)) {
+      selected.add(item.num);
+    }
+  }
+
   const countMid = () => Array.from(selected).filter((n) => mid8.has(n)).length;
-  if (countMid() < 4) {
+  if (countMid() < 5) {
     for (const item of metricsDesc.filter((m) => mid8.has(m.num) && !selected.has(m.num))) {
-      if (countMid() >= 4) break;
+      if (countMid() >= 5) break;
       const dropCand = Array.from(selected)
         .filter((n) => {
           const m = metricsDesc.find((x) => x.num === n);
@@ -557,44 +572,18 @@ export function buildOptimizedMatrix19(
     }
   }
 
-  const baseSnapshot = new Set<number>(selected);
-
-  if (userSeed !== undefined) {
-    const rng = createMulberry32(hashSeed([userSeed, 'elastic-frontier']));
-    const scoreMapTmp = new Map(metricsDesc.map((m) => [m.num, m.score]));
-    const orderedSel = Array.from(selected).sort(
-      (a, b) => (scoreMapTmp.get(b) || 0) - (scoreMapTmp.get(a) || 0)
-    );
-    const frontierOut = orderedSel.at(-1);
-    const frontierPool = metricsDesc
-      .slice(18, 22)
-      .filter((m) => !selected.has(m.num) && !m.exhaustedBlocked);
-    if (frontierOut !== undefined && frontierPool.length > 0 && rng() < 0.65) {
-      const mOut = metricsDesc.find((m) => m.num === frontierOut);
-      if (!mOut?.leaderImmune) {
-        const pickIn = frontierPool.at(Math.floor(rng() * frontierPool.length))!;
-        selected.delete(frontierOut);
-        selected.add(pickIn.num);
-        if (!validateRotatedStructure(Array.from(selected), [], metricsDesc)) {
-          selected.clear();
-          for (const n of baseSnapshot) selected.add(n);
-        }
-      }
-    }
-  }
-
-  if (targetSize >= 20 && selected.size < 20) {
-    const frontier20 = metricsDesc.filter((m) => !selected.has(m.num)).slice(0, 3);
-    if (frontier20.length > 0) {
+  if (targetSize >= 21 && selected.size < 21) {
+    const frontier21 = metricsDesc.filter((m) => !selected.has(m.num)).slice(0, 2);
+    if (frontier21.length > 0) {
       const idx =
         userSeed !== undefined
-          ? Math.floor(createMulberry32(hashSeed([userSeed, 'm20-extra']))() * frontier20.length)
+          ? Math.floor(createMulberry32(hashSeed([userSeed, 'm21-extra']))() * frontier21.length)
           : 0;
-      const chosenExtra = frontier20.at(idx)!.num;
+      const chosenExtra = frontier21.at(idx)!.num;
       selected.add(chosenExtra);
       if (!validateRotatedStructure(Array.from(selected), [], metricsDesc)) {
         selected.delete(chosenExtra);
-        selected.add(frontier20.at(0)!.num);
+        selected.add(frontier21.at(0)!.num);
       }
     }
   }
@@ -645,56 +634,53 @@ export function buildPureMatrix20(
   const mid8 = new Set(metricsDesc.slice(9, 17).map((m) => m.num));
   const bot8 = new Set(metricsDesc.slice(17, 25).map((m) => m.num));
 
-  const killCandidates = [...metricsDesc]
-    .filter((m) => !m.leaderImmune)
-    .sort((a, b) => {
-      const aDead =
-        (a.wasPresent && a.streak >= 4 ? 3 : 0) +
-        (!a.wasPresent && a.jejum >= 4 && a.neighborsCount === 0 ? 3 : 0) +
-        (regimeInfo.regime === 'CAÇA-RESSACA' && a.wasPresent && a.streak >= 3 ? 2 : 0) -
-        (!a.wasPresent && a.jejum === 1 ? 2 : 0);
-      const bDead =
-        (b.wasPresent && b.streak >= 4 ? 3 : 0) +
-        (!b.wasPresent && b.jejum >= 4 && b.neighborsCount === 0 ? 3 : 0) +
-        (regimeInfo.regime === 'CAÇA-RESSACA' && b.wasPresent && b.streak >= 3 ? 2 : 0) -
-        (!b.wasPresent && b.jejum === 1 ? 2 : 0);
-      if (aDead !== bDead) return bDead - aDead;
-      return a.score - b.score || b.num - a.num;
-    });
+  // Score refinado v6.8.1 com Rebote de Fechamento de Ciclo + Penalidade de Exaustão
+  const pureScored = [...metricsDesc]
+    .map((m) => {
+      let adj = m.score;
+      if (!m.wasPresent && m.jejum >= 3 && m.freq15 >= 7) adj += 0.065;
+      if (m.streak >= 3 && m.freq15 < 10 && !m.leaderImmune) adj -= 0.05;
+      if (m.leaderImmune) adj += 0.05;
+      return { ...m, adjScore: Number(adj.toFixed(5)) };
+    })
+    .sort((a, b) => b.adjScore - a.adjScore || a.num - b.num);
 
-  const hardDead3 = killCandidates.slice(0, 3).map((m) => m.num);
-  const frontier4 = killCandidates.slice(3, 7).map((m) => m.num);
+  const selected = new Set<number>(pureScored.slice(0, 20).map((m) => m.num));
 
-  let softDead2 = frontier4.slice(0, 2);
-  if (userSeed !== undefined && frontier4.length >= 3) {
-    const rng = createMulberry32(hashSeed([userSeed, 'pure-frontier-20']));
-    const shuffled = [...frontier4].sort(() => rng() - 0.5);
-    const candidateDead = shuffled.slice(0, 2);
-    const testSet = new Set<number>([...hardDead3, ...candidateDead]);
-    const testMatrix = metricsDesc.filter((m) => !testSet.has(m.num)).map((m) => m.num);
-    if (validateRotatedStructure(testMatrix, [], metricsDesc)) {
-      softDead2 = candidateDead;
+  if (userSeed !== undefined) {
+    const rng = createMulberry32(hashSeed([userSeed, 'pure-frontier-v681']));
+    const swapOut = pureScored[19];
+    const swapIn = pureScored[20];
+    if (swapOut && swapIn && !swapOut.leaderImmune && !swapIn.exhaustedBlocked && rng() < 0.45) {
+      selected.delete(swapOut.num);
+      selected.add(swapIn.num);
+      if (!validateRotatedStructure(Array.from(selected), [], metricsDesc)) {
+        selected.delete(swapIn.num);
+        selected.add(swapOut.num);
+      }
     }
   }
 
-  const deadSet = new Set<number>([...hardDead3, ...softDead2]);
-
-  const liveMid = metricsDesc.filter((m) => mid8.has(m.num) && !deadSet.has(m.num));
+  const liveMid = pureScored.filter((m) => mid8.has(m.num) && selected.has(m.num));
   if (liveMid.length < 6) {
-    const reviveMid = metricsDesc.find((m) => mid8.has(m.num) && deadSet.has(m.num));
-    const dropTop = metricsDesc
-      .filter((m) => !m.leaderImmune && !mid8.has(m.num) && !deadSet.has(m.num))
+    const reviveMid = pureScored.find((m) => mid8.has(m.num) && !selected.has(m.num));
+    const dropCand = pureScored
+      .filter((m) => !m.leaderImmune && !mid8.has(m.num) && selected.has(m.num))
       .reverse()
       .at(0);
-    if (reviveMid && dropTop) {
-      deadSet.delete(reviveMid.num);
-      deadSet.add(dropTop.num);
+    if (reviveMid && dropCand) {
+      selected.delete(dropCand.num);
+      selected.add(reviveMid.num);
     }
   }
 
-  const matrix20 = metricsDesc.filter((m) => !deadSet.has(m.num)).map((m) => m.num);
-  const excluded5 = metricsDesc.filter((m) => deadSet.has(m.num)).map((m) => m.num);
-  const eiNumbers = matrix20.slice(-2);
+  const matrix20 = pureScored
+    .filter((m) => selected.has(m.num))
+    .map((m) => m.num);
+  const excluded5 = pureScored
+    .filter((m) => !selected.has(m.num))
+    .map((m) => m.num);
+  const eiNumbers = excluded5.slice(0, 2);
 
   return {
     matrix19: matrix20,
@@ -711,6 +697,7 @@ export function buildPureMatrix20(
     ],
   };
 }
+
 export function buildGrid2x10(matrix20: number[]): Grid2x10 {
   const all20 = matrix20.slice(0, 20);
   const pick = (idxs: number[]) =>

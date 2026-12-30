@@ -92,7 +92,6 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
   f15Counts.sort((a, b) => b - a);
   const f15Top5 = f15Counts.slice(0, 5).reduce((acc, v) => acc + v, 0);
 
-  // 1. CAÇA-RESSACA -> Sinal Amarelo (Elástico Áureo)
   if (
     lastRep >= 11 ||
     avgRep2 >= 10.5 ||
@@ -115,7 +114,6 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
     };
   }
 
-  // 2. CAÇA (Inércia Térmica Real sem anomalia) -> Sinal Verde Exclusivo do Sniper15 Áureo
   if (avgRep2 >= 9.5 && lastRep >= 8 && lastRep <= 10 && !d0Anomaly && f15Top5 >= 47) {
     return {
       regime: 'CAÇA',
@@ -134,7 +132,6 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
     };
   }
 
-  // 3. REBOTE-DE-FUNDO -> Sinal Amarelo (Elástico Áureo com 3 fixas de retorno)
   if ((lastRep <= 7 || (lastRep === 8 && avgRep2 <= 7.5)) && f15Top5 >= 47) {
     return {
       regime: 'REBOTE-DE-FUNDO',
@@ -153,7 +150,6 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
     };
   }
 
-  // 4. CRUZEIRO-PROFUNDO -> Sinal Laranja (Pure Áureo Grade 2x10)
   if (avgRep2 <= 8.5 && lastRep >= 8 && f15Top5 >= 48) {
     return {
       regime: 'CRUZEIRO-PROFUNDO',
@@ -172,7 +168,6 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
     };
   }
 
-  // 5. CRUZEIRO-NEUTRO -> Sinal Vermelho (Pausa Tática / Pure Áureo Mínimo)
   return {
     regime: 'CRUZEIRO-NEUTRO',
     engine: 'PURO',
@@ -189,6 +184,7 @@ export function detectRegimeV67(pastDrawsDesc: HistoricalDraw[]): RegimeMetaV67 
     uxAlert: SIGNAL_UX_COPY_V67.VERMELHO,
   };
 }
+
 export interface MasterPoolResultV67 {
   meta: RegimeMetaV67;
   matrixActive: number[];
@@ -202,7 +198,9 @@ export function buildMasterPoolV67(
   contestNumber: number,
   pastDrawsDesc: HistoricalDraw[],
   overrideEngine?: EngineV67Type,
-  poolSize = 600
+  poolSize = 12,
+  customUserSeed?: number,
+  blockedKeys: string[] = []
 ): MasterPoolResultV67 {
   const meta = detectRegimeV67(pastDrawsDesc);
   const engine = overrideEngine || meta.engine;
@@ -214,26 +212,27 @@ export function buildMasterPoolV67(
       ? 'v4_1_pure'
       : 'v4_1_elastic_full';
 
-  const poolSet = new Set<string>();
+  const poolSet = new Set<string>(blockedKeys);
   const poolList: number[][] = [];
   let matrixActive: number[] = [];
   let fixedNumbers: number[] = [];
   let excludedNumbers: number[] = [];
+  const baseSeed = customUserSeed ?? hashSeed([contestNumber, engine, 'v60-aureo']);
 
-  // Invoca os motores sofisticados v6.0 Áureos (runSniperEngineV5 / runElasticEngineV5 / runPureEngineV5)
-  const batchChunkSize = Math.min(20, Math.max(1, poolSize));
+  const batchChunkSize = Math.min(25, Math.max(1, poolSize));
   const maxBatches = Math.ceil(poolSize / batchChunkSize) + 2;
 
   for (let batch = 1; batch <= maxBatches && poolList.length < poolSize; batch++) {
+    const needed = Math.min(batchChunkSize, poolSize - poolList.length);
     const res = runLotoEngineV5({
       draws: pastDrawsDesc,
       mode: targetMode,
-      ticketCount: batchChunkSize,
+      ticketCount: needed,
       ticketSize: 15,
-      userId: `master-pool-v60-${contestNumber}-${engine}`,
-      variationSeed: hashSeed([contestNumber, engine, 'v60-aureo-master', batch]),
+      userId: `user-${baseSeed}-${contestNumber}-${engine}`,
+      variationSeed: hashSeed([baseSeed, contestNumber, engine, batch]),
       useEi: false,
-      diversifyBolao: batch >= 4,
+      diversifyBolao: batch >= 2,
       batchNumber: batch,
       isProPlan: true,
       blockedKeys: Array.from(poolSet),
@@ -256,9 +255,8 @@ export function buildMasterPoolV67(
     }
   }
 
-  // Embaralhamento determinístico para distribuição igualitária entre todos os assinantes
   const rngShuffle = createMulberry32(
-    hashSeed([contestNumber + 99991, engine, 'v60-shuffle'])
+    hashSeed([baseSeed + 99991, contestNumber, engine, 'v60-shuffle'])
   );
   for (let i = poolList.length - 1; i > 0; i--) {
     const j = Math.floor(rngShuffle() * (i + 1));

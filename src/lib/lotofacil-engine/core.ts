@@ -818,16 +818,23 @@ export function buildSniperTridentAndPools18(
       (fACorner === -1 || getCornerIndex(m.num) !== fACorner)
   );
   const fBRowPool = pool.filter((m) => m.num !== fAItem.num && m.row !== fAItem.row);
-  const fBCandidatesRaw =
+  const fAIsCentral = CENTRAL_CROSS_SET.has(fAItem.num) || DIAGONALS_UNION_SET.has(fAItem.num);
+  const fBCandidatesRaw = (
     fBOrthogonalPool.length >= 2
       ? fBOrthogonalPool
       : fBRowPool.length >= 2
       ? fBRowPool
-      : pool.filter((m) => m.num !== fAItem.num);
+      : pool.filter((m) => m.num !== fAItem.num)
+  ).sort((a, b) => {
+    const aBoost = !fAIsCentral && (CENTRAL_CROSS_SET.has(a.num) || DIAGONALS_UNION_SET.has(a.num)) ? 0.035 : 0;
+    const bBoost = !fAIsCentral && (CENTRAL_CROSS_SET.has(b.num) || DIAGONALS_UNION_SET.has(b.num)) ? 0.035 : 0;
+    return b.score + bBoost - (a.score + aBoost) || a.num - b.num;
+  });
   const fBCandidates = fBCandidatesRaw.slice(0, Math.min(4, fBCandidatesRaw.length));
   const fBItem = hasOrganicSeed
     ? pickWeightedItem(fBCandidates, (m, idx) => (m.score + 0.2) * (1.3 - idx * 0.18), sniperRng)
     : fBCandidates.at(0)!;
+
 
   const fA = fAItem.num;
   const fB = fBItem.num;
